@@ -11,8 +11,8 @@ function check(name, fn) { fn(); count++; console.log('  ✓ '+name); }
 const excluded = [
   ['산학협력단 제외','industry','institution'], ['산학 협력단 제외','industry','institution'],
   ['산학협력단을 제외한','industry','institution'], ['산단이 아닌','industry','institution'],
-  ['산단 말고','industry','institution'], ['병원이 아닌','medical','institution'],
-  ['의학 제외','medical','institution'], ['의과대학 말고','medical','institution'], ['대학원 제외','graduate','institution'],
+  ['산단 말고','industry','institution'],
+  ['바이오메디캠퍼스 아닌','biomedical','campus'], ['바이오 메디 캠퍼스 제외','biomedical','campus'],
   ['WISE 제외','wise','campus'], ['WISE캠퍼스를 제외하고','wise','campus'],
   ['와이즈 캠퍼스 아닌','wise','campus'], ['경주캠퍼스는 말고','wise','campus'],
   ['서울캠퍼스 아닌','seoul','campus'], ['서울본교가 아닌','seoul','campus'],
@@ -33,6 +33,13 @@ for (const q of [
   'WISE캠퍼스 말고도 다른 곳', 'WISE캠퍼스 학생을 제외한다는 규정', '산학협력단 직원 제외 기준',
   '산학협력단 지급대상에서 제외한다', '산학협력단 제외 여부',
 ]) check('다른 뜻 보존: '+q, () => { assert.equal(scopeQuery(q).text,q); });
+for (const name of ['학생회','동아리','의과대학','한의과대학','단과대학','총무팀','부서','병원','의료원','대학원','석사','논문','전산단','otherwise']) {
+  for (const ending of [' 말고','가 아닌','를 제외한']) check('닫힌 목록 밖: '+name+ending, () => {
+    const q=`WISE에서 ${name}${ending} 동아리를 새로 만들려는데 한 단과대 친구 20명만 모이면 되나요?`;
+    assert.deepEqual(scopeQuery(q),{text:q,ignored:[]});
+    const words=[[name],['동아리','설립']]; assert.equal(scopeKeywords(words,q),words);
+  });
+}
 check('부정은 반대 캠퍼스를 지정하지 않음', () => {
   const r = placeRequest('WISE 제외 장비 대여');
   assert.deepEqual(r.campuses,[]);
@@ -63,7 +70,7 @@ check('실제 부정 이름만 핵심어에서 가림; 별칭·같은 계열의 
   assert.deepEqual(scopeKeywords([['산학','협력단','대여']], '산학협력단 말고 장비 대여'),[['대여']]);
   const words = [['산학협력단','대여']]; assert.equal(scopeKeywords(words,'장비 대여'),words);
   assert.deepEqual(scopeKeywords(words,'산학협력단 말고 산학협력단 장비 대여'),words);
-  assert.deepEqual(scopeKeywords([['대학원','석사','박사','논문']], '일반대학원에서 석사 말고 박사 논문 제출 기한'),[['대학원','박사','논문']]);
+  assert.deepEqual(scopeKeywords([['대학원','석사','박사','논문']], '일반대학원에서 석사 말고 박사 논문 제출 기한'),[['대학원','석사','박사','논문']]);
 });
 for (const [negative,positive] of [['의과대학','한의과대학'],['한의과대학','의과대학']]) {
   for (const ending of ['이 아닌',' 말고','을 제외한']) {
@@ -73,7 +80,8 @@ for (const [negative,positive] of [['의과대학','한의과대학'],['한의�
       assert.deepEqual(questionFacets(q).scopes,questionFacets(`${positive} 교원의 겸직 허가 절차는 어떻게 되나요?`).scopes);
       assert.deepEqual(scopeKeywords(words,q),words);
       assert.equal(placeAgreement('의학계열 겸직규정',placeRequest(q)),1);
-      assert(scopeQuery(q).text.includes(positive));
+      assert.equal(scopeQuery(q).text,q);
+      assert.deepEqual(scopeQuery(q).ignored,[]);
     });
   }
 }

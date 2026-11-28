@@ -164,7 +164,7 @@ const {
 } = require('./protocol.js');
 const { CATALOG_PAGE_SIZE, validateCatalog, isoDate, checkRuleUpdates, formatRuleUpdates } = require('./catalog.js');
 const { rankRules, rankingMethod, meaningElsewhere } = require('./fusion.js');
-const { createFacetSignal, placeRequest, placeOf, bodyCampus, scopeKeywords } = require('./ontology.js');
+const { createFacetSignal, placeRequest, placeOf, bodyCampus, scopeKeywords, scopeQuery: readScopeQuery } = require('./ontology.js');
 const { labelsEnabled } = require('./aliases.js');
 const { semanticScores, semanticStatus, warmSemantic, sharedEmbedder, buildSemanticIndex, loadSemanticIndex, createEmbedder } = require('./semantic.js');
 const { blocksOf, buildCorpus, saveCorpus, loadCorpus, corpusCoverage, matchBlocks, searchCorpus } = require('./corpus.js');
@@ -826,7 +826,7 @@ function rankIndexHits(found,{top,campus,scopeQuery}){
   const semanticRank=new Map(found.hits.map(hit=>[hit.lawId,hit.semanticRuleRank]));
   const unaskedCampus=!asked.length&&placeOf(first.title).campus.length>0;
   const elsewhere=meaningElsewhere({applied:found.semantic,leaderRank:semanticRank.get(first.lawId),leaderWordScore:wordScore.get(first.lawId),otherScores:hits.slice(1).map(hit=>hit.score)});
-  const dominant=!unaskedCampus&&!elsewhere&&!first.scopeFirstArticle&&!first.scopeAmbiguous&&first.scopeMatch!==false&&!anchored.length&&first.matchedConcepts.length>=Math.min(2,searchable)&&first.matchedConcepts.length>=1&&(!second||(method==='legacy'&&first.scopeMatch!==second.scopeMatch)||(found.semantic||method!=='legacy'?wordScore.get(first.lawId)>=Math.max(...hits.slice(1).map(hit=>wordScore.get(hit.lawId)))*1.3:first.score>=second.score*1.3));
+  const dominant=!readScopeQuery(scopeQuery).ignored.length&&!unaskedCampus&&!elsewhere&&!first.scopeFirstArticle&&!first.scopeAmbiguous&&first.scopeMatch!==false&&!anchored.length&&first.matchedConcepts.length>=Math.min(2,searchable)&&first.matchedConcepts.length>=1&&(!second||(method==='legacy'&&first.scopeMatch!==second.scopeMatch)||(found.semantic||method!=='legacy'?wordScore.get(first.lawId)>=Math.max(...hits.slice(1).map(hit=>wordScore.get(hit.lawId)))*1.3:first.score>=second.score*1.3));
   return {hits,dominant,method};
 }
 const RULE_NAME_SUFFIX=/(?:규정|규칙|세칙|내규|지침|요강|정관|회칙|학칙)$/;
@@ -1033,6 +1033,7 @@ async function hLookup(rawKeyword, {
   topicAsRuleKeyword=null,
 }={}) {
   const keyword = validStr(rawKeyword) || (explicitLawId ? `LAW_ID ${explicitLawId}` : null);
+  const scopeNegation=readScopeQuery(scopeQuery).ignored;
   const keywordPhrases=scopeKeywords(parseKeywords(keywords),scopeQuery);
   if(!keyword) return failure('INVALID_ARGUMENT', '규정명 또는 질문(rule_keyword 또는 query)을 입력해주세요. 예: "여비규정", "대전 출장 여비규정의 일비와 숙박비"');
   maxRules=clampNumber(maxRules,1,1,3);
@@ -1130,6 +1131,15 @@ async function hLookup(rawKeyword, {
     }});
   }
   const hits=(selection.status==='unique'?[selection.hit]:indexMode?result.hits:rankRuleHits(result.hits,keyword)).slice(0,expandPreview?INDEX_PREVIEW_RULES:maxRules);
+  // Removing an excluded place is not evidence that a single remaining rule is
+  // the answer. If there is no second candidate, ask for scope confirmation;
+  // do not manufacture a second rule or present one rule as a resolved result.
+  if(scopeNegation.length&&hits.length<2){
+    const message='제외한 캠퍼스·기관이 있는 질문에서는 적용할 규정을 하나로 확정하지 않습니다. 후보의 적용범위를 확인한 뒤 질문 없이 law_id로 원문을 조회하세요.';
+    return failure('AMBIGUOUS_RULE',message,{text:message,details:{
+      scopeNames:scopeNegation,candidates:hits.map(hit=>({lawId:hit.lawId,title:hit.title})),
+    }});
+  }
   if(indexMode&&result.keywordInfo?.questionRuleKept&&!hits.some(hit=>hit.lawId===result.keywordInfo.questionRuleKept)) result.keywordInfo.questionRuleKept=null;
   const indexMulti=indexMode&&hits.length>1;
   if(indexMulti){maxSections=Math.min(maxSections,3);maxChars=Math.min(maxChars,6000);}

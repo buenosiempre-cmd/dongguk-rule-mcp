@@ -53,19 +53,19 @@ const compiledSubjects = data.subjects.map(x => ({...x,ask:new RegExp(x.ask),tit
 const compiledScopes = data.scopes.map(x => ({...x,ask:new RegExp(x.ask,x.flags),title:new RegExp(x.title,x.flags)}));
 const compact = text => typeof text === 'string' ? text.replace(/\s+/g,'') : '';
 const unique = values => [...new Set(values)];
-// Match the existing scope vocabulary with the same whitespace tolerance as the
-// positive readers, retaining source offsets so Korean endings remain distinguishable.
-function scopeMentions(source, entries = compiledScopes) {
+// Deliberately closed place-name list. The general ontology also contains people,
+// departments and inference clues (students, colleges, theses); negation must
+// not erase those words. Case/spacing variants and established place aliases only.
+const NEGATABLE_PLACE_NAMES = /서울캠퍼스|서울본교|(?:WISE|와이즈)(?:캠퍼스)?|경주캠퍼스|바이오메디캠퍼스|산학협력단|산단/gi;
+function scopeMentions(source) {
   const offsets = [], chars = [], mentions = [];
   for (let i = 0; i < source.length; i++) if (!/\s/.test(source[i])) { offsets.push(i); chars.push(source[i]); }
   const plain = chars.join('');
-  for (const entry of entries) {
-    const names = entry.place ? `(?:${entry.place.ask})|(?:${entry.ask.source})` : entry.ask.source;
-    for (const match of plain.matchAll(new RegExp(names, (entry.flags || '') + 'g'))) {
-      let end = match.index + match[0].length;
-      if (entry.axis === 'campus' && plain.slice(end).startsWith('캠퍼스')) end += 3;
-      mentions.push({entry,start:offsets[match.index],end:offsets[end - 1] + 1});
-    }
+  for (const match of plain.matchAll(NEGATABLE_PLACE_NAMES)) {
+    const start = offsets[match.index], end = offsets[match.index + match[0].length - 1] + 1;
+    // A suffix inside another word (otherwise, 전산단) is not a place name.
+    if (start && /[\p{L}\p{N}_]/u.test(source[start - 1])) continue;
+    mentions.push({start,end});
   }
   return mentions;
 }
