@@ -1,4 +1,5 @@
 'use strict';
+const { scopeQuery, scopeKeywords } = require('./ontology');
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -295,6 +296,8 @@ function arrangeSemantic(corpus, scores) {
 }
 
 function searchCorpus(corpus, query, { top = 3, perDoc = 5, keywords = null, semantic = null } = {}) {
+  keywords = scopeKeywords(keywords, query);
+  query = scopeQuery(query).text;
   const sem = arrangeSemantic(corpus, semantic);
   const total = corpus.rules.length || 1;
   const frequencies = new Map();
