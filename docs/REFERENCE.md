@@ -8,11 +8,13 @@
 
 동국대학교 구성원이 AI에서 [공식 통합규정관리시스템](https://rule.dongguk.edu/)의 규정·조문·별표·개정 이력을 찾는 읽기 전용 MCP 서버입니다. **기본 `rules` 프로필은 공개 규정용**이며, 내부 재무지식 기능은 별도 `finance` 프로필로 선택합니다.
 
-[구성원 시작 페이지](https://dgu.kr-univ-rules.com/guide) · [상세 사용 가이드](COP_GUIDE.md) · [운영 가이드](OPERATIONS.md) · [CoP 평가 가이드](EVALUATION.md) · [GitHub 릴리스](https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/tag/v0.15.16)
+[구성원 시작 페이지](https://dgu.kr-univ-rules.com/guide) · [상세 사용 가이드](COP_GUIDE.md) · [운영 가이드](OPERATIONS.md) · [CoP 평가 가이드](EVALUATION.md) · [GitHub 릴리스](https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/tag/v0.15.17)
 
 **v0.12.0**은 HWP 원문을 우선해 조문을 비교하고, 표의 셀 좌표·병합 범위·값과 포함된 그림의 파일 내용을 함께 비교합니다. 문서마다 실제 추출 범위와 미지원 항목을 표시하며, HWP를 읽지 못해 HTML로 대체한 결과는 부분 비교로 남깁니다. [v0.12.0 변경 기록](RELEASE-v0.12.0.md)에서 범위를 확인하세요. 출장비·외부 강사료의 교내 규정·한국법령 공동 조회 기능은 유지합니다. [자동 법령 연계 안내](AUTO_LEGAL_INTEGRATION.md) · [v0.10.4 변경 기록](review-2026-10-27.md) · [이전 개선 기록](review-2026-10-07.md) · [빠른 사용과 운영 설정](PERFORMANCE.md)
 
 개발판 **v0.14.0**은 규정이 인용한 국가 법령 조문의 원문을 함께 가져오는 `get_rule_references(include_law_text=true)`와, 최근 개정된 규정과 변경 조문을 정리해 Slack에 올리는 `npm run weekly-updates`를 추가했습니다.
+
+**v0.15.17**은 `lookup_dongguk_rule`에 `keywords`를 함께 넣은 조회에서 질문만으로 고르던 조문을 잃지 않게 합니다. 자동 조회(`max_sections`·조문 선택자 없음)일 때 질문이 고른 본칙 조문을 keywords 발췌 뒤에 최대 3개까지 덧붙이고 `excerpt.additionalArticles`로 표시합니다. 규정 상위 3 구성과 질문만 조회의 응답은 v0.15.16과 같습니다.
 
 **v0.15.16**은 기본값을 바꿉니다. 순위 결합(hybrid)과 일상어 이름 사전이 설정 없이 켜지고(`DONGGUK_MCP_RANKING=legacy`, `DONGGUK_MCP_LABELS=0`으로 끔), 미완성인 재무 컨텍스트 도구 2개(`get_finance_context`, `get_finance_evidence`)는 기본 목록에서 빠집니다(finance 프로필 + `DONGGUK_FINANCE_CONTEXT_ENABLED=1`로 켬). `compare_university_rules`는 서울시립대 등 번호 없는 본문 문단을 복원하고, 제목에 폐지 상태가 괄호·날짜로 표시된 규정을 비교에서 뺍니다. 캠퍼스 "적용 범위 확인" 안내는 조회한 원문의 제1조로 다시 확인한 뒤 붙입니다.
 
@@ -52,7 +54,7 @@
 
 이전 개발판 v0.12.3은 부칙이 본칙과 섞여 `제1조`·`제2조` 조회와 인용 검증이 막히던 문제를 고치고, `부칙(2024.8.27.) 제1조`처럼 부칙 개정일로 조문을 고를 수 있게 했습니다. 규정명이 없는 질문과 원문에 없는 단어가 섞인 전문검색은 핵심어로 다시 찾습니다. [점검 기록](review-2026-11-09.md)
 
-이전 개발판 v0.12.2는 “여비규정 별표를 보여줘” 같은 자연어 질문에서 별표를 놓치는 문제를 고치고, 표 아래 여러 문단의 주석을 함께 반환합니다. 별표 번호·가지번호를 구분하며, 원문에서 별표 본체를 찾지 못하면 미확인 상태를 표시합니다. [별표 조회 수정](appendix-query-2026-11-05.md)과 이전 [유지보수 및 새 기능 검토](review-2026-11-05.md)에 범위·검증을 정리했습니다. 아래 개인 설치 링크는 v0.15.16 패키지를 가리킵니다. 공용 서버 반영은 별도 배포 후 확인합니다.
+이전 개발판 v0.12.2는 “여비규정 별표를 보여줘” 같은 자연어 질문에서 별표를 놓치는 문제를 고치고, 표 아래 여러 문단의 주석을 함께 반환합니다. 별표 번호·가지번호를 구분하며, 원문에서 별표 본체를 찾지 못하면 미확인 상태를 표시합니다. [별표 조회 수정](appendix-query-2026-11-05.md)과 이전 [유지보수 및 새 기능 검토](review-2026-11-05.md)에 범위·검증을 정리했습니다. 아래 개인 설치 링크는 v0.15.17 패키지를 가리킵니다. 공용 서버 반영은 별도 배포 후 확인합니다.
 
 ## 시작하기
 
@@ -70,12 +72,12 @@
 **npm 레지스트리는 현재 미발행**입니다. GitHub의 고정 버전 패키지로 설치합니다.
 
 ```bash
-npm install -g https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/download/v0.15.16/dongguk-rule-mcp-0.15.16.tgz
+npm install -g https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/download/v0.15.17/dongguk-rule-mcp-0.15.17.tgz
 dongguk-rule-mcp --version
 dongguk-rule-mcp --doctor --json
 ```
 
-[tgz를 내려받아](https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/download/v0.15.16/dongguk-rule-mcp-0.15.16.tgz) `npm install -g ./dongguk-rule-mcp-0.15.16.tgz`로 설치해도 됩니다. 설치 권한이 제한된 기관 PC에서는 [직접 실행 방법](COP_GUIDE.md) 또는 공용 연결을 확인하세요.
+[tgz를 내려받아](https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/download/v0.15.17/dongguk-rule-mcp-0.15.17.tgz) `npm install -g ./dongguk-rule-mcp-0.15.17.tgz`로 설치해도 됩니다. 설치 권한이 제한된 기관 PC에서는 [직접 실행 방법](COP_GUIDE.md) 또는 공용 연결을 확인하세요.
 
 사용할 앱의 설정 예시를 출력합니다. 아래 중 하나를 선택해 기존 MCP 설정에 추가한 뒤 앱을 완전히 종료하고 다시 실행합니다.
 
@@ -268,7 +270,7 @@ dongguk-rule-mcp --http --profile rules --host 127.0.0.1 --port 3845 --token-fil
 
 ### 켜고 끄는 설정
 
-> 이 절은 현재 소스 기준입니다. v0.15.16 배포본의 순위 결합·이름 사전 코드 기본값은 꺼짐이며 재무 컨텍스트 2개는 finance에서 켜져 있으므로, 배포 판본을 서비스 정보로 확인하세요. v0.15.8 이하 설치본은 타대학 비교에 `DONGGUK_UNIVERSITY_COMPARISON_ENABLED=1`, 법령 연결에 `DONGGUK_LEGAL_MCP_ENABLED=1`·`DONGGUK_PUBLIC_LAW_LINK=1`과 주소(`DONGGUK_LEGAL_MCP_TRANSPORT=streamable-http`, `DONGGUK_LEGAL_MCP_URL`) 또는 `LAW_OC`를 넣어야 켜집니다. 바뀐 내용은 [변경 기록](../CHANGELOG.md)의 v0.15.16 항목에 있습니다.
+> 이 절은 현재 소스 기준입니다. v0.15.17 배포본의 순위 결합·이름 사전 코드 기본값은 꺼짐이며 재무 컨텍스트 2개는 finance에서 켜져 있으므로, 배포 판본을 서비스 정보로 확인하세요. v0.15.8 이하 설치본은 타대학 비교에 `DONGGUK_UNIVERSITY_COMPARISON_ENABLED=1`, 법령 연결에 `DONGGUK_LEGAL_MCP_ENABLED=1`·`DONGGUK_PUBLIC_LAW_LINK=1`과 주소(`DONGGUK_LEGAL_MCP_TRANSPORT=streamable-http`, `DONGGUK_LEGAL_MCP_URL`) 또는 `LAW_OC`를 넣어야 켜집니다. 바뀐 내용은 [변경 기록](../CHANGELOG.md)의 v0.15.17 항목에 있습니다.
 
 재무 업무 컨텍스트 2개는 명시적으로 켜야 합니다. 그 밖의 기능은 프로필·연결 조건에 따라 제공되며, 환경변수로 끄거나 외부 서비스 연결 정보를 넣습니다. 실제 상태는 `get_service_info`의 `integrations`에서 확인합니다.
 
