@@ -858,8 +858,11 @@ function candidatesFromIndex(keyword,{top=5,campus='all',scopeQuery=keyword,keyw
     keywordInfo={...found.keywords,applied:found.keywordMode,questionRuleKept:null};
     const alone=found.keywordMode?searchCorpus(corpus,keyword,{top:corpus.rules.length,perDoc:3,semantic:semantic?.question}):null;
     if(alone?.hits.length){
-      const question=rankIndexHits(alone,{top:corpus.rules.length,campus,scopeQuery});
-      const byId=new Map(question.hits.map(hit=>[hit.lawId,hit]));
+      // The base excerpt keeps the pre-extension, one-article question plan.
+      // Expanded question evidence is eligible only for the separate spare budget.
+      const expanded=rankIndexHits(alone,{top:corpus.rules.length,campus,scopeQuery});
+      const question=rankIndexHits({...alone,hits:alone.hits.map(hit=>({...hit,articles:hit.articles.slice(0,1)}))},{top:corpus.rules.length,campus,scopeQuery});
+      const byId=new Map(expanded.hits.map(hit=>[hit.lawId,hit]));
       // Excerpt order: the two articles the keywords rank first, then the one the question alone ranked first.
       // Excerpt order inside a rule: the article the keywords rank first, the article the question
       // alone ranked first, then the keywords' next articles.
@@ -880,6 +883,8 @@ function candidatesFromIndex(keyword,{top=5,campus='all',scopeQuery=keyword,keyw
         keywordInfo.questionRuleKept=runnerPreserved.lawId;
         dominant=false;
       }
+      // Include candidates inserted by either question preservation path as well.
+      hits=hits.map(hit=>({...hit,recoveryArticles:[...new Set([...(byId.get(hit.lawId)?.priorityArticles||[]),...(hit.recoveryArticles||[])])]}));
       // One rule is shown alone only when the question by itself also singles out that rule.
       if(hits[0].lawId!==chosen.lawId||!question.dominant) dominant=false;
     }
@@ -911,7 +916,7 @@ function focusWithinRule(lawId,question,keywords=null,semantic=null){
   return {...keyed,priorityArticles:excerptPriority([keyed.topArticle],keyed.semanticArticle,[alone?.topArticle,keyed.wordArticle]),
     recoveryArticles:excerptPriority([alone?.topArticle],alone?.semanticArticle,[])};
 }
-const {preserveQuestionRunner}=require('./keyword-preservation.js');
+const {preserveQuestionRunner,canAddQuestionEvidence}=require('./keyword-preservation.js');
 const {rewriteDetails,rewriteWarning}=require('./rewrite-notice.js');
 const describeRewrites=map=>Object.keys(map||{}).length?Object.entries(map).map(([from,to])=>`${from}→${to}`).join(', '):'';
 
@@ -1213,7 +1218,7 @@ async function hLookup(rawKeyword, {
     const preferredArticles=!noSelectors?[]:focus?focus.priorityArticles:indexMode&&(autoTerms||topicTerms)?hit.priorityArticles:[];
     const excerpt=extractRelevantBlocks(markdown,effectiveTerms,{
       maxBlocks:primarySections,maxChars,...(indexMode||focus?{order:'relevance'}:{}),
-      ...(recoverQuestion&&(focus?focus.indexedHistoryId:hit.historyId)===historyId?{additionalArticles:focus?.recoveryArticles||hit.recoveryArticles,additionalSlots:maxSections-primarySections}:{}),
+      ...(recoverQuestion&&canAddQuestionEvidence(hit,focusQuestion)&&(focus?focus.indexedHistoryId:hit.historyId)===historyId?{additionalArticles:focus?.recoveryArticles||hit.recoveryArticles,additionalSlots:maxSections-primarySections,additionalTerms:queryContentTokens(focusQuestion,20).filter(term=>!SCOPE_WORD.test(term)&&!placeOf(term).campus.length)}:{}),
       // A question answered from the index, with no terms of the caller's own: a short rule is
       // shown whole instead of a few chosen articles.
       ...(indexMode&&noSelectors&&autoTerms&&!focus&&!sectionsSpecified?{wholeBodyChars:WHOLE_BODY_CHARS}:{}),

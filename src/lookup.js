@@ -1,6 +1,6 @@
 'use strict';
 
-const { expandAliases, middotVariants, normalizeMiddots, businessTerms, knownTerm, compoundParts, phraseConcepts, questionScope, labelsEnabled } = require('./aliases.js');
+const { expandAliases, middotVariants, normalizeMiddots, businessTerms, knownTerm, compoundParts, phraseConcepts, questionScope, labelsEnabled, containsTerm } = require('./aliases.js');
 const { appendixHeading, extractAppendices, isBodyBoundary } = require('./appendices.js');
 
 function clampNumber(value, fallback, min, max) {
@@ -383,10 +383,20 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
     const context = articleContexts[index] || [index];
     const extra = context.filter(i => !selectedIndexes.has(i));
     const addition = extra.map(i => blocks[i]).join('\n\n');
-    if (included.length >= additionalSlots || selected.length + 2 + addition.length > maxChars) {
+    // An independently ranked article still needs evidence in the actual text.
+    // One topic in its heading, or two question words in its body, avoids adding
+    // a whole article merely for one incidental mention or a semantic score.
+    if (options.additionalTerms) {
+      const terms = [...new Set(options.additionalTerms)];
+      const heading = /[(（]([^)）]+)[)）]/.exec(blocks[index].split('\n',1)[0])?.[1] || '';
+      const matched = terms.filter(term => containsTerm(addition.toLowerCase(), term.toLowerCase()));
+      if (!matched.some(term => containsTerm(heading.toLowerCase(), term.toLowerCase())) && matched.length < 2) continue;
+    }
+    const marker = included.length ? '' : '\n\n> 추가 참고 조문: 질문 낱말과 일치한 후보입니다. 적용 대상과 조건을 확인하세요.';
+    if (included.length >= additionalSlots || selected.length + marker.length + 2 + addition.length > maxChars) {
       omitted.push(article); continue;
     }
-    selected += '\n\n' + addition;
+    selected += marker + '\n\n' + addition;
     for (const i of extra) { selectedIndexes.add(i); orderedIndexes.push(i); }
     included.push(article);
   }

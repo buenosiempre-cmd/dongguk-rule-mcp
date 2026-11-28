@@ -1,5 +1,7 @@
 'use strict';
 
+const { questionScope, questionSubject, subjectWeight } = require('./aliases.js');
+
 // Keep candidates on which both searches agree. A question-only runner-up may
 // replace one other preview only when it also sits just below the keyword cut,
 // or both inputs name a rare topic actually present in that rule's main body.
@@ -16,8 +18,7 @@ function preserveQuestionRunner(hits, question, { limit, top, query, keywordTerm
   const compact = text => String(text || '').replace(/\s/g, '');
   const rareTopic = !nearCutoff && keywordTerms.some(term => {
     if (scopeWord.test(term) || !compact(query).includes(compact(term))) return false;
-    const matching = corpus.rules.filter(rule => rule.title.includes(term)
-      || rule.blocks.some(block => !block.supplementary && block.content.includes(term)));
+    const matching = corpus.rules.filter(rule => rule.blocks.some(block => !block.supplementary && block.content.includes(term)));
     return matching.length <= corpus.rules.length * 0.01 && matching.some(rule => rule.lawId === runner.lawId);
   });
   if (!nearCutoff && !rareTopic) return null;
@@ -28,4 +29,12 @@ function preserveQuestionRunner(hits, question, { limit, top, query, keywordTerm
     ...hits.slice(limit).filter(hit => hit.lawId !== runner.lawId)].slice(0, top) };
 }
 
-module.exports = { preserveQuestionRunner };
+// Extra context is optional: do not expand a candidate already marked as a
+// scope mismatch, or a graduate-only rule for a question that did not ask it.
+function canAddQuestionEvidence(hit, query) {
+  return hit.scopeMatch !== false && !hit.scopeFirstArticle && !hit.scopeNameOnly
+    && subjectWeight(hit.title, questionSubject(query)) === 1
+    && (!/대학원/.test(hit.title) || questionScope(query).graduate);
+}
+
+module.exports = { preserveQuestionRunner, canAddQuestionEvidence };
