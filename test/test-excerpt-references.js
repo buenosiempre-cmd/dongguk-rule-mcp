@@ -57,11 +57,41 @@ for (const body of [
   '제12조에 따라 신청한다.',
   '이 규정 제12조에 따라 신청한다.',
   '신청자는 이 규정 제12조에 따른다.',
-  '본 규정 제12조에 따라 신청한다.',
   '1. 신청자는 제12조에 따른다.',
   '2. 제12조에 따른 신청을 처리한다.',
 ]) check('명확한 내부 인용 보충: ' + body, () => {
   assert.deepEqual(run(source(body)).referencedArticles, [{ article: '제12조', fromArticles: ['제11조'] }]);
+});
+for (const designation of ['본 규정', '같은 규정', '동 규정']) check('자기 지칭은 이 규정으로만 한정: ' + designation, () => {
+  assert(!run(source(designation + ' 제12조에 따라 신청한다.')).referencedArticles);
+});
+const externalContexts = [
+  '사립학교법', '국가를 당사자로 하는 계약에 관한 법률',
+  '사학기관 재무ㆍ회계 규칙', '연구관리규정', '「다른규정」',
+  '같은 법', '동법', '준용', '단체협약', '별도 문서',
+];
+for (const context of externalContexts) {
+  for (const placement of ['제목', '앞 문단', '뒤 문단']) {
+    check('조문 전체의 출처 차단: ' + placement + ' / ' + context, () => {
+      const local = '제12조에 따라 신청한다.';
+      const title = placement === '제목' ? context : '신청 절차';
+      const body = placement === '앞 문단' ? context + '을 적용한다.\n\n' + local
+        : placement === '뒤 문단' ? local + '\n\n' + context + '을 적용한다.' : local;
+      const text = source(body).replace('처리 11', title);
+      assert.deepEqual(run(text), extractRelevantBlocks(text, '신청', opts));
+    });
+  }
+}
+for (const body of [
+  '아래 조문 번호는 단체협약을 가리킨다.\n\n제12조에 따라 신청한다.',
+  '이 항의 조문 번호는 별도 문서에 기재된 번호이다.\n\n이 규정 제12조에 따라 신청한다.',
+  '이 규정 제12조에 따라 신청한다.\n\n제출 절차는 따로 준용한다.',
+]) check('제목 외의 전체 문맥도 자기 지칭보다 우선', () => {
+  assert(!run(source(body)).referencedArticles);
+});
+check('출처 없는 제목을 포함해도 내부 인용을 보충한다', () => {
+  const text = source('제12조에 따라 신청한다.').replace('처리 11', '신청 접수');
+  assert.deepEqual(run(text).referencedArticles, [{ article: '제12조', fromArticles: ['제11조'] }]);
 });
 check('부칙 및 별지 속 같은 번호를 본칙으로 따라가지 않는다', () => {
   for (const boundary of ['## 부칙', '[별지 1]']) {

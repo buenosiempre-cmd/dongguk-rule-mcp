@@ -389,16 +389,30 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
     const references = new Map();
     for (const [fromArticle, entry] of articles) {
       if (!entry?.indexes?.every(index => selectedIndexes.has(index))) continue;
-      const paragraphs = entry.indexes.map(index => blocks[index].replace(headingOf(blocks[index])?.[0] || /^$/, ''));
-      const sourceText = paragraphs.join('\n');
+      // Source attribution needs the complete article, including its title.
+      // Removing a heading such as a law's incorporation clause loses the
+      // very source that governs a later bare article number.
+      const sourceBlocks = entry.indexes.map(index => blocks[index]);
+      const sourceText = sourceBlocks.join('\n');
       // citations imports lookup for candidate resolution. Load its shared
       // scanner at call time, after both modules have finished initializing.
       const { scanMentions } = require('./citations');
-      const isSelf = mention => mention.kind === 'anaphora' && /^(?:이|본)\s*규정$/.test(mention.raw);
-      // A named source or unresolved anaphora in any paragraph can govern a
-      // later bare number. Even an explicit self reference cannot override it.
-      if (scanMentions(sourceText).some(mention => !isSelf(mention)) || /[「『]|이하\s*["“'‘]/u.test(sourceText)) continue;
-      for (const paragraph of paragraphs) {
+      const isSelf = mention => mention.kind === 'anaphora' && /^이\s*규정$/.test(mention.raw);
+      // A named source or unresolved anaphora anywhere in the full article
+      // vetoes supplementation. Only the explicit "이 규정" designation is local.
+      const mentions = scanMentions(sourceText);
+      if (mentions.some(mention => !isSelf(mention))) continue;
+      let otherContext = sourceText;
+      for (const mention of [...mentions].reverse()) {
+        otherContext = otherContext.slice(0, mention.start) + ' ' + otherContext.slice(mention.end);
+      }
+      // The citation scanner may miss a title joined to a Korean particle.
+      // Remaining source-type words (including generic/unnamed documents) and
+      // incorporation are an article-wide veto, not a guess at their identity.
+      if (/규정|규칙|학칙|정관|지침|내규|세칙|요령|헌장|회칙|법령|법률|시행령|준\s*용|협약|협정|약관|계약서|문서|[「『]|이하\s*["“'‘]/u.test(otherContext)) continue;
+      for (const block of sourceBlocks) {
+        // Only locate bare citations in the body after attribution is safe.
+        const paragraph = block.replace(headingOf(block)?.[0] || /^$/, '');
         if (/[「」『』“”"'‘’]|부\s*칙|개정|이동|삭제|신설/u.test(paragraph)) continue;
         for (const match of paragraph.matchAll(/제[ \t]*(\d+)[ \t]*조(?:[ \t]*의[ \t]*(\d+))?(?:[ \t]*제[ \t]*\d+[ \t]*항)?에[ \t]*(?:따라|따른|의하여|의한)/g)) {
           // Absence of a recognized name is not proof of a local citation.
@@ -406,7 +420,7 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
           // and an explicit self designation. An unknown source noun (e.g.
           // a convention), possessive or intervening prose stays unresolved.
           const prefix = paragraph.slice(0, match.index);
-          if (!/^\s*(?:(?:\d+[.)]|[①-⑳])\s*)?(?:[가-힣]+(?:은|는|이|가)\s+)?(?:(?:이|본)\s*규정\s*)?$/.test(prefix)) continue;
+          if (!/^\s*(?:(?:\d+[.)]|[①-⑳])\s*)?(?:[가-힣]+(?:은|는|이|가)\s+)?(?:이\s*규정\s*)?$/.test(prefix)) continue;
           const article = `제${Number(match[1])}조${match[2] ? `의${Number(match[2])}` : ''}`;
           const target = articles.get(article);
           if (!target?.indexes || target.indexes.some(index => selectedIndexes.has(index))) continue;
