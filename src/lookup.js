@@ -409,7 +409,8 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
       // The citation scanner may miss a title joined to a Korean particle.
       // Remaining source-type words (including generic/unnamed documents) and
       // incorporation are an article-wide veto, not a guess at their identity.
-      if (/규정|규칙|학칙|정관|지침|내규|세칙|요령|헌장|회칙|법령|법률|시행령|준\s*용|협약|협정|약관|계약서|문서|[「『]|이하\s*["“'‘]/u.test(otherContext)) continue;
+      // Even ordinary words containing 법 are excluded: precision over recall.
+      if (/규정|규칙|학칙|정관|지침|내규|세칙|요령|헌장|회칙|법|시행령|조례|훈령|예규|고시|공고|요강|규약|조약|준\s*용|협약|협정|약관|계약서|문서|[「『]|이하\s*["“'‘]/u.test(otherContext)) continue;
       for (const block of sourceBlocks) {
         // Only locate bare citations in the body after attribution is safe.
         const paragraph = block.replace(headingOf(block)?.[0] || /^$/, '');

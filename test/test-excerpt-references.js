@@ -69,6 +69,8 @@ const externalContexts = [
   '사립학교법', '국가를 당사자로 하는 계약에 관한 법률',
   '사학기관 재무ㆍ회계 규칙', '연구관리규정', '「다른규정」',
   '같은 법', '동법', '준용', '단체협약', '별도 문서',
+  '민법상 절차', '사립학교법이 정한 요건', '표본 조례', '시설 훈령',
+  '운영 예규', '운영 고시', '운영규약', '학교 공고',
 ];
 for (const context of externalContexts) {
   for (const placement of ['제목', '앞 문단', '뒤 문단']) {
@@ -88,6 +90,9 @@ for (const body of [
   '이 규정 제12조에 따라 신청한다.\n\n제출 절차는 따로 준용한다.',
 ]) check('제목 외의 전체 문맥도 자기 지칭보다 우선', () => {
   assert(!run(source(body)).referencedArticles);
+});
+check('법 글자가 있는 일반 설명도 보수적으로 보충하지 않는다', () => {
+  assert(!run(source('제12조에 따라 신청한다.').replace('처리 11', '신청 방법')).referencedArticles);
 });
 check('출처 없는 제목을 포함해도 내부 인용을 보충한다', () => {
   const text = source('제12조에 따라 신청한다.').replace('처리 11', '신청 접수');
