@@ -104,6 +104,55 @@ async function main() {
   const corpus = await buildCorpus({ catalog: CATALOG, loadContent: async (lawId, historyId) => CONTENT[`${lawId}_${historyId}`] });
   saveCorpus(dir, corpus);
 
+  // Independently selected evidence is appended only within the spare budget.
+  const preservationSource = [
+    article(1, '기본 근거', '주제의 기존 근거를 보존한다.'),
+    article(2, '추가 기준', '주제의 다른 기준을 정한다.'),
+    article(3, '질문 근거', '별도로 찾은 근거이다.\n\n② 다만 예외 사유도 함께 보존한다.'),
+    article(4, '다른 질문 근거', '별도로 찾은 다른 근거이다.'),
+    '<별표 1> 주제 금액표\n\n| 주제 | 금액 |\n|---|---|\n| 기준 | 10원 |',
+  ].join('\n\n');
+  const primaryOptions = {maxBlocks:2,maxChars:5000,order:'relevance',priorityArticles:['제1조','제2조']};
+  const primary = extractRelevantBlocks(preservationSource,'주제',primaryOptions);
+  const extended = extractRelevantBlocks(preservationSource,'주제',{...primaryOptions,additionalArticles:['제3조','제4조'],additionalSlots:2});
+  check('보존 발췌는 기존 조문·별표·표 본문을 그대로 앞에 유지', extended.text.startsWith(primary.text.replace(/\n\n\.\.\.\(블록 수 제한[\s\S]*$/,'')) && extended.text.includes('| 기준 | 10원 |'));
+  check('새 조문의 모든 문단과 예외를 함께 반환', headings(extended.text).includes('제3조') && extended.text.includes('② 다만 예외 사유도 함께 보존한다.') && extended.additionalArticles.included.join()==='제3조,제4조');
+  const bounded = extractRelevantBlocks(preservationSource,'주제',{...primaryOptions,additionalArticles:['제3조','제3조','제4조'],additionalSlots:1});
+  check('추가 자리 수와 중복을 지키고 빠진 조문을 표시', bounded.additionalArticles.included.join()==='제3조' && bounded.additionalArticles.omitted.join()==='제4조' && !headings(bounded.text).includes('제4조'));
+  const tooLong = [article(1,'기본','주제 '+ '기존내용'.repeat(100)),article(3,'긴 근거','추가내용'.repeat(300))].join('\n\n');
+  const small = extractRelevantBlocks(tooLong,'주제',{maxBlocks:1,maxChars:1000,priorityArticles:['제1조'],additionalArticles:['제3조'],additionalSlots:1});
+  check('글자 한도에 안 맞는 추가 조문은 잘라 붙이지 않음', !headings(small.text).includes('제3조') && small.additionalArticles.omitted.join()==='제3조' && !small.charactersTruncated);
+  const clippedSource=[article(1,'기본','주제 '+ '기존내용'.repeat(400)),article(3,'질문','짧은 추가 근거')].join('\n\n');
+  const clipped = extractRelevantBlocks(clippedSource,'주제',{maxBlocks:1,maxChars:1000,priorityArticles:['제1조'],additionalArticles:['제3조'],additionalSlots:1});
+  check('기존 발췌가 잘린 경우 그 자리를 빼앗아 추가하지 않음', clipped.charactersTruncated && !headings(clipped.text).includes('제3조') && clipped.additionalArticles.omitted.includes('제3조'));
+  const addendum = extractRelevantBlocks(article(1,'기본','주제')+'\n\n부칙\n\n'+article(3,'질문','부칙의 별도 내용'),'주제',{maxBlocks:1,additionalArticles:['제3조'],additionalSlots:1});
+  check('추가 조문 번호를 부칙 번호로 대체하지 않음', !headings(addendum.text).includes('제3조') && !addendum.additionalArticles);
+  const complete = extractRelevantBlocks(article(1,'기본','주제')+'\n\n'+article(3,'질문','전체 본문 내용'),'주제',{maxBlocks:1,wholeBodyChars:2000,additionalArticles:['제3조'],additionalSlots:1});
+  check('이미 반환한 짧은 본문 조문을 다시 덧붙이지 않음', complete.wholeBody && headings(complete.text).filter(x=>x==='제3조').length===1 && !complete.additionalArticles);
+
+  const {preserveQuestionRunner}=require('../src/keyword-preservation.js');
+  const h=lawId=>({lawId,title:`합성 규정 ${lawId}`,scopeMatch:true});
+  const candidateOptions={limit:3,top:5,query:'주제 기준',keywordTerms:['주제'],corpus:{rules:[]},scopeWord:/^(?:기관명|캠퍼스)$/};
+  const decision=(keyed,asked,options={},flags={})=>preserveQuestionRunner(keyed.map(h),{hits:asked.map(h),dominant:false,...flags},{...candidateOptions,...options});
+  check('같은 선두·공통 후보 두 개·핵심어 차순위인 질문 2위는 공통 후보를 보존하며 추가', decision([1,2,3,4,5],[1,4,2]).hits.slice(0,3).map(x=>x.lawId).join()==='1,2,4');
+  const keepCommon=decision([1,2,3,4,5],[1,4,3]);
+  check('공통 후보가 마지막에 있어도 빼지 않음', keepCommon.hits.map(x=>x.lawId).join()==='1,4,3,2,5' && keepCommon.hits[1].selectedBy==='question');
+  check('선두만 같고 나머지는 동의하지 않으면 질문 2위를 강제로 넣지 않음', decision([1,2,3,4,5],[1,4,5])===null);
+  check('핵심어 차순위보다 먼 후보는 순위 일치만으로 추가하지 않음', decision([1,2,3,5,4],[1,4,2])===null);
+  const rareCorpus={rules:Array.from({length:100},(_,i)=>({lawId:100+i,title:'합성 자료',blocks:[{content:'일반적인 안내',supplementary:false}]})).concat([{lawId:4,title:'대상 지원 지침',blocks:[{content:'특수지원대상에 대한 안내',supplementary:false}]}])};
+  const rareOptions={corpus:rareCorpus,query:'특수지원대상 신청은 어떻게 하나요',keywordTerms:['특수지원대상']};
+  check('질문·핵심어가 함께 지정한 드문 주제의 본문 후보를 보호', decision([1,2,3,5,6],[1,4,7],rareOptions)?.hits.slice(0,3).map(x=>x.lawId).join()==='1,2,4');
+  check('질문에 없는 AI 핵심어만으로는 드문 주제 보존을 하지 않음', decision([1,2,3,5,6],[1,4,7],{...rareOptions,query:'다른 사항을 확인해 주세요'})===null);
+  const frequentCorpus=JSON.parse(JSON.stringify(rareCorpus));frequentCorpus.rules[0].blocks[0].content='특수지원대상';
+  check('여러 규정에서 흔하게 쓰인 주제에는 희소 조건을 적용하지 않음', decision([1,2,3,5,6],[1,4,7],{...rareOptions,corpus:frequentCorpus})===null);
+  check('기관 범위 이름은 드문 주제로 취급하지 않음', decision([1,2,3,5,6],[1,4,7],{...rareOptions,scopeWord:/특수지원대상/})===null);
+  check('질문이 단독 후보를 골랐으면 2위는 되살리지 않음', decision([1,2,3,4,5],[1,4,2],{}, {dominant:true})===null);
+  check('두 검색의 선두가 다르면 기존 질문 1위 보존에 맡김', decision([2,1,3,4,5],[1,4,3])===null);
+  check('명시 반환 두 건 한도에서는 2위 추가를 하지 않음', decision([1,2,3,4,5],[1,4,2],{limit:2})===null);
+  check('이미 보이는 질문 2위는 중복 삽입하지 않음', decision([1,4,3,2,5],[1,4,3])===null);
+  const elsewhere=[h(1),{...h(4),scopeMatch:false},h(2)];
+  check('질문의 범위와 다른 후보는 보존 대상으로 추가하지 않음', preserveQuestionRunner([1,2,3,4,5].map(h),{hits:elsewhere,dominant:false},candidateOptions)===null);
+
   // ── 입력 해석 ──
   check('쉼표·가운뎃점·줄바꿈으로 나눈 핵심어, 한 핵심어 안의 띄어쓰기는 구(句)로 유지',
     JSON.stringify(parseKeywords('분실, 변상;계약 해지\n「휴학 사유」·망실')) === JSON.stringify([['분실'], ['변상'], ['계약', '해지'], ['휴학', '사유'], ['망실']]));

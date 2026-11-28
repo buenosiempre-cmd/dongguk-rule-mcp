@@ -262,6 +262,7 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
   // Each priority article is taken once, from the main body, in the order given.
   const priorityOrder = (options.priorityArticles || []).slice(0, maxBlocks);
   const priorityAssigned = new Set();
+  const bodyArticleHeads = new Map();
   const scored = blocks
     .map((block, index) => {
       // Supplementary provisions restart article numbering. Once their boundary
@@ -271,6 +272,7 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
       const heading = /^(?:#{1,6}[ \t]*)?(?:\*\*)?(제[ \t]*\d+[ \t]*조(?:[ \t]*의[ \t]*\d+)?)[ \t]*[(（]([^)）]+)[)）]/.exec(block);
       const article = heading?.[1].replace(/[ \t]/g, '');
       const genericHeading = heading && /^(?:목적|정의|용어의정의)$/.test(heading[2].replace(/\s/g, ''));
+      if (!outsideBody && !genericHeading && article && !bodyArticleHeads.has(article)) bodyArticleHeads.set(article, index);
       const priority = !outsideBody && !genericHeading && priorityOrder.includes(article) && !priorityAssigned.has(article);
       const result = scoreBlock(block, tokens, context) || (priority ? { score: 0, matched: [] } : null);
       if (priority) priorityAssigned.add(article);
@@ -371,6 +373,23 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
       selected = expandedText;
     }
   }
+  // Add only articles chosen by the independent searches, after the original
+  // excerpt. Never displace its article/annex context or clip a new article.
+  const included = [], omitted = [];
+  const additionalSlots = clampNumber(options.additionalSlots, 0, 0, 3);
+  for (const article of new Set(options.additionalArticles || [])) {
+    const index = bodyArticleHeads.get(article);
+    if (index === undefined || selectedIndexes.has(index)) continue;
+    const context = articleContexts[index] || [index];
+    const extra = context.filter(i => !selectedIndexes.has(i));
+    const addition = extra.map(i => blocks[i]).join('\n\n');
+    if (included.length >= additionalSlots || selected.length + 2 + addition.length > maxChars) {
+      omitted.push(article); continue;
+    }
+    selected += '\n\n' + addition;
+    for (const i of extra) { selectedIndexes.add(i); orderedIndexes.push(i); }
+    included.push(article);
+  }
   const matchedTerms = [...new Set(
     selectedMatches.flatMap(x => x.matched)
   )];
@@ -389,6 +408,7 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
     blockCount: orderedIndexes.length,
     missingAppendices,
     ...(wholeBody ? { wholeBody: true } : {}),
+    ...(included.length || omitted.length ? { additionalArticles: { included, omitted } } : {}),
   };
 }
 
