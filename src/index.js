@@ -858,23 +858,37 @@ function candidatesFromIndex(keyword,{top=5,campus='all',scopeQuery=keyword,keyw
   let keywordInfo=null;
   if(keywords?.length){
     keywordInfo={...found.keywords,applied:found.keywordMode,questionRuleKept:null};
-    const alone=found.keywordMode?searchCorpus(corpus,keyword,{top:corpus.rules.length,perDoc:1,semantic:semantic?.question}):null;
+    const alone=found.keywordMode?searchCorpus(corpus,keyword,{top:corpus.rules.length,perDoc:3,semantic:semantic?.question}):null;
     if(alone?.hits.length){
-      const question=rankIndexHits(alone,{top:corpus.rules.length,campus,scopeQuery});
-      const byId=new Map(question.hits.map(hit=>[hit.lawId,hit]));
+      // The base excerpt keeps the pre-extension, one-article question plan.
+      // Expanded question evidence is eligible only for the separate spare budget.
+      const expanded=rankIndexHits(alone,{top:corpus.rules.length,campus,scopeQuery});
+      const question=rankIndexHits({...alone,hits:alone.hits.map(hit=>({...hit,articles:hit.articles.slice(0,1)}))},{top:corpus.rules.length,campus,scopeQuery});
+      const byId=new Map(expanded.hits.map(hit=>[hit.lawId,hit]));
       // Excerpt order: the two articles the keywords rank first, then the one the question alone ranked first.
       // Excerpt order inside a rule: the article the keywords rank first, the article the question
       // alone ranked first, then the keywords' next articles.
       hits=hits.map(hit=>{
-        const ranked=hit.topArticleInBody?hit.rankedArticles:[], asked=byId.get(hit.lawId)?.priorityArticles.slice(0,1)||[];
-        return {...hit,priorityArticles:[...new Set([...ranked.slice(0,1),...asked,...ranked.slice(1),...hit.priorityArticles])]};
+        const ranked=hit.topArticleInBody?hit.rankedArticles:[], asked=byId.get(hit.lawId)?.priorityArticles||[];
+        return {...hit,priorityArticles:[...new Set([...ranked.slice(0,1),...asked.slice(0,1),...ranked.slice(1),...hit.priorityArticles])],
+          recoveryArticles:[...new Set([...asked,...hit.priorityArticles,...ranked])]};
       });
       const chosen=question.hits[0];
-      // The rule the question alone ranks first always keeps the last preview slot.
+      // Keep main's question-first-candidate fallback exactly: it may use the
+      // final preview slot. Only the new runner-up path is vacancy-only.
       if(!hits.slice(0,previewLimit).some(hit=>hit.lawId===chosen.lawId)){
         hits=[...hits.slice(0,previewLimit-1),{...chosen,selectedBy:'question'},...hits.slice(previewLimit-1).filter(hit=>hit.lawId!==chosen.lawId)].slice(0,top);
         keywordInfo.questionRuleKept=chosen.lawId;
       }
+      const runnerPreserved=preserveQuestionRunner(hits,question,{limit:previewLimit,top,query:scopeQuery,keywordTerms:keywordInfo.used,corpus,scopeWord:SCOPE_WORD});
+      if(runnerPreserved){
+        hits=runnerPreserved.hits;
+        keywordInfo.questionRuleKept=runnerPreserved.lawId;
+        dominant=false;
+      }
+      // Include candidates inserted by either question preservation path as well.
+      hits=hits.map(hit=>({...hit,recoveryArticles:[...new Set([...(byId.get(hit.lawId)?.priorityArticles||[]),...(hit.recoveryArticles||[])])]}));
+      keywordInfo.questionRuleKept=hits.slice(0,previewLimit).find(hit=>hit.selectedBy==='question')?.lawId||null;
       // One rule is shown alone only when the question by itself also singles out that rule.
       if(hits[0].lawId!==chosen.lawId||!question.dominant) dominant=false;
     }
@@ -895,7 +909,7 @@ function focusWithinRule(lawId,question,keywords=null,semantic=null){
     const hit=found.hits.find(x=>x.lawId===lawId);
     if(!hit) return null;
     const top=hit.articles[0];
-    return {rewrittenTerms:found.rewrittenTerms,searchTerms:found.searchTerms,topArticle:top&&!top.supplementary?top.article:null,wordArticle:hit.wordArticle,semanticArticle:hit.semanticArticle,semantic:found.semantic,keywordInfo:found.keywords?{...found.keywords,applied:found.keywordMode}:null};
+    return {indexedHistoryId:hit.historyId,rewrittenTerms:found.rewrittenTerms,searchTerms:found.searchTerms,topArticle:top&&!top.supplementary?top.article:null,wordArticle:hit.wordArticle,semanticArticle:hit.semanticArticle,semantic:found.semantic,keywordInfo:found.keywords?{...found.keywords,applied:found.keywordMode}:null};
   };
   // The article the words chose stays first; the article closest in meaning follows it.
   const alone=validStr(question)?within({}):null;
@@ -903,8 +917,10 @@ function focusWithinRule(lawId,question,keywords=null,semantic=null){
   // Keywords that this rule does not contain fall back to the question's own words.
   const keyed=within({keywords});
   if(!keyed) return alone&&{...alone,priorityArticles:excerptPriority([alone.topArticle],alone.semanticArticle,[]),keywordInfo:{used:[],missing:[],rewritten:{},applied:false}};
-  return {...keyed,priorityArticles:excerptPriority([keyed.topArticle],keyed.semanticArticle,[alone?.topArticle,keyed.wordArticle])};
+  return {...keyed,priorityArticles:excerptPriority([keyed.topArticle],keyed.semanticArticle,[alone?.topArticle,keyed.wordArticle]),
+    recoveryArticles:excerptPriority([alone?.topArticle],alone?.semanticArticle,[])};
 }
+const {preserveQuestionRunner,canAddQuestionEvidence}=require('./keyword-preservation.js');
 const {rewriteDetails,rewriteWarning}=require('./rewrite-notice.js');
 const describeRewrites=map=>Object.keys(map||{}).length?Object.entries(map).map(([from,to])=>`${from}→${to}`).join(', '):'';
 
@@ -1132,6 +1148,9 @@ async function hLookup(rawKeyword, {
   const focus=namedRule||keyedRule?focusWithinRule(hits[0].lawId,focusQuestion,keywordPhrases,await questionSemantics(focusQuestion,keywordPhrases,{asOf})):null;
   const keywordInfo=keywordPhrases.length?(indexMode?result.keywordInfo:focus?.keywordInfo)||{used:[],missing:[],rewritten:{},applied:false}:null;
   const keywordSelectors=keywordPhrases.length?[...articleSelectors(String(keywords)),...appendixSelectors(String(keywords))]:[];
+  const primarySections=maxSections;
+  const recoverQuestion=keywordInfo?.applied&&validStr(focusQuestion)&&autoTerms&&!sectionsSpecified&&!asOf&&!keywordSelectors.length&&!articleSelectors(rawTerms||keyword).length&&!appendixSelectors(rawTerms||keyword).length;
+  if(recoverQuestion) maxSections=Math.min(6,primarySections+3);
   // The question's own words stay (an appendix may hold words the index lacks); rule vocabulary is added.
   // Topic words sent as terms beside a rule_keyword that names no rule: the excerpt keeps those
   // terms and also gets the vocabulary and articles the index chose, as for keywords.
@@ -1202,7 +1221,8 @@ async function hLookup(rawKeyword, {
     const noSelectors=!articleSelectors(rawTerms||keyword).length&&!appendixSelectors(rawTerms||keyword).length&&!keywordSelectors.length;
     const preferredArticles=!noSelectors?[]:focus?focus.priorityArticles:indexMode&&(autoTerms||topicTerms)?hit.priorityArticles:[];
     const excerpt=extractRelevantBlocks(markdown,effectiveTerms,{
-      maxBlocks:maxSections,maxChars,...(indexMode||focus?{order:'relevance'}:{}),
+      maxBlocks:primarySections,maxChars,...(indexMode||focus?{order:'relevance'}:{}),
+      ...(recoverQuestion&&canAddQuestionEvidence(hit,focusQuestion)&&(focus?focus.indexedHistoryId:hit.historyId)===historyId?{additionalArticles:focus?.recoveryArticles||hit.recoveryArticles,additionalSlots:maxSections-primarySections,additionalTerms:queryContentTokens(focusQuestion,20).filter(term=>!SCOPE_WORD.test(term)&&!placeOf(term).campus.length)}:{}),
       // A question answered from the index, with no terms of the caller's own: a short rule is
       // shown whole instead of a few chosen articles.
       ...(indexMode&&noSelectors&&autoTerms&&!focus&&!sectionsSpecified?{wholeBodyChars:WHOLE_BODY_CHARS}:{}),
@@ -1222,6 +1242,7 @@ async function hLookup(rawKeyword, {
       ...(excerpt.missingAppendices.length ? ['APPENDIX_NOT_FOUND'] : []),
       ...(excerpt.truncated ? ['EXCERPT_TRUNCATED'] : []),
       ...(excerpt.blocksTruncated ? ['EXCERPT_BLOCK_LIMIT'] : []),
+      ...(excerpt.additionalArticles?.omitted.length ? ['ADDITIONAL_ARTICLE_LIMIT'] : []),
       ...(identityStatus === 'candidate_preview' ? ['RULE_IDENTITY_UNCONFIRMED'] : []),
     ];
     const evidenceStatus=incompleteReasons.length?'partial':'retrieved';
@@ -1253,6 +1274,7 @@ async function hLookup(rawKeyword, {
       out+=`\n\n### 원문 앞부분\n\n${displayExcerpt}`;
     }
 
+    if(excerpt.additionalArticles?.omitted.length) out+=`\n\n> 질문과 핵심어를 따로 조회해 고른 ${excerpt.additionalArticles.omitted.join(', ')}는 발췌 한도 때문에 추가하지 못했습니다. 조문 번호로 다시 조회하세요.`;
     if(excerpt.missingAppendices.length) out+=`\n\n> 요청한 ${excerpt.missingAppendices.join(', ')}의 본체를 조회 본문에서 찾지 못했습니다. 본문의 참조 문구만으로 별표 내용이 확인된 것은 아닙니다. 사이트의 별도 첨부는 직접 확인해야 합니다.`;
     if(incompleteReasons.length) out+='\n\n> 근거 조회 상태: 일부 확인 필요. 원문 유형·발췌 누락·잘림과 규정 선택 상태를 확인하세요.';
     rules.push({
@@ -1262,7 +1284,7 @@ async function hLookup(rawKeyword, {
       enforcementDates:extractEnforcementDates(markdown).map(x=>x.iso),
       warning:warningData,
       evidenceStatus,incompleteReasons,originalCoverage,
-      excerpt:{...(excerpt.wholeBody?{wholeBody:true}:{}),text:excerpt.text,matchedTerms:excerpt.matchedTerms,blockCount:excerpt.blockCount,truncated:excerpt.truncated,omittedBlockCount:excerpt.omittedBlockCount,blocksTruncated:excerpt.blocksTruncated,charactersTruncated:excerpt.charactersTruncated,missingAppendices:excerpt.missingAppendices},
+      excerpt:{...(excerpt.additionalArticles?{additionalArticles:excerpt.additionalArticles}:{}),...(excerpt.wholeBody?{wholeBody:true}:{}),text:excerpt.text,matchedTerms:excerpt.matchedTerms,blockCount:excerpt.blockCount,truncated:excerpt.truncated,omittedBlockCount:excerpt.omittedBlockCount,blocksTruncated:excerpt.blocksTruncated,charactersTruncated:excerpt.charactersTruncated,missingAppendices:excerpt.missingAppendices},
     });
   }
   const summary = delegationSummary(delegated, {identityStatus,requestedArticles:articleSelectors(rawTerms || keyword)});
@@ -1272,7 +1294,7 @@ async function hLookup(rawKeyword, {
     search:{mode:searchMode,rewrittenTerms,sourceTotal:result.total,...metrics,identityStatus,...(keywordInfo?{keywords:keywordInfo}:{}),
       ...(focus?.semantic?{semantic:true}:{}),
       ...(indexMode?{semantic:!!result.semantic,...(result.ranking&&result.ranking!=='legacy'?{ranking:result.ranking}:{}),...(labelsEnabled()?{labels:true}:{}),selection:indexMulti?'multiple_candidates':'single_candidate',searchTerms:result.searchTerms,
-        otherCandidates:result.hits.slice(hits.length,hits.length+3).map(x=>({lawId:x.lawId,title:x.title,matchedTerms:x.matchedTerms,topArticle:x.topArticle}))}:{})},
+        otherCandidates:result.hits.slice(hits.length,hits.length+3).map(x=>({lawId:x.lawId,title:x.title,matchedTerms:x.matchedTerms,topArticle:x.topArticle,...(x.selectedBy?{selectedBy:x.selectedBy}:{})}))}:{})},
     rules,
     evidenceStatus:rules.some(rule=>rule.evidenceStatus==='partial')?'partial':'retrieved',
     source:{name:'동국대학교 통합규정관리시스템',url:BASE_URL,returnedAt:new Date().toISOString()},
@@ -1547,7 +1569,7 @@ const listedTools=()=>[
   {name:'get_finance_evidence', title:'재무 업무 근거 조회',description:'재무지식 팩이 지정한 교내 규정과 국가 법령 식별자를 실조회해 사전검토용 근거 묶음을 반환합니다. 각 출처의 조회 성공과 적용 판단은 구분합니다.',inputSchema:{type:'object',properties:{query:{type:'string'},facts:{type:'object'},workflow_id:{type:'string'}},required:['query']},annotations:{readOnlyHint:true},outputSchema:TOOL_OUTPUT_SCHEMA},
   {name:'search_finance_handbook', title:'재무 해설서 검색',description:'특례규칙 해설서의 계정과목·회계 개념·사례를 짧은 질문으로 검색합니다. 판본·원문 위치·추출 품질을 반환합니다. 법적 적용과 분개표 원문 검증은 별도입니다.',inputSchema:{type:'object',properties:{query:{type:'string',maxLength:200},limit:{type:'integer',minimum:1,maximum:5}},required:['query']},annotations:{readOnlyHint:true},outputSchema:TOOL_OUTPUT_SCHEMA},
   {name:'review_finance_case', title:'재무 사례 공동 검토',description:'출장비·외부 강사료의 교내 규정과 한국법령을 자동 연계하는 기본 도구. 확인한 기준일·캠퍼스·회계·대상 조건을 facts로 전달하세요. 필요한 사실이 없으면 먼저 질문하며 지원 범위 밖 급여·연금·국외 강연·비거주자 업무는 별도 조회가 필요합니다. 일반 교비 비용·계정·증빙·기안문 검토도 지원합니다. 부분 조회·적용 미확인을 지급 가능이나 소득구분 확정으로 해석하지 마세요.',inputSchema:{type:'object',properties:{query:{type:'string',maxLength:2000},text:{type:'string',maxLength:20000,description:'검토할 기안문 본문. 개인번호·계좌·인증정보 제외.'},facts:{type:'object',additionalProperties:false,properties:Object.fromEntries(Object.entries(require('./finance-desk.js').FACT_LABELS).map(([key,label])=>[key,{type:'string',maxLength:120,description:label}]))}},required:['query']},annotations:{readOnlyHint:true},outputSchema:TOOL_OUTPUT_SCHEMA},
-  { name:'lookup_dongguk_rule', title:'동국 규정 통합 조회', description:'동국대학교 규정 질문의 기본·우선 도구. 규정 검색→최신 원문 HWP→관련 조문·원문 내 별표(금액표·주석 포함)를 한 번에 반환합니다. 보통은 query와 keywords 두 가지만 넣으세요. query에는 사용자의 질문을 그대로, keywords에는 그 질문을 규정 문장에 쓰이는 명사로 바꾼 핵심어를 넣습니다(예: 질문 "빌린 장비 잃어버리면 물어내야 해?" → keywords "물품, 분실, 변상"). keywords를 함께 넣으면 규정 용어로 더 정확히 찾습니다. 확신이 없으면 비워 두세요(query만으로도 찾습니다). rule_keyword는 규정의 정확한 이름을 알 때만, terms는 조문·별표 번호를 알 때만 쓰고, 주제어는 모두 keywords에 넣으세요. 별도 첨부 자동 조회·OCR은 미지원입니다. 근거가 충분하면 중복 조회를 생략하세요. partial이면 사유를 확인하고, 발췌 한도인 경우 max_sections·max_chars를 늘려 조회하세요. 모호한 후보·적용범위는 추가 확인이 필요합니다.',
+  { name:'lookup_dongguk_rule', title:'동국 규정 통합 조회', description:'동국대학교 규정 질문의 기본·우선 도구. 규정 검색→최신 원문 HWP→관련 조문·원문 내 별표(금액표·주석 포함)를 한 번에 반환합니다. 보통은 query와 keywords 두 가지만 넣으세요. query에는 사용자의 질문을 그대로, keywords에는 그 질문을 규정 문장에 쓰이는 명사로 바꾼 핵심어를 넣습니다(예: 질문 "빌린 장비 잃어버리면 물어내야 해?" → keywords "물품, 분실, 변상"). keywords를 함께 넣으면 규정 용어로 더 정확히 찾습니다. 확신이 없으면 비워 두세요(query만으로도 찾습니다). 질문과 핵심어로 따로 고른 조문을 한도 안에서 함께 보존하고, 추가하지 못한 조문은 번호로 알립니다. rule_keyword는 규정의 정확한 이름을 알 때만, terms는 조문·별표 번호를 알 때만 쓰고, 주제어는 모두 keywords에 넣으세요. 별도 첨부 자동 조회·OCR은 미지원입니다. 근거가 충분하면 중복 조회를 생략하세요. partial이면 사유를 확인하고, 발췌 한도인 경우 max_sections·max_chars를 늘려 조회하세요. 모호한 후보·적용범위는 추가 확인이 필요합니다.',
     inputSchema:{ type:'object', properties:{
       law_id:{type:'number',description:'선택 LAW_ID. 모호한 후보를 선택한 후 직접 원문·별표 조회'},
       query:{type:'string',description:'전체 자연어 질문. 사용자가 쓴 문장을 줄이지 말고 그대로 넣습니다. 캠퍼스·기관(WISE, 산학협력단, 대학원 등)은 여기서 읽습니다. 예: 대전 출장 가면 일비랑 숙박비 얼마 받아?'},
@@ -1556,7 +1578,7 @@ const listedTools=()=>[
       terms:{type:'string',description:'조문·별표 번호를 알 때만 넣는 발췌 조건. 예: 제10조, 제10조의2, 별표1. 명시하면 이 조건으로만 발췌하므로, 번호를 모르면 비워 두고 주제어는 keywords에 넣으세요. 생략하면 query와 keywords에서 발췌 조건을 만듭니다.'},
       campus:{type:'string',description:'업무 캠퍼스 맥락 all/seoul/wise. 공식 목록에는 캠퍼스 필터가 없어 전체 검색 후 적용범위를 확인합니다.',default:'all'},
       max_rules:{type:'number',description:'조회할 규정 수. 기본 1, 최대 3. 자연어 색인의 모호한 후보는 기본 1 요청에도 최대 3개 미확정 미리보기로 반환하며 selection은 실제 반환 개수를 따릅니다.',default:1},
-      max_sections:{type:'number',description:'규정별 관련 블록 수. 기본 4, 최대 12. 자연어 색인의 다중 미리보기는 최대 3. 생략하면 2,000자 이하 본문을 문자 한도 안에서 전체 제공할 수 있고, 명시하면 자동 전체 확장을 하지 않습니다.',default:4},
+      max_sections:{type:'number',description:'규정별 관련 블록 수. 기본 4, 최대 12. 자연어 색인 다중 미리보기의 기본 발췌는 3개입니다. 생략한 핵심어 동반 조회는 질문·핵심어로 따로 고른 누락 조문을 합계 최대 6개 자리 안에서 추가할 수 있습니다. 명시하면 이 추가를 하지 않습니다. 생략하면 2,000자 이하 본문은 문자 한도 안에서 전체 제공할 수 있습니다.',default:4},
       max_chars:{type:'number',description:'규정별 최대 반환 글자 수. 기본 12000, 최대 30000. 자연어 색인의 다중 미리보기는 최대 6000.',default:12000},
       include_history:{type:'boolean',description:'최근 개정 연혁 5건 포함 여부',default:false},
     }},

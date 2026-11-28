@@ -104,6 +104,75 @@ async function main() {
   const corpus = await buildCorpus({ catalog: CATALOG, loadContent: async (lawId, historyId) => CONTENT[`${lawId}_${historyId}`] });
   saveCorpus(dir, corpus);
 
+  // Independently selected evidence is appended only within the spare budget.
+  const preservationSource = [
+    article(1, '기본 근거', '주제의 기존 근거를 보존한다.'),
+    article(2, '추가 기준', '주제의 다른 기준을 정한다.'),
+    article(3, '질문 근거', '별도로 찾은 근거이다.\n\n② 다만 예외 사유도 함께 보존한다.'),
+    article(4, '다른 질문 근거', '별도로 찾은 다른 근거이다.'),
+    '<별표 1> 주제 금액표\n\n| 주제 | 금액 |\n|---|---|\n| 기준 | 10원 |',
+  ].join('\n\n');
+  const primaryOptions = {maxBlocks:2,maxChars:5000,order:'relevance',priorityArticles:['제1조','제2조']};
+  const primary = extractRelevantBlocks(preservationSource,'주제',primaryOptions);
+  const extended = extractRelevantBlocks(preservationSource,'주제',{...primaryOptions,additionalArticles:['제3조','제4조'],additionalSlots:2});
+  check('보존 발췌는 기존 조문·별표·표 본문을 그대로 앞에 유지', extended.text.startsWith(primary.text.replace(/\n\n\.\.\.\(블록 수 제한[\s\S]*$/,'')) && extended.text.includes('| 기준 | 10원 |'));
+  check('새 조문의 모든 문단과 예외를 함께 반환', headings(extended.text).includes('제3조') && extended.text.includes('② 다만 예외 사유도 함께 보존한다.') && extended.additionalArticles.included.join()==='제3조,제4조');
+  const bounded = extractRelevantBlocks(preservationSource,'주제',{...primaryOptions,additionalArticles:['제3조','제3조','제4조'],additionalSlots:1});
+  check('추가 자리 수와 중복을 지키고 빠진 조문을 표시', bounded.additionalArticles.included.join()==='제3조' && bounded.additionalArticles.omitted.join()==='제4조' && !headings(bounded.text).includes('제4조'));
+  const tooLong = [article(1,'기본','주제 '+ '기존내용'.repeat(100)),article(3,'긴 근거','추가내용'.repeat(300))].join('\n\n');
+  const small = extractRelevantBlocks(tooLong,'주제',{maxBlocks:1,maxChars:1000,priorityArticles:['제1조'],additionalArticles:['제3조'],additionalSlots:1});
+  check('글자 한도에 안 맞는 추가 조문은 잘라 붙이지 않음', !headings(small.text).includes('제3조') && small.additionalArticles.omitted.join()==='제3조' && !small.charactersTruncated);
+  const clippedSource=[article(1,'기본','주제 '+ '기존내용'.repeat(400)),article(3,'질문','짧은 추가 근거')].join('\n\n');
+  const clipped = extractRelevantBlocks(clippedSource,'주제',{maxBlocks:1,maxChars:1000,priorityArticles:['제1조'],additionalArticles:['제3조'],additionalSlots:1});
+  check('기존 발췌가 잘린 경우 그 자리를 빼앗아 추가하지 않음', clipped.charactersTruncated && !headings(clipped.text).includes('제3조') && clipped.additionalArticles.omitted.includes('제3조'));
+  const addendum = extractRelevantBlocks(article(1,'기본','주제')+'\n\n부칙\n\n'+article(3,'질문','부칙의 별도 내용'),'주제',{maxBlocks:1,additionalArticles:['제3조'],additionalSlots:1});
+  check('추가 조문 번호를 부칙 번호로 대체하지 않음', !headings(addendum.text).includes('제3조') && !addendum.additionalArticles);
+  const complete = extractRelevantBlocks(article(1,'기본','주제')+'\n\n'+article(3,'질문','전체 본문 내용'),'주제',{maxBlocks:1,wholeBodyChars:2000,additionalArticles:['제3조'],additionalSlots:1});
+  check('이미 반환한 짧은 본문 조문을 다시 덧붙이지 않음', complete.wholeBody && headings(complete.text).filter(x=>x==='제3조').length===1 && !complete.additionalArticles);
+
+  const {preserveQuestionCandidate,preserveQuestionRunner,canAddQuestionEvidence}=require('../src/keyword-preservation.js');
+  check('추가 발췌는 이미 확인된 캠퍼스·기관 범위 불일치 후보에서 억제', !canAddQuestionEvidence({title:'일반규정',scopeMatch:false},'학부 수업') && !canAddQuestionEvidence({title:'일반규정',scopeFirstArticle:['wise']},'서울 학부'));
+  check('질문이 요청하지 않은 대학원과 다른 주체의 규정은 추가하지 않음', !canAddQuestionEvidence({title:'대학원 학칙'},'학부 수업') && !canAddQuestionEvidence({title:'전임교원 인사규정'},'직원 연수'));
+  check('질문이 요청한 대학원 또는 주체를 한정하지 않은 일반 규정은 추가 가능', canAddQuestionEvidence({title:'대학원 학칙'},'대학원 수업') && canAddQuestionEvidence({title:'일반규정'},'학부 수업'));
+  const h=lawId=>({lawId,title:`합성 규정 ${lawId}`,scopeMatch:true});
+  const candidateOptions={limit:3,top:5,query:'주제 기준',keywordTerms:['주제'],corpus:{rules:[]},scopeWord:/^(?:기관명|캠퍼스)$/};
+  const decision=(keyed,asked,options={},flags={})=>preserveQuestionRunner(keyed.map(h),{hits:asked.map(h),dominant:false,...flags},{...candidateOptions,...options});
+  check('질문 2위가 핵심어 차순위여도 기존 상위3 후보를 교체하지 않음', decision([1,2,3,4,5],[1,4,2]).hits.map(x=>x.lawId).join()==='1,2,3,4,5');
+  const keepCommon=decision([1,2,3,4,5],[1,4,3]);
+  check('핵심어 전용 2위도 질문 보존 때문에 밀리지 않고 질문 후보는 그 밖에 남음', keepCommon.hits.map(x=>x.lawId).join()==='1,2,3,4,5' && keepCommon.hits[3].selectedBy==='question');
+  check('새 후보를 그 밖에 남길 때 기존 상위3의 순서와 후보 유지', preserveQuestionCandidate([1,2,3,5,6].map(h),h(4),{limit:3,top:5}).hits.map(x=>x.lawId).join()==='1,2,3,4,5');
+  check('빈 자리만 있을 때 질문 후보가 실제 미리보기에 추가', preserveQuestionCandidate([1,2].map(h),h(4),{limit:3,top:5}).hits.map(x=>x.lawId).join()==='1,2,4');
+  check('질문 2위도 빈 자리를 채울 수 있음', decision([1,2],[1,4,2]).hits.map(x=>x.lawId).join()==='1,2,4');
+  check('이미 미리보기에 있는 후보는 중복하거나 순서를 바꾸지 않음', preserveQuestionCandidate([1,2,3].map(h),h(2),{limit:3,top:5})===null);
+  check('선두만 같고 나머지는 동의하지 않으면 질문 2위를 강제로 넣지 않음', decision([1,2,3,4,5],[1,4,5])===null);
+  check('핵심어 차순위보다 먼 후보는 순위 일치만으로 추가하지 않음', decision([1,2,3,5,4],[1,4,2])===null);
+  const rareCorpus={rules:Array.from({length:100},(_,i)=>({lawId:100+i,title:'합성 자료',blocks:[{content:'일반적인 안내',supplementary:false}]})).concat([{lawId:4,title:'대상 지원 지침',blocks:[{content:'특수지원대상에 대한 안내',supplementary:false}]}])};
+  const rareOptions={corpus:rareCorpus,query:'특수지원대상 신청은 어떻게 하나요',keywordTerms:['특수지원대상']};
+  check('희소 본문 주제라도 빈 자리 없이 핵심어 후보를 밀어내지 않음', decision([1,2,3,5,6],[1,4,7],rareOptions)?.hits.map(x=>x.lawId).join()==='1,2,3,4,5');
+  const titleOnlyCorpus=JSON.parse(JSON.stringify(rareCorpus));
+  titleOnlyCorpus.rules.at(-1).title='특수지원대상 지원 지침';
+  titleOnlyCorpus.rules.at(-1).blocks=[{content:'서고 이용시간 안내',supplementary:false}];
+  check('제목에만 희소 주제가 있으면 본문 근거로 인정하지 않음', decision([1,2,3,5,6],[1,4,7],{...rareOptions,corpus:titleOnlyCorpus})===null);
+  titleOnlyCorpus.rules.at(-1).blocks=[{content:'특수지원대상 경과조치',supplementary:true}];
+  check('부칙에만 있는 희소 주제도 본문 근거로 인정하지 않음', decision([1,2,3,5,6],[1,4,7],{...rareOptions,corpus:titleOnlyCorpus})===null);
+  const relevanceSource=[article(1,'기존 근거','주제'),article(2,'무관 절차','주제란 말이 우연히 한 번 나온다.'),article(3,'주제 심사','신청을 심사한다.'),article(4,'심사 기준','주제의 신청을 검토한다.')].join('\n\n');
+  const relevant=extractRelevantBlocks(relevanceSource,'주제',{maxBlocks:1,maxChars:5000,priorityArticles:['제1조'],additionalArticles:['제2조','제3조','제4조'],additionalSlots:3,additionalTerms:['주제','신청']});
+  check('추가 조문은 제목의 질문 낱말 또는 본문의 두 낱말 일치를 요구', relevant.additionalArticles.included.join()==='제3조,제4조' && !headings(relevant.text).includes('제2조'));
+  check('관련성으로 제외한 조문은 한도 누락으로 오인시키지 않음', relevant.additionalArticles.omitted.length===0);
+  check('텍스트에서도 추가 참고 조문을 기존 발췌와 구분', relevant.text.indexOf('추가 참고 조문')>relevant.text.indexOf('제1조') && relevant.text.indexOf('추가 참고 조문')<relevant.text.indexOf('제3조'));
+  const noQuestionWords=extractRelevantBlocks(relevanceSource,'주제',{maxBlocks:1,priorityArticles:['제1조'],additionalArticles:['제3조'],additionalSlots:3,additionalTerms:[]});
+  check('질문 낱말이 없으면 의미 순위만으로 추가하지 않음', !noQuestionWords.additionalArticles);
+  check('질문에 없는 AI 핵심어만으로는 드문 주제 보존을 하지 않음', decision([1,2,3,5,6],[1,4,7],{...rareOptions,query:'다른 사항을 확인해 주세요'})===null);
+  const frequentCorpus=JSON.parse(JSON.stringify(rareCorpus));frequentCorpus.rules[0].blocks[0].content='특수지원대상';
+  check('여러 규정에서 흔하게 쓰인 주제에는 희소 조건을 적용하지 않음', decision([1,2,3,5,6],[1,4,7],{...rareOptions,corpus:frequentCorpus})===null);
+  check('기관 범위 이름은 드문 주제로 취급하지 않음', decision([1,2,3,5,6],[1,4,7],{...rareOptions,scopeWord:/특수지원대상/})===null);
+  check('질문이 단독 후보를 골랐으면 2위는 되살리지 않음', decision([1,2,3,4,5],[1,4,2],{}, {dominant:true})===null);
+  check('두 검색의 선두가 다르면 기존 질문 1위 보존에 맡김', decision([2,1,3,4,5],[1,4,3])===null);
+  check('명시 반환 두 건 한도에서는 2위 추가를 하지 않음', decision([1,2,3,4,5],[1,4,2],{limit:2})===null);
+  check('이미 보이는 질문 2위는 중복 삽입하지 않음', decision([1,4,3,2,5],[1,4,3])===null);
+  const elsewhere=[h(1),{...h(4),scopeMatch:false},h(2)];
+  check('질문의 범위와 다른 후보는 보존 대상으로 추가하지 않음', preserveQuestionRunner([1,2,3,4,5].map(h),{hits:elsewhere,dominant:false},candidateOptions)===null);
+
   // ── 입력 해석 ──
   check('쉼표·가운뎃점·줄바꿈으로 나눈 핵심어, 한 핵심어 안의 띄어쓰기는 구(句)로 유지',
     JSON.stringify(parseKeywords('분실, 변상;계약 해지\n「휴학 사유」·망실')) === JSON.stringify([['분실'], ['변상'], ['계약', '해지'], ['휴학', '사유'], ['망실']]));
@@ -283,6 +352,22 @@ async function main() {
     for (const [label, value] of [['전화번호', ['010', '1234', '5678'].join('-')], ['인증정보', 'password=synthetic-only'], ['배열 속 계정', ['계약', 'someone@example.com']]]) {
       const result = await call({ query: vague, keywords: value });
       check(`keywords 민감정보 검사 적용: ${label}`, result.sc.ok === false && result.sc.error.code === 'SENSITIVE_INPUT');
+    }
+
+    const rescueRules=[
+      [91,'교류안내규정',[article(1,'교류심사','교류지원 검토 '+ '검토 '.repeat(30)),article(2,'교류계획','교류지원'),article(3,'운송절차','운송 여객 '.repeat(15)),article(4,'여객지원','운송 여객 신청 근거'),article(5,'분량 보충','일반 안내 '.repeat(450))]],
+      [92,'운송사업규정',[article(1,'운송 여객','운송 여객 '.repeat(60))]],
+      [93,'여객관리규정',[article(1,'운송 여객','운송 여객 '.repeat(60))]],
+      [94,'운송여객협약',[article(1,'운송 여객','운송 여객 '.repeat(60))]],
+    ];
+    CATALOG=rescueRules.map(([lawId,title])=>({lawId,historyId:lawId*10,title,code:'3-7-'+lawId,revisedAt:'2026.01.01'}));
+    const rescueContent=Object.fromEntries(rescueRules.map(([id,title,articles])=>[id,{title,markdown:articles.join('\n\n')}]));
+    for(const rule of CATALOG){seed('history',String(rule.lawId),[{historyId:rule.historyId,revisedAt:rule.revisedAt}]);seed('original-structure-v2',`${rule.lawId}_${rule.historyId}`,{markdown:rescueContent[rule.lawId].markdown,structure:{coverage:{articles:'complete'}}});}
+    saveCorpus(dir,await buildCorpus({catalog:CATALOG,loadContent:async id=>rescueContent[id]}));
+    for(const [label,options] of [['자동',{}],['명시 조문 한도',{max_sections:3}],['명시 글자 한도',{max_chars:6000}]]){
+      const rescued=await call({query:'교류지원 검토',keywords:'운송, 여객',...options});
+      const rule=rescued.sc.data.rules.find(rule=>rule.lawId===91);
+      check(`${label}: main의 질문 1위 보존과 기존 발췌를 유지`, rule?.selectedBy==='question' && headings(rule.excerpt.text).includes('제4조'));
     }
   } finally {
     await client.close(); await server.close();
