@@ -875,7 +875,7 @@ function candidatesFromIndex(keyword,{top=5,campus='all',scopeQuery=keyword,keyw
       if(hits[0].lawId!==chosen.lawId||!question.dominant) dominant=false;
     }
   }
-  return {total:hits.length,hits,semantic:found.semantic,ranking:method,tokens:found.tokens,missingTerms:found.missingTerms,rewrittenTerms:found.rewrittenTerms||{},searchTerms:found.searchTerms,dominant,
+  return {total:hits.length,hits,semantic:found.semantic,ranking:method,tokens:found.tokens,missingTerms:found.missingTerms,rewrittenTerms:found.rewrittenTerms||{},compoundLinks:found.compoundLinks,searchTerms:found.searchTerms,dominant,
     ...(keywordInfo?{keywordInfo}:{}),
     indexedAt:corpus.builtAt,stale:Date.now()-Date.parse(corpus.builtAt)>INDEX_MAX_AGE_MS};
 }
@@ -891,7 +891,7 @@ function focusWithinRule(lawId,question,keywords=null,semantic=null){
     const hit=found.hits.find(x=>x.lawId===lawId);
     if(!hit) return null;
     const top=hit.articles[0];
-    return {rewrittenTerms:found.rewrittenTerms,searchTerms:found.searchTerms,topArticle:top&&!top.supplementary?top.article:null,wordArticle:hit.wordArticle,semanticArticle:hit.semanticArticle,semantic:found.semantic,keywordInfo:found.keywords?{...found.keywords,applied:found.keywordMode}:null};
+    return {rewrittenTerms:found.rewrittenTerms,compoundLinks:found.compoundLinks,searchTerms:found.searchTerms,topArticle:top&&!top.supplementary?top.article:null,wordArticle:hit.wordArticle,semanticArticle:hit.semanticArticle,semantic:found.semantic,keywordInfo:found.keywords?{...found.keywords,applied:found.keywordMode}:null};
   };
   // The article the words chose stays first; the article closest in meaning follows it.
   const alone=validStr(question)?within({}):null;
@@ -1138,7 +1138,9 @@ async function hLookup(rawKeyword, {
     : topicTerms ? [...new Set([rawTerms,...result.searchTerms])].join(', ')
     : rawTerms;
   const rewrittenTerms=rewriteDetails(result.rewrittenTerms,focus?.rewrittenTerms,keywordInfo?.rewritten);
+  const compoundLinks={...result.compoundLinks,...focus?.compoundLinks};
   let out=`# 통합 규정 조회: '${keyword}'\n\n` + rewriteWarning(rewrittenTerms) +
+    (Object.keys(compoundLinks).length?`> 앞부분이 비슷한 낱말도 검색했습니다: ${Object.entries(compoundLinks).map(([from,to])=>`${from}→${to.join('·')}`).join(', ')}. 뜻이 같은지는 원문을 확인하세요.\n\n`:'')+
     `> ${asOf ? `기준일 ${asOf}의 개정일 기준 후보를 조회했습니다. 시행일·경과조치를 확인하세요.` : '연혁의 최신 개정본을 조회했습니다(연혁 캐시 최대 10분).'} 원문 유형과 누락 경고를 확인하세요.\n\n` +
     `- 검색 방식: ${searchMode}${result.semantic||focus?.semantic?' + 의미검색(조문 임베딩)':''}\n` +
     (queryUsed!==keyword?`- 정규화 검색어: ${queryUsed}\n`:``) +
@@ -1265,7 +1267,7 @@ async function hLookup(rawKeyword, {
   return success(formatDelegationNotices(summary) + out,{
     ...(delegated.length ? { delegationNotices: delegated, delegationSummary: summary } : {}),
     query:{keyword,queryUsed,variants,terms:rawTerms,effectiveTerms,...(keywordInfo?{keywords:keywordPhrases.map(phrase=>phrase.join(' '))}:{}),...(topicAsRuleKeyword?{ruleKeywordUsedAsKeyword:topicAsRuleKeyword}:{}),campus,maxRules,maxSections,maxChars,includeHistory},
-    search:{mode:searchMode,rewrittenTerms,sourceTotal:result.total,...metrics,identityStatus,...(keywordInfo?{keywords:keywordInfo}:{}),
+    search:{mode:searchMode,rewrittenTerms,...(Object.keys(compoundLinks).length?{compoundLinks}:{}),sourceTotal:result.total,...metrics,identityStatus,...(keywordInfo?{keywords:keywordInfo}:{}),
       ...(focus?.semantic?{semantic:true}:{}),
       ...(indexMode?{semantic:!!result.semantic,...(result.ranking&&result.ranking!=='legacy'?{ranking:result.ranking}:{}),...(labelsEnabled()?{labels:true}:{}),selection:indexMulti?'multiple_candidates':'single_candidate',searchTerms:result.searchTerms,
         otherCandidates:result.hits.slice(hits.length,hits.length+3).map(x=>({lawId:x.lawId,title:x.title,matchedTerms:x.matchedTerms,topArticle:x.topArticle}))}:{})},

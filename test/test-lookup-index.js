@@ -88,6 +88,34 @@ async function main() {
   const corpus = await buildCorpus({ catalog: CATALOG, loadContent: async (lawId, historyId) => CONTENT[`${lawId}_${historyId}`] });
   saveCorpus(dir, corpus);
 
+  const compoundCatalog = Array.from({length:12}, (_,i)=>({lawId:100+i,historyId:200+i,title:`문서${i} 기준`,code:`9-${i}`}));
+  const compoundText = [
+    '제2조(연구개발계획안)\n연구개발계획안을 제출한다.',
+    '제2조(연구개발계획서)\n연구개발계획서를 제출한다.',
+    '제2조(연구개발계획표)\n연구개발계획표를 제출한다.',
+    '제2조(연구개발계획록)\n연구개발계획록을 제출한다.',
+    '제2조(연구개발계획안내)\n안내한다.',
+    '제2조(절차)\n제출한다.\n부칙 (2026.1.1.)\n제1조(연구개발계획본)\n시행한다.',
+  ];
+  const compoundCorpus=await buildCorpus({catalog:compoundCatalog,loadContent:async(id)=>({markdown:compoundText[id-100]||'제2조(절차)\n제출한다.'})});
+  const compound=searchCorpus(compoundCorpus,'연구개발계획안',{top:12});
+  const links=compound.compoundLinks['연구개발계획안'];
+  check('긴 복합어는 원래 표현을 유지하면서 후보를 두 개까지만 연결',compound.searchTerms.includes('연구개발계획안')&&links.length===2&&links.every(x=>compound.searchTerms.includes(x)));
+  check('원래 표기가 같은 조건의 유사 표기보다 우선',compound.hits[0].lawId===100&&compound.hits.find(x=>x.lawId===100).wordScore>compound.hits.find(x=>x.lawId===101).wordScore);
+  check('포함 관계와 부칙에서만 발견한 어휘는 연결하지 않음',!links.includes('연구개발계획안내')&&!links.includes('연구개발계획본'));
+  check('새 어휘는 별도의 축약으로 표시하지 않음',!compound.rewrittenTerms['연구개발계획안']);
+  check('짧은 낱말은 앞부분 연결을 하지 않음',!searchCorpus(compoundCorpus,'연구계획').compoundLinks);
+  const explicit=searchCorpus(compoundCorpus,'연구개발계획안',{keywords:[['연구개발계획안']]});
+  check('명시한 핵심어는 표기 후보를 자동으로 추가하지 않음',!explicit.compoundLinks&&!explicit.searchTerms.includes('연구개발계획서'));
+  const missingCompound=searchCorpus(compoundCorpus,'연구개발계획문');
+  check('없는 긴 표기도 후보와 출처 표현을 기록',missingCompound.compoundLinks['연구개발계획문'].length===2&&!missingCompound.rewrittenTerms['연구개발계획문']);
+  const commonCorpus=JSON.parse(JSON.stringify(compoundCorpus));
+  for(const rule of commonCorpus.rules.slice(6))rule.blocks[0].content+=' 연구개발계획서';
+  check('규정 대부분에 나오는 추가 어휘는 제외',!searchCorpus(commonCorpus,'연구개발계획안').compoundLinks['연구개발계획안'].includes('연구개발계획서'));
+  const nextCorpus=JSON.parse(JSON.stringify(compoundCorpus));
+  nextCorpus.rules[1].blocks[0].content='제2조(새로운문서양식)\n양식을 제출한다.';
+  check('다른 색인은 이전 어휘 캐시를 물려받지 않음',!searchCorpus(nextCorpus,'연구개발계획안').compoundLinks['연구개발계획안'].includes('연구개발계획서'));
+
   const df = token => corpus.rules.filter(r => r.title.includes(token) || r.blocks.some(b => b.content.includes(token))).length;
   check('복합어 대체: 네 글자 이상은 앞 글자부터 제거', rewriteMissingToken('교내근로장학금', df, corpus.rules.length) === '근로장학금' && rewriteMissingToken('국내출장', df, corpus.rules.length) === '출장');
   check('복합어 대체: 세 글자는 앞 두 글자 유지(특강료→특강, 강료 아님)', rewriteMissingToken('특강료', df, corpus.rules.length) === '특강' && df('강료') > 0);

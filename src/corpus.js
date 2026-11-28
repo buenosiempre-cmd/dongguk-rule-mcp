@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { listArticleBlocks, CONTENT_PARSER_VERSION } = require('./parsers.js');
-const { businessTerms, containsTerm, generalRuleWeight, headingCueStrength, asksIntent, questionSubject, subjectWeight } = require('./aliases.js');
-const { queryConcepts, keywordConcepts, ruleFamily } = require('./lookup.js');
+const { businessTerms, containsTerm, generalRuleWeight, headingCueStrength, asksIntent, questionSubject, subjectWeight, labelsEnabled } = require('./aliases.js');
+const { queryConcepts, queryContentTokens, keywordConcepts, ruleFamily } = require('./lookup.js');
 
 // Local full-text index of every current rule. It only narrows candidates:
 // callers re-check each hit against the current catalog before using its text.
@@ -136,10 +136,49 @@ function rewriteMissingToken(token, documentFrequency, total) {
 
 const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// Long compounds can share a topic without sharing their final noun. These
+// are spelling candidates, not synonyms: keep the original form and use the
+// existing alternative-form discount. Build only from the current corpus.
+const compoundVocabularies = new WeakMap();
+function compoundPrefixForms(corpus, term) {
+  if (!/^[가-힣]{6,16}$/.test(term)) return [];
+  const mode = labelsEnabled();
+  let modes = compoundVocabularies.get(corpus);
+  if (!modes) compoundVocabularies.set(corpus, modes = new Map());
+  let vocabulary = modes.get(mode);
+  if (!vocabulary) {
+    const frequencies = new Map(), headings = new Set();
+    for (const rule of corpus.rules) {
+      const blocks = rule.blocks.filter(block => !block.supplementary);
+      const words = new Set();
+      for (const text of [rule.title, ...blocks.map(block => block.content)]) {
+        for (const token of queryContentTokens(text, 10000)) {
+          if (/^[가-힣]{6,16}$/.test(token)) words.add(token);
+        }
+      }
+      const titles = [rule.title, ...blocks.map(block => headingOf(block.content) || '')];
+      for (const token of queryContentTokens(titles.join(' '), 100000)) headings.add(token);
+      for (const token of words) frequencies.set(token, (frequencies.get(token) || 0) + 1);
+    }
+    vocabulary = [...frequencies].filter(([token, df]) =>
+      (headings.has(token) || df >= 2) && df <= corpus.rules.length * 0.25)
+      .map(([token, df]) => ({ token, df, heading: headings.has(token) }));
+    modes.set(mode, vocabulary);
+  }
+  return vocabulary.filter(({ token }) => token !== term && !token.includes(term) && !term.includes(token))
+    .map(item => {
+      let shared = 0;
+      while (shared < Math.min(term.length, item.token.length) && term[shared] === item.token[shared]) shared++;
+      return { ...item, shared };
+    })
+    .filter(item => item.shared >= 5 && item.shared / Math.max(term.length, item.token.length) >= 0.75)
+    .sort((a, b) => b.shared - a.shared || Number(b.heading) - Number(a.heading) || b.df - a.df || a.token.localeCompare(b.token, 'ko'));
+}
+
 // Concepts of the question as the rules spell them. A question word keeps its
 // rule vocabulary ("해외출장" also tries 국외출장·국외); a word no rule contains
 // is replaced by vocabulary that exists, then by a shorter form.
-function planConcepts(query, documentFrequency, total) {
+function planConcepts(query, documentFrequency, total, corpus) {
   const { tokens: original, concepts: planned } = queryConcepts(query, 6);
   const rewrittenTerms = {}, concepts = [], missingTerms = [];
   for (const concept of planned) {
@@ -167,11 +206,15 @@ function planConcepts(query, documentFrequency, total) {
         forms = businessTerms(stem).filter(form => documentFrequency(form));
       }
     }
+    const related = compoundPrefixForms(corpus, concept.term)
+      .filter(item => !forms.includes(item.token) && documentFrequency(item.token) > 0 && documentFrequency(item.token) <= total * 0.25);
+    const linkedForms = related.length ? related.filter(item => item.shared === related[0].shared).slice(0, 2).map(item => item.token) : [];
+    if (linkedForms.length) forms = [...forms, ...linkedForms];
     if (!forms.length) {
       const shorter = rewriteMissingToken(term, documentFrequency, total);
       if (shorter) { rewrittenTerms[term] = shorter; forms = [shorter]; }
-    } else if (!documentFrequency(term) && !rewrittenTerms[term]) rewrittenTerms[term] = forms[0];
-    if (forms.length) concepts.push({ term: concept.term, forms, joined: false });
+    } else if (!linkedForms.length && !documentFrequency(term) && !rewrittenTerms[term]) rewrittenTerms[term] = forms[0];
+    if (forms.length) concepts.push({ term: concept.term, forms, joined: false, linkedForms });
     else missingTerms.push(term);
   }
   return { original, concepts, rewrittenTerms, missingTerms };
@@ -302,7 +345,7 @@ function searchCorpus(corpus, query, { top = 3, perDoc = 5, keywords = null, sem
     if (!frequencies.has(term)) frequencies.set(term, corpus.rules.filter(rule => rule.title.includes(term) || rule.blocks.some(block => block.content.includes(term))).length);
     return frequencies.get(term);
   };
-  const planned = planConcepts(query, documentFrequency, total);
+  const planned = planConcepts(query, documentFrequency, total, corpus);
   const { original } = planned;
   let { concepts, rewrittenTerms, missingTerms } = planned;
   // Keywords lead only when some rule contains them; otherwise the question alone is searched, as without keywords.
@@ -337,7 +380,10 @@ function searchCorpus(corpus, query, { top = 3, perDoc = 5, keywords = null, sem
   for (let i = 0; i + 1 < words.length; i++) {
     if (!!words[i].keyword !== !!words[i + 1].keyword || (words[i].keyword && words[i].phrase !== words[i + 1].phrase)) continue;
     const [a, b] = [words[i].forms[0], words[i + 1].forms[0]];
-    adjacent.push({ pattern: new RegExp(`${escapeRegExp(a)}[^\\n]{0,3}${escapeRegExp(b)}`), bonus: (weight(a) + weight(b)) * 0.5 * (words[i].share || 1) });
+    const linked = words[i].linkedForms?.includes(a) || words[i + 1].linkedForms?.includes(b);
+    adjacent.push({ pattern: new RegExp(`${escapeRegExp(a)}[^\\n]{0,3}${escapeRegExp(b)}`), bonus: linked
+      ? (formWeight(words[i], [a]) + formWeight(words[i + 1], [b])) * 0.5
+      : (weight(a) + weight(b)) * 0.5 * (words[i].share || 1) });
   }
   // A concept scores by the rarest of its forms that the text contains.
   const scoreText = text => {
@@ -455,8 +501,11 @@ function searchCorpus(corpus, query, { top = 3, perDoc = 5, keywords = null, sem
   }
   hits.sort((a, b) => b.score - a.score || a.lawId - b.lawId);
   const tokens = words.map(word => word.forms[0]);
+  const compoundLinks = Object.fromEntries(concepts.filter(concept => concept.linkedForms?.length)
+    .map(concept => [concept.term, concept.linkedForms]));
   return {
     tokens: [...tokens, ...missingTerms], missingTerms, rewrittenTerms, semantic: !!sem,
+    ...(Object.keys(compoundLinks).length ? { compoundLinks } : {}),
     // Every form searched, for callers that re-read or excerpt the matched rules.
     searchTerms: [...new Set(concepts.flatMap(concept => concept.forms))],
     ...keywordReport, keywordMode,
