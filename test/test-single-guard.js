@@ -74,6 +74,10 @@ async function main() {
       check(`${ranking}: 캠퍼스를 말하지 않은 질문에는 캠퍼스 전용 규정을 한 규정으로 확정하지 않음`, unasked.search.selection === 'multiple_candidates' && unasked.rules[0].lawId === 1 && unasked.rules.length > 1);
       const asked = await call({ query: 'WISE캠퍼스 온실 사용 신청 기간' });
       check(`${ranking}: 질문이 그 캠퍼스를 말하면 한 규정으로 확정`, asked.search.selection === 'single_candidate' && asked.rules.map(rule => rule.lawId).join() === '1');
+      for (const keywords of [undefined, 'WISE캠퍼스, 온실, 사용, 신청']) {
+        const excluded = await call({ query: 'WISE캠퍼스 제외 온실 사용 신청 기간', ...(keywords ? {keywords} : {}) });
+        check(`${ranking}: 부정한 캠퍼스가 질문·핵심어에 있어도 그 규정으로 단독 확정하지 않음`, !(excluded.search.selection === 'single_candidate' && excluded.rules[0].lawId === 1));
+      }
       const argued = await call({ query: '온실 사용 신청 기간', campus: 'wise' });
       check(`${ranking}: campus 인자로 그 캠퍼스를 주어도 확정`, argued.search.selection === 'single_candidate' && argued.rules.map(rule => rule.lawId).join() === '1');
     }

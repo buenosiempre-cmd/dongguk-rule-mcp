@@ -1,4 +1,5 @@
 'use strict';
+const { scopeQuery } = require('./ontology');
 
 const { expandAliases, middotVariants, normalizeMiddots, businessTerms, knownTerm, compoundParts, phraseConcepts, questionScope, labelsEnabled } = require('./aliases.js');
 const { appendixHeading, extractAppendices, isBodyBoundary } = require('./appendices.js');
@@ -456,6 +457,7 @@ function contentToken(raw) {
 }
 
 function queryContentTokens(value, maxTokens = 4) {
+  value = scopeQuery(value).text;
   const tokens = [];
   for (const raw of String(value || '').split(/[\s,;|/·?!.()（）"'「」]+/)) {
     const token = contentToken(raw);
@@ -475,6 +477,7 @@ function queryContentTokens(value, maxTokens = 4) {
 // that may stand for it, plus adjacent words joined the way rules write them
 // ("이중 수혜" → 이중수혜, "예산 전용" → 예산전용).
 function queryConcepts(value, maxConcepts = 6) {
+  value = scopeQuery(value).text;
   const ordered = [], written = new Map();
   for (const raw of String(value || '').split(/[\s,;|/·?!.()（）"'「」]+/)) {
     const token = contentToken(raw);
@@ -548,14 +551,15 @@ function ruleFamily(title) {
 // Scope words select editions, not applicability. Conflicting campus inputs
 // or multiple institutions remain ambiguous; an absent scope is not "general".
 function requestedRuleScope(query, campus = 'all') {
-  const text = String(query || '').replace(/\s+/g, '');
+  const reading = scopeQuery(query), text = reading.text.replace(/\s+/g, '');
   const campuses = new Set(campus === 'all' ? [] : [campus]);
   const namedScope = questionScope(text);
   if (namedScope.wise) campuses.add('wise');
   if (/서울캠퍼스/.test(text)) campuses.add('seoul');
   const institutions = [namedScope.industry && '산학협력단', namedScope.medical && '의학계열'].filter(Boolean);
   return { campuses: [...campuses], institutions, specified: campuses.size > 0 || institutions.length > 0,
-    ambiguous: campuses.size > 1 || institutions.length > 1 };
+    ambiguous: campuses.size > 1 || institutions.length > 1 || (reading.excluded.campus.some(id => campuses.has(id)) || reading.excluded.institution.some(id => namedScope[id])),
+    ...(reading.excluded.campus.length || reading.excluded.institution.length ? {excluded:reading.excluded} : {}) };
 }
 
 function selectRuleEditions(members, scope) {

@@ -1,7 +1,7 @@
 'use strict';
 
 const fs = require('fs');
-const { data: ontologyData } = require('./ontology');
+const { data: ontologyData, scopeQuery } = require('./ontology');
 
 // 가운뎃점 계열 5종 흡수 (korean-law-mcp v4.9 교훈: 공식 표기 ㆍ(U+318D) vs 실무 표기 ·(U+00B7))
 const MIDDOT_CLASS = '[·ㆍ‧•・]';
@@ -285,7 +285,7 @@ const asksIntent = query => questionIntents().some(intent => intent.ask.test(Str
 // ── 규정의 적용 범위 ────────────────────────────────────────────
 const SCOPE_PATTERNS = ontologyData.scopes.filter(x => x.legacy !== false).map(x => [x.id,new RegExp(x.ask,x.flags)]);
 function questionScope(query) {
-  const text = String(query || '').replace(/\s+/g, '');
+  const text = scopeQuery(query).text.replace(/\s+/g, '');
   return Object.fromEntries(SCOPE_PATTERNS.map(([key,pattern]) => [key,pattern.test(text)]));
 }
 // ── 질문의 주체 ────────────────────────────────────────────────

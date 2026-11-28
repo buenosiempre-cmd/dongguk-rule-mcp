@@ -53,6 +53,54 @@ const compiledSubjects = data.subjects.map(x => ({...x,ask:new RegExp(x.ask),tit
 const compiledScopes = data.scopes.map(x => ({...x,ask:new RegExp(x.ask,x.flags),title:new RegExp(x.title,x.flags)}));
 const compact = text => typeof text === 'string' ? text.replace(/\s+/g,'') : '';
 const unique = values => [...new Set(values)];
+// Match the existing scope vocabulary with the same whitespace tolerance as the
+// positive readers, retaining source offsets so Korean endings remain distinguishable.
+function scopeMentions(source, entries = compiledScopes) {
+  const offsets = [], chars = [], mentions = [];
+  for (let i = 0; i < source.length; i++) if (!/\s/.test(source[i])) { offsets.push(i); chars.push(source[i]); }
+  const plain = chars.join('');
+  for (const entry of entries) {
+    const names = entry.place ? `(?:${entry.place.ask})|(?:${entry.ask.source})` : entry.ask.source;
+    for (const match of plain.matchAll(new RegExp(names, (entry.flags || '') + 'g'))) {
+      let end = match.index + match[0].length;
+      if (entry.axis === 'campus' && plain.slice(end).startsWith('캠퍼스')) end += 3;
+      mentions.push({entry,start:offsets[match.index],end:offsets[end - 1] + 1});
+    }
+  }
+  return mentions;
+}
+// Question syntax only. Keep the original spacing for the end of the negation:
+// "제외 대상" asks about exclusion, and "제외한다" may quote a rule's predicate.
+// Neither says that the question is about a different campus/institution.
+function scopeQuery(query) {
+  const source = typeof query === 'string' ? query : '';
+  const masked = source.split(''), excluded = {campus:[],institution:[]};
+  for (const {entry,start,end} of scopeMentions(source)) {
+    const tail = source.slice(end);
+    const negative = /^\s*(?:은|는|을|를|이|가)?\s*(말고|아닌|제외하고|제외하여|제외한|제외)(?=$|[\s),，.?!;:）\]])/.exec(tail);
+    if (!negative) continue;
+    // An attributive exclusion is a topic, not an instruction to exclude a place.
+    if (negative[1] === '제외' && /^\s*(?:대상|사유|기준|조건|여부|절차|명단|항목|규정|조항|근거|신청)/.test(tail.slice(negative[0].length))) continue;
+    masked.fill(' ',start,end + negative[0].length);
+    excluded[entry.axis].push(entry.id);
+  }
+  return {text:masked.join(''),excluded:{campus:unique(excluded.campus),institution:unique(excluded.institution)}};
+}
+// Keywords cannot reintroduce a scope explicitly excluded by the question.
+// Only that scope's known aliases are masked; all other keyword words stay intact.
+function scopeKeywords(keywords, query) {
+  const excluded = scopeQuery(query).excluded;
+  const entries = compiledScopes.filter(x => excluded[x.axis].includes(x.id));
+  if (!entries.length || !Array.isArray(keywords)) return keywords;
+  const clean = phrase => {
+    const source = scopeQuery(Array.isArray(phrase) ? phrase.join(' ') : String(phrase)).text;
+    const masked = source.split('');
+    for (const {start,end} of scopeMentions(source,entries)) masked.fill(' ',start,end);
+    const text = masked.join('').trim();
+    return Array.isArray(phrase) ? text.split(/\s+/).filter(Boolean) : text;
+  };
+  return keywords.map(clean).filter(phrase => phrase.length);
+}
 function subjectsIn(text, field) {
   // Mixed subjects are explicit unions in the new interface. Legacy callers
   // retain their previous mixed-subject handling in aliases.js.
@@ -81,7 +129,7 @@ function questionFacets(query, keywords = '') {
   const words = Array.isArray(keywords) ? keywords.filter(x=>typeof x==='string').join(' ') : typeof keywords === 'string' ? keywords : '';
   const result = emptyFacets();
   result.subjects = subjectsIn(text,'ask');
-  result.scopes = scopesIn(text,'ask');
+  result.scopes = scopesIn(scopeQuery(text).text,'ask');
   result.evidence = evidenceFor(result,'query');
   // Subjects may fall back to keywords, as in questionSubject; institution and
   // campus names in keywords never create scope constraints.
@@ -164,10 +212,12 @@ const places = compiledScopes.filter(x => x.axis === 'campus' || x.edition).map(
   id:x.id, axis:x.axis, ask:x.place ? new RegExp(x.place.ask,x.flags) : x.ask, title:x.place ? new RegExp(x.place.title,x.flags) : x.title,
 }));
 function placeRequest(query, campus = 'all') {
-  const text = compact(query);
+  const reading = scopeQuery(query), text = compact(reading.text);
   const campuses = new Set(campus === 'wise' || campus === 'seoul' ? [campus] : []), institutions = [];
   for (const place of places) if (place.ask.test(text)) place.axis === 'campus' ? campuses.add(place.id) : institutions.push(place.id);
-  return freeze({campuses:[...campuses],institutions,specified:campuses.size > 0 || institutions.length > 0,ambiguous:campuses.size > 1 || institutions.length > 1});
+  const excluded = reading.excluded, hasExclusion = excluded.campus.length + excluded.institution.length > 0;
+  const conflict = excluded.campus.some(id => campuses.has(id)) || excluded.institution.some(id => institutions.includes(id));
+  return freeze({campuses:[...campuses],institutions,specified:campuses.size > 0 || institutions.length > 0 || hasExclusion,ambiguous:campuses.size > 1 || institutions.length > 1 || conflict,...(hasExclusion ? {excluded} : {})});
 }
 const titlePlaces = new Map();
 function placeOf(title) {
@@ -194,6 +244,8 @@ function bodyCampus(rule) {
 function placeAgreement(title, request) {
   if (!request?.specified) return 0;
   const rule = placeOf(title);
+  if (rule.campus.some(id => request.excluded?.campus.includes(id)) || rule.institution.some(id => request.excluded?.institution.includes(id))) return -1;
+  if (!request.campuses.length && !request.institutions.length) return 0;
   const clash = (named, asked) => named.length > 0 && asked.length > 0 && !named.some(id => asked.includes(id));
   const clashes = Number(clash(rule.campus, request.campuses)) + Number(clash(rule.institution, request.institutions));
   if (clashes) return -clashes;
@@ -232,4 +284,4 @@ function createFacetSignal({corpus, query, keywords} = {}) {
   const covers = (wider, narrower) => !!data.subjects.find(x => x.id === wider)?.covers.includes(narrower);
   return Object.freeze({question,ruleOf,matchOf:lawId=>matchFacets(question,ruleOf(lawId)),covers,status:loaded.status});
 }
-module.exports = { data, dataStatus:loaded.status, validateData, loadOntologyData, questionFacets, ruleFacets, matchFacets, createFacetSignal, bodySubject, placeRequest, placeOf, placeAgreement, bodyCampus };
+module.exports = { data, dataStatus:loaded.status, validateData, loadOntologyData, questionFacets, ruleFacets, matchFacets, createFacetSignal, bodySubject, placeRequest, placeOf, placeAgreement, bodyCampus, scopeQuery, scopeKeywords };
