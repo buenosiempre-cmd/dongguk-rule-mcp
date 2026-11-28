@@ -35,6 +35,8 @@ const RULES = [
   // Meaning condition: 8 leads by words, 9 is the closest in meaning to a question about a broken one.
   { title: '계측기 점검규정', text: '### 제2조(점검 주기)\n계측기 점검 주기는 분기로 한다. 계측기 점검 주기는 따로 정할 수 있다.' },
   { title: '계측기 수리내규', text: '### 제2조(수리)\n계측기가 망가지면 수리를 신청한다. 계측기 점검 결과에 따른다.' },
+  { title: '의학계열 교원 겸직규정', text: '### 제2조(겸직 허가)\n한의과대학 및 의과대학 교원의 겸직 허가 절차는 소속 대학장의 승인을 거친다.' },
+  { title: '교원 겸직규정', text: '### 제2조(겸직 허가)\n교원의 겸직 허가 절차는 소속 대학장의 승인을 거친다.' },
 ];
 const CATALOG = RULES.map((rule, i) => ({ lawId: i + 1, historyId: 10 * (i + 1), title: rule.title, code: `3-1-${i + 1}`, revisedAt: '2026.01.01' }));
 const dir = path.join(root, 'dongguk-rule-mcp', 'v2', 'public');
@@ -51,7 +53,8 @@ for (const rule of CATALOG) {
 // every other text in another.
 const BROKEN = ['망가', '수리', '고장'];
 const fakeVector = text => BROKEN.some(word => text.includes(word)) ? new Float32Array([1, 0]) : new Float32Array([0, 1]);
-const fakeEmbedder = () => ({ model: semantic.DEFAULT_MODEL, embedQuery: async text => fakeVector(text), embedPassages: async texts => texts.map(fakeVector) });
+const embeddedQueries = [];
+const fakeEmbedder = () => ({ model: semantic.DEFAULT_MODEL, embedQuery: async text => { embeddedQueries.push(text); return fakeVector(text); }, embedPassages: async texts => texts.map(fakeVector) });
 
 let passed = 0;
 function check(name, value) { assert.ok(value, name); passed++; console.log(`  ✅ ${name}`); }
@@ -80,6 +83,15 @@ async function main() {
       }
       const argued = await call({ query: '온실 사용 신청 기간', campus: 'wise' });
       check(`${ranking}: campus 인자로 그 캠퍼스를 주어도 확정`, argued.search.selection === 'single_candidate' && argued.rules.map(rule => rule.lawId).join() === '1');
+    }
+    for (const ranking of ['legacy','hybrid']) {
+      process.env.DONGGUK_MCP_RANKING = ranking;
+      for (const ending of ['이 아닌',' 말고','을 제외한']) {
+        for (const keywords of [undefined, '한의과대학, 교원, 겸직, 허가, 절차']) {
+          const result = await call({query:`의과대학${ending} 한의과대학 교원의 겸직 허가 절차는 어떻게 되나요?`,...(keywords?{keywords}:{})});
+          check(`${ranking}: 의료 계열 긍정 대상을 보존 ${ending} ${keywords?'keywords':'질문만'}`, result.rules.some(rule => rule.lawId === 10 && rule.excerpt.text.includes('제2조')));
+        }
+      }
     }
     // A rule whose title names no campus but whose first article names only another campus.
     process.env.DONGGUK_MCP_RANKING = 'hybrid';
@@ -126,6 +138,9 @@ async function main() {
     check('의미 조건: 낱말 점수가 가산 뒤 점수보다 높으면 의미 1위가 아니어도 확정', above.data.search.selection === 'single_candidate' && above.data.rules[0].lawId === 8);
     const closest = await call({ query: '계측기 수리 신청 망가지면' });
     check('의미 조건: 낱말 1위가 의미 1위이기도 하면 확정', closest.search.semantic === true && closest.search.selection === 'single_candidate' && closest.rules[0].lawId === 9);
+    const negativeQuery = '의과대학이 아닌 한의과대학 교원의 겸직 허가 절차는 어떻게 되나요?';
+    await call({query:negativeQuery, keywords:'한의과대학, 겸직, 허가'});
+    check('의미검색은 대조·부정 문맥을 포함한 질문 원문을 유지', embeddedQueries.includes(negativeQuery));
   } finally {
     delete process.env.DONGGUK_MCP_RANKING;
     await client.close();

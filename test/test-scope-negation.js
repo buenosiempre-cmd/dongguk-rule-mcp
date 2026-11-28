@@ -20,7 +20,7 @@ const excluded = [
 for (const [words,id,axis] of excluded) check(words, () => {
   const q = `(${words}) 장비 대여 기간`;
   const read = scopeQuery(q);
-  assert(read.excluded[axis].includes(id));
+  assert(read.ignored.length > 0);
   assert(!questionFacets(q).scopes[axis].includes(id));
   assert(!questionScope(q)[id]);
   assert(!placeRequest(q)[axis==='campus'?'campuses':'institutions'].includes(id));
@@ -37,7 +37,7 @@ check('부정은 반대 캠퍼스를 지정하지 않음', () => {
   const r = placeRequest('WISE 제외 장비 대여');
   assert.deepEqual(r.campuses,[]);
   assert.equal(placeAgreement('서울캠퍼스 장비규정',r),0);
-  assert.equal(placeAgreement('WISE캠퍼스 장비규정',r),-1);
+  assert.equal(placeAgreement('WISE캠퍼스 장비규정',r),0);
   assert.equal(placeAgreement('장비규정',r),0);
 });
 check('한 범위만 부정; 긍정 범위는 유지', () => {
@@ -45,25 +45,38 @@ check('한 범위만 부정; 긍정 범위는 유지', () => {
   assert.deepEqual(r.campuses,['seoul']); assert.deepEqual(r.institutions,[]);
   assert.equal(placeAgreement('산학협력단 장비규정',r),-1);
 });
-check('campus 인자와 부정이 충돌하면 확정 불가', () => {
-  assert.equal(placeRequest('WISE 제외 장비 대여','wise').ambiguous,true);
-  assert.equal(requestedRuleScope('WISE 제외 장비 대여','wise').ambiguous,true);
+check('명시 campus 인자는 부정 낱말을 가린 뒤에도 평소대로 읽음', () => {
+  assert.equal(placeRequest('WISE 제외 장비 대여','wise').ambiguous,false);
+  assert.equal(requestedRuleScope('WISE 제외 장비 대여','wise').ambiguous,false);
 });
-check('같은 범위 긍정·부정은 모호', () => {
-  assert.equal(placeRequest('산단 말고 산학협력단 장비 대여').ambiguous,true);
+check('같은 범위 묶음의 긍정 언급은 유지', () => {
+  assert.equal(placeRequest('산단 말고 산학협력단 장비 대여').ambiguous,false);
 });
 check('본문 적용범위·제1조에는 질문 부정 문법을 적용하지 않음', () => {
   const r = {title:'장비규정',blocks:[{article:'제1조',content:'### 제1조(적용범위)\nWISE캠퍼스 제외 대상 학생은 따로 정한다.'}]};
   assert.deepEqual(bodyCampus(r),['wise']);
   assert(ruleFacets(r).ambiguities.includes('QUALIFIED_APPLICATION'));
 });
-check('핵심어의 같은 범위 별칭을 가림; 무관한 핵심어는 유지', () => {
-  assert.deepEqual(scopeKeywords([['산학협력단','직원'],['산단','대여'],['반납']], '산학협력단 말고 장비 대여'),[['직원'],['대여'],['반납']]);
-  assert.deepEqual(scopeKeywords([['WISE캠퍼스','대여'],['경주캠퍼스']], 'WISE 제외 장비 대여'),[['대여']]);
-  assert.deepEqual(scopeKeywords([['산학','협력단','대여']], '산단 말고 장비 대여'),[['대여']]);
-  assert.deepEqual(scopeKeywords([['와이즈','캠퍼스','대여']], 'WISE 제외 장비 대여'),[['대여']]);
+check('실제 부정 이름만 핵심어에서 가림; 별칭·같은 계열의 다른 이름은 보존', () => {
+  assert.deepEqual(scopeKeywords([['산학협력단','직원'],['산단','대여'],['반납']], '산학협력단 말고 장비 대여'),[['직원'],['산단','대여'],['반납']]);
+  assert.deepEqual(scopeKeywords([['WISE','대여'],['경주캠퍼스']], 'WISE 제외 장비 대여'),[['대여'],['경주캠퍼스']]);
+  assert.deepEqual(scopeKeywords([['산학','협력단','대여']], '산학협력단 말고 장비 대여'),[['대여']]);
   const words = [['산학협력단','대여']]; assert.equal(scopeKeywords(words,'장비 대여'),words);
+  assert.deepEqual(scopeKeywords(words,'산학협력단 말고 산학협력단 장비 대여'),words);
+  assert.deepEqual(scopeKeywords([['대학원','석사','박사','논문']], '일반대학원에서 석사 말고 박사 논문 제출 기한'),[['대학원','박사','논문']]);
 });
+for (const [negative,positive] of [['의과대학','한의과대학'],['한의과대학','의과대학']]) {
+  for (const ending of ['이 아닌',' 말고','을 제외한']) {
+    const q = `${negative}${ending} ${positive} 교원의 겸직 허가 절차는 어떻게 되나요?`;
+    for (const words of [[], [[positive],['교원'],['겸직'],['허가'],['절차']]]) check('의료 대조 '+q+' '+(words.length?'keywords':'질문만'), () => {
+      assert.deepEqual(placeRequest(q),placeRequest(`${positive} 교원의 겸직 허가 절차는 어떻게 되나요?`));
+      assert.deepEqual(questionFacets(q).scopes,questionFacets(`${positive} 교원의 겸직 허가 절차는 어떻게 되나요?`).scopes);
+      assert.deepEqual(scopeKeywords(words,q),words);
+      assert.equal(placeAgreement('의학계열 겸직규정',placeRequest(q)),1);
+      assert(scopeQuery(q).text.includes(positive));
+    });
+  }
+}
 const corpus = {rules:[
   {lawId:1,title:'장비관리규정',code:'3-1-1'},
   {lawId:2,title:'산학협력단 장비관리규정',code:'8-1-1'},
@@ -72,7 +85,7 @@ const corpus = {rules:[
 ].map(r=>({...r,historyId:1,blocks:[{article:'제2조',supplementary:false,content:'### 제2조(장비 대여)\n장비 대여 기간은 일주일이다. 장비 반납은 담당자에게 한다.'}]}))};
 check('낱말 점수에서 부정 범위 핵심어를 다시 가산하지 않음', () => {
   const plain=searchCorpus(corpus,'장비 대여 기간',{top:4,keywords:[['장비','대여']]});
-  const neg=searchCorpus(corpus,'산단이 아닌 장비 대여 기간',{top:4,keywords:[['산학협력단'],['장비','대여']]});
+  const neg=searchCorpus(corpus,'산학협력단이 아닌 장비 대여 기간',{top:4,keywords:[['산학협력단'],['장비','대여']]});
   assert.deepEqual(neg.hits,plain.hits);
 });
 for (const method of ['legacy','hybrid']) check(method+' 부정 범위에는 일치 가산·단독 근거 없음', () => {
@@ -81,7 +94,9 @@ for (const method of ['legacy','hybrid']) check(method+' 부정 범위에는 일
   const ranked=rankRules({candidates,scope:requestedRuleScope(query),query,method}).ranked;
   assert.equal(ranked[0].lawId,1);
   const affiliate=ranked.find(r=>r.lawId===2);
-  assert(!affiliate||affiliate.scopeMatch===false);
+  assert(affiliate && affiliate.scopeMatch===null);
+  const neutral=rankRules({candidates,scope:requestedRuleScope('장비 대여 기간'),query:'장비 대여 기간',method}).ranked;
+  assert.deepEqual(ranked,neutral);
   const positive=rankRules({candidates,scope:requestedRuleScope('산학협력단 장비 대여'),query:'산학협력단 장비 대여',method}).ranked;
   assert.equal(positive[0].lawId,2);
 });

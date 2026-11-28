@@ -10,7 +10,7 @@
 //           counts for more, one for another place for less, and a university-wide rule is kept.
 //           A rule whose articles are about another class of people than the question counts
 //           for less.
-const { placeRequest, placeAgreement, placeOf } = require('./ontology');
+const { placeRequest, placeAgreement } = require('./ontology');
 
 const METHODS = ['legacy', 'hybrid'];
 const DEFAULT_METHOD = 'hybrid';
@@ -24,12 +24,7 @@ function rankingMethod(value = process.env.DONGGUK_MCP_RANKING) {
 // matched when its prefix held the asked campus and any asked institution, and every rule that
 // was not such an edition was dropped once one matched.
 function legacyEditions(members, scope) {
-  const excluded = member => {
-    const named = placeOf(member.title);
-    return named.campus.some(id => scope.excluded?.campus.includes(id)) || named.institution.some(id => scope.excluded?.institution.includes(id));
-  };
   const matches = member => {
-    if (excluded(member)) return false;
     const edition = member.edition || '';
     const campus = edition.startsWith('WISE캠퍼스') ? 'wise' : 'seoul';
     return (!scope.campuses.length || scope.campuses.includes(campus))
@@ -39,7 +34,7 @@ function legacyEditions(members, scope) {
   const selected = matching.length ? matching : members;
   return selected.map(member => ({
     ...member,
-    scopeMatch: excluded(member) ? false : scope.specified ? matches(member) : null,
+    scopeMatch: scope.specified ? matches(member) : null,
     scopeAmbiguous: scope.ambiguous || selected.length > 1,
     editions: members.filter(other => other !== member).map(other => ({ lawId: other.lawId, title: other.title, edition: other.edition, topArticle: other.topArticle })),
   }));

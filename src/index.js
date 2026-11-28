@@ -164,7 +164,7 @@ const {
 } = require('./protocol.js');
 const { CATALOG_PAGE_SIZE, validateCatalog, isoDate, checkRuleUpdates, formatRuleUpdates } = require('./catalog.js');
 const { rankRules, rankingMethod, meaningElsewhere } = require('./fusion.js');
-const { createFacetSignal, placeRequest, placeOf, bodyCampus, scopeQuery, scopeKeywords } = require('./ontology.js');
+const { createFacetSignal, placeRequest, placeOf, bodyCampus, scopeKeywords } = require('./ontology.js');
 const { labelsEnabled } = require('./aliases.js');
 const { semanticScores, semanticStatus, warmSemantic, sharedEmbedder, buildSemanticIndex, loadSemanticIndex, createEmbedder } = require('./semantic.js');
 const { blocksOf, buildCorpus, saveCorpus, loadCorpus, corpusCoverage, matchBlocks, searchCorpus } = require('./corpus.js');
@@ -835,8 +835,6 @@ const RULE_NAME_SUFFIX=/(?:규정|규칙|세칙|내규|지침|요강|정관|회�
 // revision, so a lookup of a past revision does not use them.
 async function questionSemantics(question,keywordPhrases,{asOf=null}={}){
   if(asOf||requestCookie()||!validStr(question)) return null;
-  keywordPhrases=scopeKeywords(keywordPhrases,question);
-  question=scopeQuery(question).text;
   const directory=publicCacheDir(), corpus=loadCorpus(directory);
   if(!corpus) return null;
   const asked=await semanticScores({corpus,directory,text:question});

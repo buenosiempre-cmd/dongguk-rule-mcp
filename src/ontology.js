@@ -74,28 +74,33 @@ function scopeMentions(source, entries = compiledScopes) {
 // Neither says that the question is about a different campus/institution.
 function scopeQuery(query) {
   const source = typeof query === 'string' ? query : '';
-  const masked = source.split(''), excluded = {campus:[],institution:[]};
-  for (const {entry,start,end} of scopeMentions(source)) {
+  const masked = source.split(''), ignored = [];
+  for (const {start,end} of scopeMentions(source)) {
     const tail = source.slice(end);
     const negative = /^\s*(?:은|는|을|를|이|가)?\s*(말고|아닌|제외하고|제외하여|제외한|제외)(?=$|[\s),，.?!;:）\]])/.exec(tail);
     if (!negative) continue;
     // An attributive exclusion is a topic, not an instruction to exclude a place.
     if (negative[1] === '제외' && /^\s*(?:대상|사유|기준|조건|여부|절차|명단|항목|규정|조항|근거|신청)/.test(tail.slice(negative[0].length))) continue;
     masked.fill(' ',start,end + negative[0].length);
-    excluded[entry.axis].push(entry.id);
+    ignored.push(compact(source.slice(start,end)).toLowerCase());
   }
-  return {text:masked.join(''),excluded:{campus:unique(excluded.campus),institution:unique(excluded.institution)}};
+  return {text:masked.join(''),ignored:unique(ignored)};
 }
-// Keywords cannot reintroduce a scope explicitly excluded by the question.
-// Only that scope's known aliases are masked; all other keyword words stay intact.
+// Only an actually negated name can be ignored in keywords, never its entire
+// scope class or other names in that class. Positive mentions in the question
+// win even when the same name also occurs in a negative phrase.
 function scopeKeywords(keywords, query) {
-  const excluded = scopeQuery(query).excluded;
-  const entries = compiledScopes.filter(x => excluded[x.axis].includes(x.id));
-  if (!entries.length || !Array.isArray(keywords)) return keywords;
+  const reading = scopeQuery(query);
+  if (!reading.ignored.length || !Array.isArray(keywords)) return keywords;
+  const nameOf = (text,mention) => compact(text.slice(mention.start,mention.end)).toLowerCase();
+  const positive = new Set(scopeMentions(reading.text).map(mention => nameOf(reading.text,mention)));
+  const ignored = new Set(reading.ignored.filter(name => !positive.has(name)));
   const clean = phrase => {
     const source = scopeQuery(Array.isArray(phrase) ? phrase.join(' ') : String(phrase)).text;
     const masked = source.split('');
-    for (const {start,end} of scopeMentions(source,entries)) masked.fill(' ',start,end);
+    for (const mention of scopeMentions(source)) {
+      if (ignored.has(nameOf(source,mention))) masked.fill(' ',mention.start,mention.end);
+    }
     const text = masked.join('').trim();
     return Array.isArray(phrase) ? text.split(/\s+/).filter(Boolean) : text;
   };
@@ -215,9 +220,7 @@ function placeRequest(query, campus = 'all') {
   const reading = scopeQuery(query), text = compact(reading.text);
   const campuses = new Set(campus === 'wise' || campus === 'seoul' ? [campus] : []), institutions = [];
   for (const place of places) if (place.ask.test(text)) place.axis === 'campus' ? campuses.add(place.id) : institutions.push(place.id);
-  const excluded = reading.excluded, hasExclusion = excluded.campus.length + excluded.institution.length > 0;
-  const conflict = excluded.campus.some(id => campuses.has(id)) || excluded.institution.some(id => institutions.includes(id));
-  return freeze({campuses:[...campuses],institutions,specified:campuses.size > 0 || institutions.length > 0 || hasExclusion,ambiguous:campuses.size > 1 || institutions.length > 1 || conflict,...(hasExclusion ? {excluded} : {})});
+  return freeze({campuses:[...campuses],institutions,specified:campuses.size > 0 || institutions.length > 0,ambiguous:campuses.size > 1 || institutions.length > 1});
 }
 const titlePlaces = new Map();
 function placeOf(title) {
@@ -244,8 +247,6 @@ function bodyCampus(rule) {
 function placeAgreement(title, request) {
   if (!request?.specified) return 0;
   const rule = placeOf(title);
-  if (rule.campus.some(id => request.excluded?.campus.includes(id)) || rule.institution.some(id => request.excluded?.institution.includes(id))) return -1;
-  if (!request.campuses.length && !request.institutions.length) return 0;
   const clash = (named, asked) => named.length > 0 && asked.length > 0 && !named.some(id => asked.includes(id));
   const clashes = Number(clash(rule.campus, request.campuses)) + Number(clash(rule.institution, request.institutions));
   if (clashes) return -clashes;

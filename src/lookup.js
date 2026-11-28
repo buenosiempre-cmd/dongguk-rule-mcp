@@ -588,8 +588,7 @@ function requestedRuleScope(query, campus = 'all') {
   if (/서울캠퍼스/.test(text)) campuses.add('seoul');
   const institutions = [namedScope.industry && '산학협력단', namedScope.medical && '의학계열'].filter(Boolean);
   return { campuses: [...campuses], institutions, specified: campuses.size > 0 || institutions.length > 0,
-    ambiguous: campuses.size > 1 || institutions.length > 1 || (reading.excluded.campus.some(id => campuses.has(id)) || reading.excluded.institution.some(id => namedScope[id])),
-    ...(reading.excluded.campus.length || reading.excluded.institution.length ? {excluded:reading.excluded} : {}) };
+    ambiguous: campuses.size > 1 || institutions.length > 1 };
 }
 
 function selectRuleEditions(members, scope) {
