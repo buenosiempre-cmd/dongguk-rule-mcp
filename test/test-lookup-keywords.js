@@ -130,21 +130,25 @@ async function main() {
   const complete = extractRelevantBlocks(article(1,'기본','주제')+'\n\n'+article(3,'질문','전체 본문 내용'),'주제',{maxBlocks:1,wholeBodyChars:2000,additionalArticles:['제3조'],additionalSlots:1});
   check('이미 반환한 짧은 본문 조문을 다시 덧붙이지 않음', complete.wholeBody && headings(complete.text).filter(x=>x==='제3조').length===1 && !complete.additionalArticles);
 
-  const {preserveQuestionRunner,canAddQuestionEvidence}=require('../src/keyword-preservation.js');
+  const {preserveQuestionCandidate,preserveQuestionRunner,canAddQuestionEvidence}=require('../src/keyword-preservation.js');
   check('추가 발췌는 이미 확인된 캠퍼스·기관 범위 불일치 후보에서 억제', !canAddQuestionEvidence({title:'일반규정',scopeMatch:false},'학부 수업') && !canAddQuestionEvidence({title:'일반규정',scopeFirstArticle:['wise']},'서울 학부'));
   check('질문이 요청하지 않은 대학원과 다른 주체의 규정은 추가하지 않음', !canAddQuestionEvidence({title:'대학원 학칙'},'학부 수업') && !canAddQuestionEvidence({title:'전임교원 인사규정'},'직원 연수'));
   check('질문이 요청한 대학원 또는 주체를 한정하지 않은 일반 규정은 추가 가능', canAddQuestionEvidence({title:'대학원 학칙'},'대학원 수업') && canAddQuestionEvidence({title:'일반규정'},'학부 수업'));
   const h=lawId=>({lawId,title:`합성 규정 ${lawId}`,scopeMatch:true});
   const candidateOptions={limit:3,top:5,query:'주제 기준',keywordTerms:['주제'],corpus:{rules:[]},scopeWord:/^(?:기관명|캠퍼스)$/};
   const decision=(keyed,asked,options={},flags={})=>preserveQuestionRunner(keyed.map(h),{hits:asked.map(h),dominant:false,...flags},{...candidateOptions,...options});
-  check('같은 선두·공통 후보 두 개·핵심어 차순위인 질문 2위는 공통 후보를 보존하며 추가', decision([1,2,3,4,5],[1,4,2]).hits.slice(0,3).map(x=>x.lawId).join()==='1,2,4');
+  check('질문 2위가 핵심어 차순위여도 기존 상위3 후보를 교체하지 않음', decision([1,2,3,4,5],[1,4,2]).hits.map(x=>x.lawId).join()==='1,2,3,4,5');
   const keepCommon=decision([1,2,3,4,5],[1,4,3]);
-  check('공통 후보가 마지막에 있어도 빼지 않음', keepCommon.hits.map(x=>x.lawId).join()==='1,4,3,2,5' && keepCommon.hits[1].selectedBy==='question');
+  check('핵심어 전용 2위도 질문 보존 때문에 밀리지 않고 질문 후보는 그 밖에 남음', keepCommon.hits.map(x=>x.lawId).join()==='1,2,3,4,5' && keepCommon.hits[3].selectedBy==='question');
+  check('새 후보를 그 밖에 남길 때 기존 상위3의 순서와 후보 유지', preserveQuestionCandidate([1,2,3,5,6].map(h),h(4),{limit:3,top:5}).hits.map(x=>x.lawId).join()==='1,2,3,4,5');
+  check('빈 자리만 있을 때 질문 후보가 실제 미리보기에 추가', preserveQuestionCandidate([1,2].map(h),h(4),{limit:3,top:5}).hits.map(x=>x.lawId).join()==='1,2,4');
+  check('질문 2위도 빈 자리를 채울 수 있음', decision([1,2],[1,4,2]).hits.map(x=>x.lawId).join()==='1,2,4');
+  check('이미 미리보기에 있는 후보는 중복하거나 순서를 바꾸지 않음', preserveQuestionCandidate([1,2,3].map(h),h(2),{limit:3,top:5})===null);
   check('선두만 같고 나머지는 동의하지 않으면 질문 2위를 강제로 넣지 않음', decision([1,2,3,4,5],[1,4,5])===null);
   check('핵심어 차순위보다 먼 후보는 순위 일치만으로 추가하지 않음', decision([1,2,3,5,4],[1,4,2])===null);
   const rareCorpus={rules:Array.from({length:100},(_,i)=>({lawId:100+i,title:'합성 자료',blocks:[{content:'일반적인 안내',supplementary:false}]})).concat([{lawId:4,title:'대상 지원 지침',blocks:[{content:'특수지원대상에 대한 안내',supplementary:false}]}])};
   const rareOptions={corpus:rareCorpus,query:'특수지원대상 신청은 어떻게 하나요',keywordTerms:['특수지원대상']};
-  check('질문·핵심어가 함께 지정한 드문 주제의 본문 후보를 보호', decision([1,2,3,5,6],[1,4,7],rareOptions)?.hits.slice(0,3).map(x=>x.lawId).join()==='1,2,4');
+  check('희소 본문 주제라도 빈 자리 없이 핵심어 후보를 밀어내지 않음', decision([1,2,3,5,6],[1,4,7],rareOptions)?.hits.map(x=>x.lawId).join()==='1,2,3,4,5');
   const titleOnlyCorpus=JSON.parse(JSON.stringify(rareCorpus));
   titleOnlyCorpus.rules.at(-1).title='특수지원대상 지원 지침';
   titleOnlyCorpus.rules.at(-1).blocks=[{content:'서고 이용시간 안내',supplementary:false}];
@@ -363,7 +367,7 @@ async function main() {
     for(const [label,options] of [['자동',{}],['명시 조문 한도',{max_sections:3}],['명시 글자 한도',{max_chars:6000}]]){
       const rescued=await call({query:'교류지원 검토',keywords:'운송, 여객',...options});
       const rule=rescued.sc.data.rules.find(rule=>rule.lawId===91);
-      check(`${label}: 질문 경로의 기존 발췌 자리를 추가 후보로 교체하지 않음`, rule?.selectedBy==='question' && headings(rule.excerpt.text).includes('제4조'));
+      check(`${label}: main의 질문 1위 보존과 기존 발췌를 유지`, rule?.selectedBy==='question' && headings(rule.excerpt.text).includes('제4조'));
     }
   } finally {
     await client.close(); await server.close();

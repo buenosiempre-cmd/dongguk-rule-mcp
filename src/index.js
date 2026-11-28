@@ -872,7 +872,8 @@ function candidatesFromIndex(keyword,{top=5,campus='all',scopeQuery=keyword,keyw
           recoveryArticles:[...new Set([...asked,...hit.priorityArticles,...ranked])]};
       });
       const chosen=question.hits[0];
-      // The rule the question alone ranks first always keeps the last preview slot.
+      // Keep main's question-first-candidate fallback exactly: it may use the
+      // final preview slot. Only the new runner-up path is vacancy-only.
       if(!hits.slice(0,previewLimit).some(hit=>hit.lawId===chosen.lawId)){
         hits=[...hits.slice(0,previewLimit-1),{...chosen,selectedBy:'question'},...hits.slice(previewLimit-1).filter(hit=>hit.lawId!==chosen.lawId)].slice(0,top);
         keywordInfo.questionRuleKept=chosen.lawId;
@@ -885,6 +886,7 @@ function candidatesFromIndex(keyword,{top=5,campus='all',scopeQuery=keyword,keyw
       }
       // Include candidates inserted by either question preservation path as well.
       hits=hits.map(hit=>({...hit,recoveryArticles:[...new Set([...(byId.get(hit.lawId)?.priorityArticles||[]),...(hit.recoveryArticles||[])])]}));
+      keywordInfo.questionRuleKept=hits.slice(0,previewLimit).find(hit=>hit.selectedBy==='question')?.lawId||null;
       // One rule is shown alone only when the question by itself also singles out that rule.
       if(hits[0].lawId!==chosen.lawId||!question.dominant) dominant=false;
     }
@@ -1290,7 +1292,7 @@ async function hLookup(rawKeyword, {
     search:{mode:searchMode,rewrittenTerms,sourceTotal:result.total,...metrics,identityStatus,...(keywordInfo?{keywords:keywordInfo}:{}),
       ...(focus?.semantic?{semantic:true}:{}),
       ...(indexMode?{semantic:!!result.semantic,...(result.ranking&&result.ranking!=='legacy'?{ranking:result.ranking}:{}),...(labelsEnabled()?{labels:true}:{}),selection:indexMulti?'multiple_candidates':'single_candidate',searchTerms:result.searchTerms,
-        otherCandidates:result.hits.slice(hits.length,hits.length+3).map(x=>({lawId:x.lawId,title:x.title,matchedTerms:x.matchedTerms,topArticle:x.topArticle}))}:{})},
+        otherCandidates:result.hits.slice(hits.length,hits.length+3).map(x=>({lawId:x.lawId,title:x.title,matchedTerms:x.matchedTerms,topArticle:x.topArticle,...(x.selectedBy?{selectedBy:x.selectedBy}:{})}))}:{})},
     rules,
     evidenceStatus:rules.some(rule=>rule.evidenceStatus==='partial')?'partial':'retrieved',
     source:{name:'동국대학교 통합규정관리시스템',url:BASE_URL,returnedAt:new Date().toISOString()},
