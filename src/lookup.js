@@ -373,12 +373,35 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
       selected = expandedText;
     }
   }
-  // Add only articles chosen by the independent searches, after the original
-  // excerpt. Never displace its article/annex context or clip a new article.
+  // A quoted term whose meaning is explicitly asked can be answered by a
+  // definition article that ordinary search deliberately downranks. Require a
+  // unique defined label in the retrieved main body, not an incidental mention.
+  const definitions = new Map();
+  const question = String(options.definitionQuestion || '');
+  const quoted = [...question.matchAll(/["“‘']([^"”’'\n]{2,40})["”’']/g)];
+  if (quoted.length === 1 && /(?:뜻|의미|정의)/.test(question.slice(quoted[0].index + quoted[0][0].length).split(/[?!.;\n]/, 1)[0])) {
+    const term = normalizeText(quoted[0][1]);
+    const matches = [];
+    for (let index = 0; index < bodyEnd; index++) {
+      const heading = /^(?:#{1,6}[ \t]*)?(?:\*\*)?(제[ \t]*\d+[ \t]*조(?:[ \t]*의[ \t]*\d+)?)[ \t]*[(（]((?:용어의\s*)?정의)[)）]/.exec(blocks[index]);
+      if (!heading) continue;
+      const text = (articleContexts[index] || [index]).map(i => blocks[i]).join('\n');
+      const labels = [...text.matchAll(/["“‘']([^"”’'\n]{2,60})["”’']\s*(?:이란|란|이라\s*함은|라\s*함은)/g)];
+      for (const label of new Set(labels.map(match => normalizeText(match[1])))) {
+        const prefix = label.slice(0, -term.length);
+        if (label === term || (term.length >= 3 && prefix.length >= 2 && label.endsWith(term) && normalizeText(question).includes(prefix))) matches.push({ label, index, article: heading[1].replace(/\s/g, '') });
+      }
+    }
+    const exact = matches.filter(match => match.label === term);
+    const candidates = exact.length ? exact : matches;
+    if (candidates.length === 1) definitions.set(candidates[0].article, candidates[0].index);
+  }
+  // Add independently chosen articles first, then an explicitly requested
+  // definition. Never displace earlier context or clip a new article.
   const included = [], omitted = [];
   const additionalSlots = clampNumber(options.additionalSlots, 0, 0, 3);
-  for (const article of new Set(options.additionalArticles || [])) {
-    const index = bodyArticleHeads.get(article);
+  for (const article of new Set([...(options.additionalArticles || []), ...definitions.keys()])) {
+    const index = bodyArticleHeads.get(article) ?? definitions.get(article);
     if (index === undefined || selectedIndexes.has(index)) continue;
     const context = articleContexts[index] || [index];
     const extra = context.filter(i => !selectedIndexes.has(i));
@@ -386,7 +409,7 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
     // An independently ranked article still needs evidence in the actual text.
     // One topic in its heading, or two question words in its body, avoids adding
     // a whole article merely for one incidental mention or a semantic score.
-    if (options.additionalTerms) {
+    if (options.additionalTerms && !definitions.has(article)) {
       const terms = [...new Set(options.additionalTerms)];
       const heading = /[(（]([^)）]+)[)）]/.exec(blocks[index].split('\n',1)[0])?.[1] || '';
       const matched = terms.filter(term => containsTerm(addition.toLowerCase(), term.toLowerCase()));

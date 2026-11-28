@@ -55,4 +55,61 @@ check('대표 조문 삽입으로 마지막 별표가 밀리면 일반 블록 �
   assert(prioritized.text.includes('제2조(특례)') && prioritized.text.includes('[별표 1]') && prioritized.text.includes('[별표 2]'));
   assert(!prioritized.text.includes('제4조('));
 });
+// Definition recovery is tied to the question and to a uniquely defined label.
+// It appends evidence without changing an already chosen article or annex.
+const definitionText = '### 제1조(용어의 정의)\n이 규정의 용어는 다음과 같다.\n\n1. "운영적립금"이란 납부금과 약정액을 합한 금액을 말한다.\n\n2. "사용액"이란 실제 지급한 금액을 말한다.\n\n예외와 단서도 함께 보존한다.\n\n' + body;
+const definitionOptions = { priorityArticles: ['제4조'], additionalSlots: 1, additionalTerms: ['없는낱말'], definitionQuestion: "운영 현황의 '적립금'은 현금만 뜻하나요?" };
+check('명시한 용어의 뜻을 물으면 유일한 정의 조문 전체를 기존 발췌 뒤에 추가', () => {
+  const before = extract(definitionText, {priorityArticles:['제4조']});
+  const after = extract(definitionText, definitionOptions);
+  assert(after.text.startsWith(before.text.split('\n\n...(블록 수 제한')[0]));
+  assert(after.text.includes('제1조(용어의 정의)') && after.text.includes('예외와 단서'));
+  assert(after.text.includes('[별표 1]'));
+  assert.deepEqual(after.additionalArticles.included, ['제1조']);
+});
+for (const question of ['“운영적립금”의 의미는 무엇인가요?', '‘운영적립금’의 정의를 알려주세요.', '"운영적립금"은 무슨 뜻인가요?']) {
+  check(`정의 요청의 따옴표: ${question}`, () => {
+    assert.deepEqual(extract(definitionText, {...definitionOptions,definitionQuestion:question}).additionalArticles.included,['제1조']);
+  });
+}
+for (const question of ["'적립금' 지급 절차를 알려주세요.", '운영적립금의 뜻은 무엇인가요?', "'적립금'과 '사용액'의 뜻은 무엇인가요?", "'금'의 뜻은 무엇인가요?", "'알수없는용어'의 뜻은 무엇인가요?"]) {
+  check(`뜻을 특정하지 않은 질문은 기존 결과 유지: ${question}`, () => {
+    assert.deepEqual(extract(definitionText,{...definitionOptions,definitionQuestion:question}), extract(definitionText,{...definitionOptions,definitionQuestion:undefined}));
+  });
+}
+check('같은 접미어의 정의가 둘이면 추정하지 않음', () => {
+  const ambiguous=definitionText.replace('2. "사용액"이란', '2. "특별적립금"이란');
+  assert.deepEqual(extract(ambiguous,{...definitionOptions,definitionQuestion:"운영·특별 계정의 '적립금'은 무엇을 뜻하나요?"}),extract(ambiguous,{...definitionOptions,definitionQuestion:undefined}));
+});
+check('접미어 후보보다 정의된 명칭의 완전 일치 우선', () => {
+  const text=definitionText.replace('2. "사용액"이란','2. "적립금"이란');
+  assert.deepEqual(extract(text,definitionOptions).additionalArticles.included,['제1조']);
+});
+check('복합어의 앞부분이 질문에 없으면 접미어만으로 정의를 붙이지 않음', () => {
+  assert.deepEqual(extract(definitionText,{...definitionOptions,definitionQuestion:"'적립금'은 무슨 뜻인가요?"}),extract(definitionText,{...definitionOptions,definitionQuestion:undefined}));
+});
+check('본문에서 단순히 언급한 말은 정의된 명칭으로 읽지 않음', () => {
+  const text=definitionText.replace('"운영적립금"이란','"운영적립금"을 참고해');
+  assert.deepEqual(extract(text,definitionOptions),extract(text,{...definitionOptions,definitionQuestion:undefined}));
+});
+for (const boundary of ['## 부칙','[별표 2]']) {
+  check(`부칙·별표 속 정의는 본칙의 뜻으로 추가하지 않음: ${boundary}`,()=>{
+    const text=body+'\n\n'+boundary+'\n\n'+definitionText;
+    assert.deepEqual(extract(text,definitionOptions),extract(text,{...definitionOptions,definitionQuestion:undefined}));
+  });
+}
+check('먼저 보존한 추가 조문이 마지막 자리를 쓰면 정의가 밀어내지 않음', () => {
+  const text=definitionText+'\n\n### 제8조(보전)\n추가 비용을 보전한다.';
+  // Put the additional main-body article before the annex boundary.
+  const main=text.replace('[별표 1]', '### 제8조(보전)\n추가 비용을 보전한다.\n\n[별표 1]');
+  const result=extract(main,{...definitionOptions,additionalArticles:['제8조'],additionalTerms:undefined});
+  assert.deepEqual(result.additionalArticles,{included:['제8조'],omitted:['제1조']});
+});
+check('글자 한도에 못 넣는 정의는 잘라 추가하지 않고 번호를 알림', () => {
+  const text=definitionText.replace('예외와 단서도 함께 보존한다.', '예외 조항 '.repeat(1000));
+  const before=extract(text,{...definitionOptions,definitionQuestion:undefined,maxChars:1000});
+  const after=extract(text,{...definitionOptions,maxChars:1000});
+  assert.equal(after.text,before.text);
+  assert.deepEqual(after.additionalArticles,{included:[],omitted:['제1조']});
+});
 console.log(`📊 대표 조문·부칙 분리 검증: ${passed}개 통과`);
