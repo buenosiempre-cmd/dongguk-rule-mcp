@@ -35,12 +35,12 @@
 | `keywords` | 가린 핵심어 | rich_text | 있을 때만 값, 같은 한도 |
 | `tool` | 도구 | select | 위 8개 열거값 |
 | `topRules` | 찾은 규정·조문 | rich_text | 상위 3개 제목(각 100문자 + 말줄임표)과 첫 조문 번호, 본문 없음 |
-| `resultStatus` | 결과 상태 | select | 허용된 고정 코드, 알 수 없으면 ERROR |
+| `status` 기준 변환 | 결과 상태 | select | 성공은 ok, 성공이지만 결과 0건이면 NOT_FOUND, 실패는 허용된 오류 코드(알 수 없으면 ERROR) |
 | `durationMs` | 응답 시간(ms) | number | 0 이상 정수 |
 | `searchMode` | 검색 방식 | select | lexical, lexical+semantic, title; 확인 못 하면 비움 |
 | `version` | 버전 | rich_text | 코드 버전; v1에 없으면 unknown |
 
-`queryMasked`, `queryTruncated`, `status`, `endpoint`, `resultCount`, `schemaVersion`은 로컬에만 있습니다. v1의 `topRule`은 동기화 때 한 개짜리 `topRules`로 읽습니다. 기존 v1 행의 ID·시각·질문·도구가 유효해야 합니다. 데이터 오류를 버리고 진행하지 않습니다. 응답의 알려진 검색 설정만 열거값으로 바꾸며 자유 문자열은 저장하지 않습니다. 실제 첫 조문 번호를 구조화 필드 또는 발췌의 조문 머리에서 찾지 못하면 비워 둡니다. 이는 인용 검증 결과가 아닙니다.
+`queryMasked`, `queryTruncated`, `resultStatus`, `endpoint`, `resultCount`, `schemaVersion`은 각각 별도 노션 속성으로 보내지 않습니다. 노션의 결과 상태는 호출 `status`를 기준으로 만듭니다. `status=ok`이면 근거 상태가 partial이어도 ok이며, `resultCount=0`인 성공 호출은 NOT_FOUND입니다. `status=error`일 때만 로컬 `resultStatus`에 담긴 허용 오류 코드(예: NOT_FOUND, UPSTREAM_ERROR)를 사용하고 알 수 없는 코드는 ERROR로 보냅니다. partial/retrieved/no_results 같은 근거 상태 문자열 자체는 전송하지 않습니다. v1에서 결과 건수가 없거나 미확인이면 성공 호출을 0건으로 추정하지 않습니다. v1의 `topRule`은 동기화 때 한 개짜리 `topRules`로 읽습니다. 기존 v1 행의 ID·시각·질문·도구가 유효해야 합니다. 데이터 오류를 버리고 진행하지 않습니다. 응답의 알려진 검색 설정만 열거값으로 바꾸며 자유 문자열은 저장하지 않습니다. 실제 첫 조문 번호를 구조화 필드 또는 발췌의 조문 머리에서 찾지 못하면 비워 둡니다. 이는 인용 검증 결과가 아닙니다.
 
 DB의 속성은 위 **10개 이름·형식과 정확히 일치**해야 합니다. 기존 DB의 `답 품질`, `메모`, `정답 규정`, 경로·건수 속성은 새 계약에 없습니다. 스키마가 다르면 생성 전에 `NOTION_SCHEMA`로 중단합니다. `--export-wrong`은 제거했습니다. 동기화한 질문을 평가 파일로 자동 복사하지 않습니다.
 

@@ -14,6 +14,7 @@ const TYPES = Object.freeze({ id: 'rich_text', ts: 'date', query: 'title', keywo
 const ARCHIVED = 'notion-archived-ids.json';
 const LEDGER = 'notion-sent-ids.json', STATUS = 'notion-sync-status.json', PRUNE_STATUS = 'notion-prune-status.json';
 const NOTION_CODES = new Set(['NOTION_NOT_CONFIGURED','NOTION_CREDENTIALS_UNSAFE','NOTION_SCHEMA','NOTION_4XX','NOTION_RETRY_EXHAUSTED','NOTION_DEADLINE','NOTION_CREATE_UNCERTAIN','NOTION_RESPONSE','INVALID_OPTIONS','INVALID_IDS']);
+const RESULT_ERROR_CODES = new Set([...RESULT_CODES].filter(code => /^[A-Z_]+$/.test(code)));
 const codeOf = e => NOTION_CODES.has(e?.code) ? e.code : safeCode(e);
 function parseArgs(argv, env = process.env) {
   const o = { dir: env.DONGGUK_MCP_QUERY_LOG_DIR || '', max: 500, dryRun: false, mode: 'sync', ids: [], notion: false };
@@ -37,15 +38,20 @@ function parseArgs(argv, env = process.env) {
 }
 function sanitizeEntry(entry) {
   if (![1, 2].includes(entry?.schemaVersion) || !UUID.test(entry?.id) || !Number.isFinite(Date.parse(entry?.ts)) || !Object.hasOwn(QUERY_FIELDS, entry?.tool) || typeof entry?.query !== 'string') return null;
-  if (entry.resultStatus === 'SENSITIVE_INPUT') return null;
+  if (entry.resultStatus === 'SENSITIVE_INPUT' || entry.errorCode === 'SENSITIVE_INPUT') return null;
   const keywords = typeof entry.keywords === 'string' ? entry.keywords : '';
   if (blocksToolInput(entry.tool, { [QUERY_FIELDS[entry.tool][0]]: entry.query, ...(keywords ? { keywords } : {}) })) return null;
   const query = maskQuery(entry.query).text;
   if (!query) return null;
   const titles = Array.isArray(entry.topRules) ? entry.topRules : entry.topRule ? [{ title: entry.topRule }] : [];
   const topRules = titles.slice(0, 3).filter(r => typeof r?.title === 'string').map(r => ({ title: maskQuery(r.title, { maxChars: 100 }).text, article: typeof r.article === 'string' && /^제\d{1,5}조(?:의\d{1,5})?$/.test(r.article) ? r.article : null }));
+  // Local resultStatus mixes evidence quality and error codes. Only use its
+  // allowlisted error code when the call itself failed; never upload evidence quality.
+  const errorCode = entry.status === 'error' ? entry.resultStatus ?? entry.errorCode : null;
   return { id: entry.id, ts: new Date(entry.ts).toISOString(), query, keywords: maskQuery(keywords).text, tool: entry.tool, topRules,
-    resultStatus: RESULT_CODES.has(entry.resultStatus) ? entry.resultStatus : 'ERROR',
+    status: entry.status === 'ok' ? 'ok' : 'error',
+    resultCount: Number.isSafeInteger(entry.resultCount) && entry.resultCount >= 0 ? entry.resultCount : null,
+    errorCode: RESULT_ERROR_CODES.has(errorCode) ? errorCode : 'ERROR',
     durationMs: Number.isFinite(entry.durationMs) && entry.durationMs >= 0 ? Math.min(Math.floor(entry.durationMs), 86400000) : 0,
     searchMode: SEARCH_MODES.has(entry.searchMode) ? entry.searchMode : null,
     version: typeof entry.version === 'string' && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(entry.version) ? entry.version : 'unknown' };
@@ -53,7 +59,8 @@ function sanitizeEntry(entry) {
 const rich = text => text ? [{ type: 'text', text: { content: text } }] : [];
 function toProperties(entry) {
   const e = sanitizeEntry(entry); if (!e) throw fail('LOG_STATE_INVALID');
-  return { [PROPS.id]: { rich_text: rich(e.id) }, [PROPS.ts]: { date: { start: e.ts } }, [PROPS.query]: { title: rich(e.query) }, [PROPS.keywords]: { rich_text: rich(e.keywords) }, [PROPS.tool]: { select: { name: e.tool } }, [PROPS.topRules]: { rich_text: rich(e.topRules.map(r => r.title + (r.article ? ' ' + r.article : '')).join('\n')) }, [PROPS.status]: { select: { name: e.resultStatus } }, [PROPS.durationMs]: { number: e.durationMs }, [PROPS.searchMode]: { select: e.searchMode ? { name: e.searchMode } : null }, [PROPS.version]: { rich_text: rich(e.version) } };
+  const status = e.status === 'ok' ? (e.resultCount === 0 ? 'NOT_FOUND' : 'ok') : e.errorCode;
+  return { [PROPS.id]: { rich_text: rich(e.id) }, [PROPS.ts]: { date: { start: e.ts } }, [PROPS.query]: { title: rich(e.query) }, [PROPS.keywords]: { rich_text: rich(e.keywords) }, [PROPS.tool]: { select: { name: e.tool } }, [PROPS.topRules]: { rich_text: rich(e.topRules.map(r => r.title + (r.article ? ' ' + r.article : '')).join('\n')) }, [PROPS.status]: { select: { name: status } }, [PROPS.durationMs]: { number: e.durationMs }, [PROPS.searchMode]: { select: e.searchMode ? { name: e.searchMode } : null }, [PROPS.version]: { rich_text: rich(e.version) } };
 }
 async function credentials(env, { security = execFile, platform = process.platform, acl = checkACL } = {}) {
   let token, databaseId;

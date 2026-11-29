@@ -201,6 +201,36 @@ async function test() {
       for (const patch of [{ query: phone }, { keywords: phone }, { tool: 'not_a_tool' }, { resultStatus: 'SENSITIVE_INPUT' }]) assert.equal(sync.sanitizeEntry(row(patch)), null);
       assert.equal(sync.sanitizeEntry(row({ query: 'a1' + 'b'.repeat(3000) })).query, '[비밀값]');
     });
+    const statusCases = [
+      ['partial evidence with results', { status: 'ok', resultCount: 2, resultStatus: 'partial' }, 'ok'],
+      ['retrieved evidence with results', { status: 'ok', resultCount: 1, resultStatus: 'retrieved' }, 'ok'],
+      ['zero results despite partial evidence', { status: 'ok', resultCount: 0, resultStatus: 'partial' }, 'NOT_FOUND'],
+      ['zero results', { status: 'ok', resultCount: 0, resultStatus: 'no_results' }, 'NOT_FOUND'],
+      ['unknown result count', { status: 'ok', resultCount: null, resultStatus: 'partial' }, 'ok'],
+      ['missing legacy result count', { status: 'ok', resultCount: undefined, resultStatus: 'retrieved' }, 'ok'],
+      ['not found failure', { status: 'error', resultCount: 0, resultStatus: 'NOT_FOUND' }, 'NOT_FOUND'],
+      ['upstream failure is not an empty result', { status: 'error', resultCount: 0, resultStatus: 'UPSTREAM_ERROR' }, 'UPSTREAM_ERROR'],
+      ['evidence value on failed call', { status: 'error', resultCount: 0, resultStatus: 'partial' }, 'ERROR'],
+      ['unrecognized error code', { status: 'error', resultCount: 0, resultStatus: 'PRIVATE_ERROR_VALUE' }, 'ERROR'],
+    ];
+    for (const schemaVersion of [1, 2]) for (const [label, patch, expected] of statusCases) await check('Notion call status v' + schemaVersion + ': ' + label, () => {
+      const r = row({ ...patch, schemaVersion });
+      const props = sync.toProperties(r);
+      assert.equal(props[sync.PROPS.status].select.name, expected);
+      assert.deepEqual(Object.keys(props).sort(), Object.values(sync.PROPS).sort());
+      const clean = sync.sanitizeEntry(r);
+      assert.equal(Object.hasOwn(clean, 'resultStatus'), false);
+      assert.deepEqual(sync.toProperties({ ...clean, schemaVersion: 2 }), props);
+    });
+    await check('mock Notion receives call outcome after both sanitization passes', async () => {
+      const rows = statusCases.map(([, patch]) => row(patch));
+      const storage = await setup(rows), mock = fakeNotion();
+      assert.equal((await sync.sync({ storage, client: client(mock), databaseId, now })).sent, rows.length);
+      const created = mock.calls.filter(c => c.route.endsWith('/pages')).map(c => c.body.properties);
+      assert.deepEqual(created.map(p => p[sync.PROPS.status].select.name), statusCases.map(c => c[2]));
+      assert(created.every(p => Object.keys(p).length === 10));
+      assert.doesNotMatch(JSON.stringify(created), /partial|retrieved|no_results|resultStatus|PRIVATE_ERROR_VALUE/);
+    });
     await check('ID idempotency after rewrite, reorder, duplicate local rows', async () => {
       const a = row(), b = row({ schemaVersion: 1, topRules: undefined, topRule: '합성' }); const storage = await setup([a,b]), mock = fakeNotion(), c = client(mock);
       assert.equal((await sync.sync({ storage, client: c, databaseId, now })).sent, 2);
