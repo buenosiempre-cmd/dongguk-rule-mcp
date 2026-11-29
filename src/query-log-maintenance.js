@@ -23,12 +23,16 @@ async function tombstones(storage, { now = Date.now(), days = retentionDays() } 
   }
   return data;
 }
+async function recordPruneFailure(storage, previous, removed = 0) {
+  await storage.atomic(PRUNE_STATUS, JSON.stringify({ lastSuccess: safeTime(previous?.lastSuccess), consecutiveFailures: (Number.isSafeInteger(previous?.consecutiveFailures) ? previous.consecutiveFailures : 0) + 1, remainingExpired: null, removed })).catch(() => {});
+}
 async function pruneQueryLog({ dir, days = retentionDays(), now = Date.now(), storage = store(dir) } = {}) {
   days = retentionDays(days);
   return storage.locked(async () => {
     const previous = await storage.json(PRUNE_STATUS);
     let removed = 0;
     try {
+      await storage.discardIdleTemps();
       const files = await storage.rows();
       const deleted = await tombstones(storage, { now, days });
       const cutoff = now - retentionDays(days) * DAY;
@@ -40,11 +44,12 @@ async function pruneQueryLog({ dir, days = retentionDays(), now = Date.now(), st
         removed += file.rows.length - keep.length;
         if (keep.length !== file.rows.length) await storage.atomic(file.name, keep.map(r => JSON.stringify(r) + '\n').join(''));
       }
+      await storage.discardIdleTemps();
       const result = { lastSuccess: new Date(now).toISOString(), consecutiveFailures: 0, remainingExpired: 0, removed };
       await storage.atomic(PRUNE_STATUS, JSON.stringify(result));
       return result;
     } catch (e) {
-      await storage.atomic(PRUNE_STATUS, JSON.stringify({ lastSuccess: safeTime(previous.lastSuccess), consecutiveFailures: (Number.isSafeInteger(previous.consecutiveFailures) ? previous.consecutiveFailures : 0) + 1, remainingExpired: null, removed })).catch(() => {});
+      await recordPruneFailure(storage, previous, removed);
       throw fail(safeCode(e));
     }
   });
@@ -52,15 +57,23 @@ async function pruneQueryLog({ dir, days = retentionDays(), now = Date.now(), st
 async function deleteLocal({ dir, ids, now = Date.now(), days = retentionDays(), storage = store(dir) }) {
   if (!Array.isArray(ids) || !ids.length || ids.some(id => !UUID.test(id))) throw fail('INVALID_IDS');
   return storage.locked(async () => {
-    const files = await storage.rows(), deleted = await tombstones(storage, { now, days: retentionDays(days) });
-    const found = new Set(files.flatMap(f => f.rows).filter(r => ids.includes(r.id)).map(r => r.id));
-    for (const id of ids) deleted[id] = new Date(now).toISOString();
-    await storage.atomic(TOMBSTONES, JSON.stringify(deleted));
-    for (const f of files) {
-      const keep = f.rows.filter(r => !ids.includes(r.id));
-      if (keep.length !== f.rows.length) await storage.atomic(f.name, keep.map(r => JSON.stringify(r) + '\n').join(''));
+    const previous = await storage.json(PRUNE_STATUS);
+    try {
+      await storage.discardIdleTemps();
+      const files = await storage.rows(), deleted = await tombstones(storage, { now, days: retentionDays(days) });
+      const found = new Set(files.flatMap(f => f.rows).filter(r => ids.includes(r.id)).map(r => r.id));
+      for (const id of ids) deleted[id] = new Date(now).toISOString();
+      await storage.atomic(TOMBSTONES, JSON.stringify(deleted));
+      for (const f of files) {
+        const keep = f.rows.filter(r => !ids.includes(r.id));
+        if (keep.length !== f.rows.length) await storage.atomic(f.name, keep.map(r => JSON.stringify(r) + '\n').join(''));
+      }
+      await storage.discardIdleTemps();
+      return [...new Set(ids)].map(id => ({ id, local: found.has(id) ? 'deleted' : 'absent', remote: 'not_configured' }));
+    } catch (e) {
+      await recordPruneFailure(storage, previous, 0);
+      throw fail(safeCode(e));
     }
-    return [...new Set(ids)].map(id => ({ id, local: found.has(id) ? 'deleted' : 'absent', remote: 'not_configured' }));
   });
 }
 module.exports = { safeTime, DAY, PRUNE_STATUS, TOMBSTONES, retentionDays, collectionCode, tombstones, pruneQueryLog, deleteLocal };

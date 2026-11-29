@@ -62,9 +62,12 @@ async function credentials(env, { security = execFile, platform = process.platfo
     let h;
     try {
       if (!path.isAbsolute(file)) throw fail('NOTION_CREDENTIALS_UNSAFE');
-      let p = file;
+      const leaf = await fs.promises.lstat(file);
+      // Reject FIFO, socket, device and directory before open. A blocking open would hang.
+      if (leaf.isSymbolicLink() || !leaf.isFile()) throw fail('NOTION_CREDENTIALS_UNSAFE');
+      let p = path.dirname(file);
       while (p !== path.dirname(p)) { if ((await fs.promises.lstat(p)).isSymbolicLink()) throw fail('NOTION_CREDENTIALS_UNSAFE'); p = path.dirname(p); }
-      h = await fs.promises.open(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+      h = await fs.promises.open(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
       const s = await assertFile(h); if (s.size > 8192) throw fail('NOTION_CREDENTIALS_UNSAFE');
       await acl(file);
       const values = {};

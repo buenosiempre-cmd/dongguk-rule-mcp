@@ -9,12 +9,46 @@ const { promisify } = require('node:util');
 const execFile = promisify(require('node:child_process').execFile);
 const C = fs.constants;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const TEMP = new RegExp('^\\.tmp-' + UUID.source.slice(1), 'i');
 const MONTH = /^queries-\d{4}-(?:0[1-9]|1[0-2])\.jsonl$/;
 const fail = code => Object.assign(new Error(code), { code });
 const allowedCodes = new Set(['LOG_PATH_INVALID','LOG_PATH_FORBIDDEN','LOG_PATH_UNSAFE','LOG_OWNER','LOG_MODE','LOG_LINK','LOG_ACL','LOG_ACL_UNAVAILABLE','LOG_BUSY','LOG_STATE_INVALID','LOG_IO','PRUNE_REQUIRED','PRUNE_STALE','PRUNE_FAILED']);
 const safeCode = e => allowedCodes.has(e?.code) ? e.code : 'LOG_IO';
 const inside = (p, base) => p === base || p.startsWith(base + path.sep);
 const uid = () => process.getuid?.();
+// Product temps are regular 0600 files this uid created. Anything else stays on disk.
+function tempFileClass(stat, owner = uid()) {
+  if (!stat || typeof stat.isFile !== 'function' || !stat.isFile() || (typeof stat.isSymbolicLink === 'function' && stat.isSymbolicLink()) || stat.nlink !== 1) return 'refuse';
+  if (stat.uid !== owner) return 'foreign';
+  if ((stat.mode & 0o7777) !== 0o600) return 'refuse';
+  return 'owned';
+}
+async function inodeBusy(dev, ino, full) {
+  try {
+    if (process.platform === 'linux') {
+      const pids = await fsp.readdir('/proc');
+      for (const pid of pids) {
+        if (!/^[1-9]\d*$/.test(pid)) continue;
+        let fds;
+        try { fds = await fsp.readdir(`/proc/${pid}/fd`); } catch { continue; }
+        for (const fd of fds) {
+          try {
+            const st = await fsp.stat(`/proc/${pid}/fd/${fd}`);
+            if (st.dev === dev && st.ino === ino) return true;
+          } catch { /* descriptor closed while scanning */ }
+        }
+      }
+      return false;
+    }
+    if (process.platform === 'darwin') {
+      try {
+        await execFile('/usr/sbin/lsof', ['-t', '--', full], { timeout: 3000, maxBuffer: 65536, env: { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', LC_ALL: 'C' } });
+        return true;
+      } catch (e) { return e.code !== 1; }
+    }
+  } catch { /* cannot prove the file is idle */ }
+  return true;
+}
 
 async function checkACL(filename) {
   try {
@@ -36,7 +70,7 @@ async function assertFile(handle) {
   if ((s.mode & 0o7777) !== 0o600) throw fail('LOG_MODE');
   return s;
 }
-function store(dir, { env = process.env, acl = checkACL, forbidden = [] } = {}) {
+function store(dir, { env = process.env, acl = checkACL, forbidden = [], faults = {} } = {}) {
   if (typeof dir !== 'string' || !path.isAbsolute(dir) || path.normalize(dir) !== dir || uid() === undefined) throw fail('LOG_PATH_INVALID');
   const extra = (env.DONGGUK_MCP_QUERY_LOG_FORBIDDEN_PREFIXES || '').split(path.delimiter).filter(Boolean);
   if (extra.some(p => !path.isAbsolute(p))) throw fail('LOG_PATH_INVALID');
@@ -96,19 +130,71 @@ function store(dir, { env = process.env, acl = checkACL, forbidden = [] } = {}) 
     try { const value = JSON.parse(await read(name, JSON.stringify(fallback))); if (!value || typeof value !== 'object' || Array.isArray(value)) throw fail('LOG_STATE_INVALID'); return value; }
     catch (e) { if (e instanceof SyntaxError) throw fail('LOG_STATE_INVALID'); throw e; }
   }
+  const liveTemps = new Set();
+  async function syncDir() {
+    const dh = await fsp.open(dir, C.O_RDONLY | C.O_NOFOLLOW);
+    try { await dh.sync(); } finally { await dh.close(); }
+  }
+  async function unlinkOwnTemp(name) {
+    if (!TEMP.test(name)) throw fail('LOG_IO');
+    const full = filename(name);
+    let lst;
+    try { lst = await fsp.lstat(full); } catch (e) { if (e.code === 'ENOENT') return; throw e; }
+    if (tempFileClass(lst) !== 'owned' || await inodeBusy(lst.dev, lst.ino, full)) throw fail('LOG_IO');
+    await fsp.unlink(full);
+    await syncDir();
+  }
+  // Idle product temps can still hold question text after a crashed replace.
+  // In-use, foreign, linked, or non-0600 names are left in place and fail the caller.
+  async function discardIdleTemps() {
+    await validate();
+    const names = await fsp.readdir(dir);
+    let blocked = false, removed = 0;
+    for (const name of names) {
+      if (!TEMP.test(name) || liveTemps.has(name)) { if (TEMP.test(name)) blocked = true; continue; }
+      const full = filename(name);
+      try {
+        let lst;
+        try { lst = await fsp.lstat(full); } catch (e) { if (e.code === 'ENOENT') continue; throw e; }
+        if (tempFileClass(lst) !== 'owned' || await inodeBusy(lst.dev, lst.ino, full)) throw fail('LOG_IO');
+        try { await acl(full); } catch { throw fail('LOG_IO'); }
+        const again = await fsp.lstat(full);
+        if (again.dev !== lst.dev || again.ino !== lst.ino || tempFileClass(again) !== 'owned' || await inodeBusy(again.dev, again.ino, full)) throw fail('LOG_IO');
+        await fsp.unlink(full);
+        removed++;
+      } catch (e) { if (e.code !== 'ENOENT') blocked = true; }
+    }
+    if (removed) await syncDir();
+    if (blocked) throw fail('LOG_IO');
+  }
   async function atomic(name, text) {
     // Validate the existing destination, never silently repair insecure permissions.
     let old;
     try { old = await open(name, C.O_RDONLY); } catch (e) { if (e.code !== 'ENOENT') throw e; } finally { await old?.close(); }
     const tmp = `.tmp-${crypto.randomUUID()}`;
-    const h = await open(tmp, C.O_WRONLY | C.O_CREAT | C.O_EXCL);
-    try { await h.writeFile(text); await h.sync(); } finally { await h.close(); }
-    await validate();
-    let destination;
-    try { destination = await open(name, C.O_RDONLY); } catch (e) { if (e.code !== 'ENOENT') throw e; } finally { await destination?.close(); }
-    await fsp.rename(filename(tmp), filename(name));
-    const dh = await fsp.open(dir, C.O_RDONLY | C.O_NOFOLLOW);
-    try { await dh.sync(); } finally { await dh.close(); }
+    liveTemps.add(tmp);
+    let h, committed = false;
+    try {
+      h = await open(tmp, C.O_WRONLY | C.O_CREAT | C.O_EXCL);
+      await h.writeFile(text);
+      if (faults.afterWrite) await faults.afterWrite(tmp, name);
+      await h.sync();
+      if (faults.afterSync) await faults.afterSync(tmp, name);
+      await h.close();
+      h = undefined;
+      await validate();
+      let destination;
+      try { destination = await open(name, C.O_RDONLY); } catch (e) { if (e.code !== 'ENOENT') throw e; } finally { await destination?.close(); }
+      if (faults.beforeRename) await faults.beforeRename(tmp, name);
+      await fsp.rename(filename(tmp), filename(name));
+      committed = true;
+      await syncDir();
+    } catch (e) {
+      if (h) await h.close().catch(() => {});
+      // A failed replace must not leave the uncommitted question copy behind.
+      if (!committed) await unlinkOwnTemp(tmp).catch(() => {});
+      throw e;
+    } finally { liveTemps.delete(tmp); }
   }
   async function locked(fn) {
     await validate({ create: true });
@@ -159,6 +245,6 @@ function store(dir, { env = process.env, acl = checkACL, forbidden = [] } = {}) 
     }
     return files;
   }
-  return { dir, validate, open, read, json, atomic, locked, rows, filename };
+  return { dir, validate, open, read, json, atomic, locked, rows, filename, discardIdleTemps };
 }
-module.exports = { store, checkACL, assertFile, fail, safeCode, UUID, MONTH };
+module.exports = { store, checkACL, assertFile, fail, safeCode, UUID, MONTH, TEMP, tempFileClass };

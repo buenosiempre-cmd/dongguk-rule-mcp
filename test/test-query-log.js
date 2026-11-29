@@ -7,12 +7,13 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { EventEmitter } = require('node:events');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
+const net = require('node:net');
 const { Server } = require('@modelcontextprotocol/sdk/server/index.js');
 const { CallToolRequestSchema } = require('@modelcontextprotocol/sdk/types.js');
 const { createHttpServer } = require('../src/http-server');
 const q = require('../src/query-log');
-const { store, checkACL, fail } = require('../src/query-log-storage');
+const { store, checkACL, fail, tempFileClass } = require('../src/query-log-storage');
 const m = require('../src/query-log-maintenance');
 const sync = require('../scripts/sync-query-log-notion');
 const { phone } = require('./fixtures/sensitive-input-cases');
@@ -60,6 +61,22 @@ async function test() {
     return storage;
   }
   async function all(storage) { return (await storage.rows()).flatMap(f => f.rows); }
+  async function plantTemp(storage, text) {
+    const name = `.tmp-${crypto.randomUUID()}`;
+    const h = await fs.open(storage.filename(name), fss.constants.O_WRONLY | fss.constants.O_CREAT | fss.constants.O_EXCL, 0o600);
+    try { await h.writeFile(text); } finally { await h.close(); }
+    assert.equal((await fs.stat(storage.filename(name))).mode & 0o777, 0o600);
+    return name;
+  }
+  async function regularText(storage) {
+    const parts = [];
+    for (const name of await fs.readdir(storage.dir)) {
+      const full = storage.filename(name);
+      if (!(await fs.lstat(full)).isFile()) continue;
+      parts.push(name + '\n' + await fs.readFile(full, 'utf8'));
+    }
+    return parts.join('\n');
+  }
   async function emit(log, { tool = 'lookup_dongguk_rule', args = { query: '합성 출장', keywords: ['숙박비'] }, payload = JSON.stringify(message), event = 'finish', endpoint = '/mcp/rules' } = {}) {
     const res = new EventEmitter(); res.statusCode = 200; res.write = () => true; res.end = () => {};
     log.track({}, res, endpoint, Date.now(), { method: 'tools/call', params: { name: tool, arguments: args } });
@@ -315,6 +332,195 @@ async function test() {
       const queries = mock.calls.filter(c => c.route.endsWith('/query')).length;
       await sync.sync({ storage, client: client(mock), databaseId, now });
       assert.equal(mock.calls.filter(c => c.route.endsWith('/query')).length, queries);
+    });
+    await check('temp class keeps other owners, links and special files', () => {
+      const owner = process.getuid();
+      const base = { isFile: () => true, isSymbolicLink: () => false, nlink: 1, uid: owner, mode: 0o100600 };
+      assert.equal(tempFileClass(base, owner), 'owned');
+      assert.equal(tempFileClass({ ...base, uid: owner + 1 }, owner), 'foreign');
+      assert.equal(tempFileClass({ ...base, nlink: 2 }, owner), 'refuse');
+      assert.equal(tempFileClass({ ...base, mode: 0o100644 }, owner), 'refuse');
+      assert.equal(tempFileClass({ ...base, isFile: () => false }, owner), 'refuse');
+      assert.equal(tempFileClass({ ...base, isSymbolicLink: () => true }, owner), 'refuse');
+    });
+    await check('interrupted replace keeps monthly bytes and drops product temp copies', async () => {
+      for (const stage of ['afterWrite', 'afterSync', 'beforeRename']) {
+        const keep = row({ query: '합성 유지 ' + stage });
+        const drop = row({ query: '합성 만료 ' + stage, ts: new Date(now - 91 * m.DAY).toISOString() });
+        const storage = await setup([keep, drop]);
+        const monthly = storage.filename('queries-2026-11.jsonl');
+        const before = await fs.readFile(monthly);
+        let saw = '';
+        const faults = { [stage]: async (tmp, dest) => {
+          if (!String(dest).startsWith('queries-')) return;
+          saw = await fs.readFile(storage.filename(tmp), 'utf8');
+          throw fail('LOG_IO');
+        } };
+        const faulty = store(storage.dir, { env: {}, acl: mockACL, faults });
+        await assert.rejects(m.pruneQueryLog({ storage: faulty, now }), /LOG_IO/);
+        assert.deepEqual(await fs.readFile(monthly), before);
+        assert.equal((await fs.readdir(storage.dir)).some(n => n.startsWith('.tmp-')), false);
+        assert.match(saw, new RegExp('합성 유지 ' + stage));
+        assert.doesNotMatch(saw, new RegExp('합성 만료 ' + stage));
+        assert.equal((await storage.json(m.PRUNE_STATUS)).remainingExpired, null);
+        assert.equal(m.collectionCode(await storage.json(m.PRUNE_STATUS), { now, env: {} }), 'PRUNE_FAILED');
+        assert.doesNotMatch((await regularText(storage)).replace(before.toString(), ''), new RegExp('합성 유지 ' + stage));
+      }
+    });
+    await check('EIO before monthly rename, after write and after fsync leaves no question copy', async () => {
+      const fsp = require('node:fs').promises;
+      const keep = row({ query: '합성 유지 rename' });
+      const drop = row({ query: '합성 만료 rename', ts: new Date(now - 91 * m.DAY).toISOString() });
+      const storage = await setup([keep, drop]);
+      const monthly = storage.filename('queries-2026-11.jsonl');
+      const before = await fs.readFile(monthly);
+      const origRename = fsp.rename;
+      fsp.rename = async (from, to, ...rest) => {
+        if (String(to) === monthly) { const err = new Error('EIO'); err.code = 'EIO'; throw err; }
+        return origRename(from, to, ...rest);
+      };
+      try { await assert.rejects(m.pruneQueryLog({ storage, now }), /LOG_IO/); }
+      finally { fsp.rename = origRename; }
+      assert.deepEqual(await fs.readFile(monthly), before);
+      assert.equal((await fs.readdir(storage.dir)).some(n => n.startsWith('.tmp-')), false);
+      assert.equal((await storage.json(m.PRUNE_STATUS)).remainingExpired, null);
+      const probe = await fs.open(monthly, 'r');
+      const proto = Object.getPrototypeOf(probe);
+      await probe.close();
+      for (const method of ['writeFile', 'sync']) {
+        const marker = '합성 유지 ' + method;
+        const again = await setup([row({ query: marker }), row({ query: '합성 만료 ' + method, ts: new Date(now - 91 * m.DAY).toISOString() })]);
+        const target = again.filename('queries-2026-11.jsonl');
+        const originalBytes = await fs.readFile(target);
+        const origWrite = proto.writeFile, origSync = proto.sync;
+        let arm = false;
+        proto.writeFile = async function (data, ...args) {
+          const out = await origWrite.call(this, data, ...args);
+          if (method === 'writeFile' && String(data).includes(marker)) { const err = new Error('EIO'); err.code = 'EIO'; throw err; }
+          if (method === 'sync' && String(data).includes(marker)) arm = true;
+          return out;
+        };
+        proto.sync = async function (...args) {
+          const out = await origSync.call(this, ...args);
+          if (arm) { arm = false; const err = new Error('EIO'); err.code = 'EIO'; throw err; }
+          return out;
+        };
+        try { await assert.rejects(m.pruneQueryLog({ storage: again, now }), /LOG_IO/); }
+        finally { proto.writeFile = origWrite; proto.sync = origSync; }
+        assert.deepEqual(await fs.readFile(target), originalBytes);
+        assert.equal((await fs.readdir(again.dir)).some(n => n.startsWith('.tmp-')), false);
+        assert.equal((await again.json(m.PRUNE_STATUS)).remainingExpired, null);
+        assert.doesNotMatch((await regularText(again)).replace(originalBytes.toString(), ''), new RegExp(marker));
+      }
+    });
+    await check('prune and ID deletion remove expired and deleted questions from leftover temps', async () => {
+      const current = row({ query: '합성 현재 질문' });
+      const expired = row({ query: '합성 만료 사본', ts: new Date(now - 91 * m.DAY).toISOString() });
+      const storage = await setup([current, expired]);
+      await plantTemp(storage, JSON.stringify(expired) + '\n' + JSON.stringify(current) + '\n');
+      const pruned = await m.pruneQueryLog({ storage, now });
+      assert.equal(pruned.remainingExpired, 0);
+      assert.equal((await fs.readdir(storage.dir)).some(n => n.startsWith('.tmp-')), false);
+      assert.doesNotMatch(await regularText(storage), /합성 만료 사본/);
+      assert.match(await regularText(storage), /합성 현재 질문/);
+      const doomed = row({ query: '합성 삭제 대상' });
+      const other = await setup([doomed, row({ query: '합성 다른 질문' })]);
+      await plantTemp(other, JSON.stringify(doomed) + '\n');
+      const deleted = await m.deleteLocal({ storage: other, ids: [doomed.id], now });
+      assert.equal(deleted[0].local, 'deleted');
+      assert.equal((await fs.readdir(other.dir)).some(n => n.startsWith('.tmp-')), false);
+      assert.doesNotMatch(await regularText(other), /합성 삭제 대상/);
+      assert.match(await regularText(other), /합성 다른 질문/);
+      assert.equal((await other.json(m.PRUNE_STATUS)).remainingExpired, 0);
+    });
+    await check('temp cleanup leaves other files and fails closed while a copy is in use', async () => {
+      const kept = row({ query: '합성 열린 질문' });
+      const storage = await setup([kept]);
+      const outside = path.join(root, 'outside-keep.txt');
+      await fs.writeFile(outside, 'OTHER_USER_KEEP 합성 열린 질문');
+      await fs.writeFile(storage.filename('operator-notes.txt'), 'KEEP_NOTES', { mode: 0o600 });
+      await fs.writeFile(storage.filename('.tmp-manual'), 'KEEP_MANUAL', { mode: 0o600 });
+      const linked = await plantTemp(storage, JSON.stringify(kept) + '\n');
+      await fs.link(storage.filename(linked), storage.filename('user-alias'));
+      const fifo = `.tmp-${crypto.randomUUID()}`;
+      execFileSync('/usr/bin/mkfifo', [storage.filename(fifo)]);
+      await fs.symlink(outside, storage.filename(`.tmp-${crypto.randomUUID()}`));
+      const openName = await plantTemp(storage, JSON.stringify(kept) + '\n');
+      const held = await fs.open(storage.filename(openName), 'r');
+      const started = Date.now();
+      try {
+        await assert.rejects(m.pruneQueryLog({ storage, now }), /LOG_IO/);
+        assert.ok(Date.now() - started < 1500);
+        assert.match(await held.readFile({ encoding: 'utf8' }), /합성 열린 질문/);
+        assert.equal(await fs.readFile(outside, 'utf8'), 'OTHER_USER_KEEP 합성 열린 질문');
+        assert.equal(await fs.readFile(storage.filename('operator-notes.txt'), 'utf8'), 'KEEP_NOTES');
+        assert.equal(await fs.readFile(storage.filename('.tmp-manual'), 'utf8'), 'KEEP_MANUAL');
+        assert.match(await fs.readFile(storage.filename(linked), 'utf8'), /합성 열린 질문/);
+        assert.match(await fs.readFile(storage.filename('user-alias'), 'utf8'), /합성 열린 질문/);
+        assert.equal((await fs.lstat(storage.filename(fifo))).isFIFO(), true);
+        assert.equal(m.collectionCode(await storage.json(m.PRUNE_STATUS), { now, env: {} }), 'PRUNE_FAILED');
+      } finally { await held.close(); }
+      const fsp = require('node:fs').promises;
+      const orig = fsp.lstat;
+      const foreign = await plantTemp(storage, JSON.stringify(row({ query: '합성 다른소유 질문' })) + '\n');
+      fsp.lstat = async (p, ...args) => {
+        const st = await orig(p, ...args);
+        if (typeof p === 'string' && p.endsWith('/' + foreign)) {
+          const copy = Object.assign(Object.create(Object.getPrototypeOf(st)), st);
+          copy.uid = st.uid + 1;
+          return copy;
+        }
+        return st;
+      };
+      try { await assert.rejects(m.deleteLocal({ storage, ids: [kept.id], now }), /LOG_IO/); }
+      finally { fsp.lstat = orig; }
+      assert.match(await fs.readFile(storage.filename(foreign), 'utf8'), /합성 다른소유 질문/);
+      assert.match(await fs.readFile(storage.filename('queries-2026-11.jsonl'), 'utf8'), /합성 열린 질문/);
+      assert.equal(m.collectionCode(await storage.json(m.PRUNE_STATUS), { now, env: {} }), 'PRUNE_FAILED');
+    });
+    await check('temp held open by another process is kept and prune stays failed', async () => {
+      const storage = await setup([row({ query: '합성 자식 질문' })]);
+      const name = await plantTemp(storage, '합성 자식 질문\n');
+      const child = spawn(process.execPath, ['-e', `const fs=require('fs'); fs.openSync(${JSON.stringify(storage.filename(name))}, 'r'); process.send('open'); setInterval(()=>{}, 1000);`], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+      try {
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error('CHILD_TIMEOUT')), 1500);
+          child.once('message', () => { clearTimeout(timer); resolve(); });
+          child.once('exit', code => reject(new Error('CHILD_EXIT_' + code)));
+        });
+        const started = Date.now();
+        await assert.rejects(m.pruneQueryLog({ storage, now }), /LOG_IO/);
+        assert.ok(Date.now() - started < 1500);
+        assert.match(await fs.readFile(storage.filename(name), 'utf8'), /합성 자식 질문/);
+        assert.equal(m.collectionCode(await storage.json(m.PRUNE_STATUS), { now, env: {} }), 'PRUNE_FAILED');
+      } finally { child.kill(); }
+    });
+    await check('credential FIFO, socket, device and directory reject without blocking', async () => {
+      const storage = await setup();
+      const fifo = storage.filename('cred.pipe');
+      execFileSync('/usr/bin/mkfifo', [fifo]);
+      const script = `
+        const sync = require(${JSON.stringify(path.join(__dirname, '../scripts/sync-query-log-notion.js'))});
+        const started = Date.now();
+        sync.credentials({ DONGGUK_MCP_QUERY_LOG_CREDENTIALS_FILE: ${JSON.stringify(fifo)} }, { acl: async () => {} })
+          .then(() => process.exit(2))
+          .catch(e => {
+            if (Date.now() - started > 1000) process.exit(4);
+            if (e && (e.code === 'NOTION_CREDENTIALS_UNSAFE' || String(e.message).includes('NOTION_CREDENTIALS_UNSAFE'))) process.exit(0);
+            process.exit(3);
+          });
+      `;
+      execFileSync(process.execPath, ['-e', script], { timeout: 1500 });
+      const sock = storage.filename('cred.sock');
+      const server = net.createServer();
+      await new Promise(resolve => server.listen(sock, resolve));
+      try {
+        const started = Date.now();
+        await assert.rejects(sync.credentials({ DONGGUK_MCP_QUERY_LOG_CREDENTIALS_FILE: sock }, { acl: mockACL }), /NOTION_CREDENTIALS_UNSAFE/);
+        await assert.rejects(sync.credentials({ DONGGUK_MCP_QUERY_LOG_CREDENTIALS_FILE: storage.dir }, { acl: mockACL }), /NOTION_CREDENTIALS_UNSAFE/);
+        await assert.rejects(sync.credentials({ DONGGUK_MCP_QUERY_LOG_CREDENTIALS_FILE: '/dev/null' }, { acl: mockACL }), /NOTION_CREDENTIALS_UNSAFE/);
+        assert.ok(Date.now() - started < 1000);
+      } finally { await new Promise(resolve => server.close(resolve)); }
     });
     console.log(`Query log private storage: ${passed} passed / 0 failed`);
   } finally { await fs.rm(root, { recursive: true, force: true }); }
