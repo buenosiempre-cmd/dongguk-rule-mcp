@@ -6,7 +6,7 @@ const {createServer}=require('../src/index'),{doctor}=require('../src/cli');
 const version=require('../package.json').version;
 // Captured from the actual tools/list of main c406902; only service-info may change.
 const baselineDescriptions=require('./fixtures/query-notice-tool-descriptions.json').descriptions;
-const recordingNotice='질문은 개인정보를 가린 뒤 품질 개선 목적으로 기록될 수 있습니다. 탐지 가능한 개인정보 형식이 들어간 질문은 거절되고 기록되지 않습니다.';
+const recordingNotice='질문은 개인정보 가림 처리를 거쳐 품질 개선 목적으로 기록될 수 있습니다. 입력 관문이 주민등록번호·연락처·계좌·인증값 등의 형식을 민감 입력으로 판정하면 질문을 거절하고 기록하지 않습니다. 일부 형식(구분 기호 없는 전화번호 모양 등)은 거절하지 않고 기록에서만 가립니다.';
 process.env.XDG_CACHE_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'default-tools-'));
 process.env.DONGGUK_RULE_COOKIE='';process.env.DONGGUK_FINANCE_PACK_PATH=path.join(process.env.XDG_CACHE_HOME,'not-configured.json');
 process.env.DONGGUK_LEGAL_MCP_ENABLED='0';

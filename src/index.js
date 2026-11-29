@@ -40,7 +40,7 @@ process.noDeprecation = true;
 // === 버전/CLI ===
 let VERSION = '0.7.0';
 try { VERSION = require('../package.json').version; } catch {}
-const QUERY_RECORDING_NOTICE='질문은 개인정보를 가린 뒤 품질 개선 목적으로 기록될 수 있습니다. 탐지 가능한 개인정보 형식이 들어간 질문은 거절되고 기록되지 않습니다. 이름·사건 서술은 탐지·가림되지 않을 수 있으니 입력하지 마세요.';
+const QUERY_RECORDING_NOTICE='질문은 개인정보 가림 처리를 거쳐 품질 개선 목적으로 기록될 수 있습니다. 입력 관문이 주민등록번호·연락처·계좌·인증값 등의 형식을 민감 입력으로 판정하면 질문을 거절하고 기록하지 않습니다. 일부 형식(구분 기호 없는 전화번호 모양 등)은 거절하지 않고 기록에서만 가립니다. 이름·사건 서술은 자동으로 걸러지지 않으니 질문에 넣지 마세요.';
 const DISCLAIMER='동국대학교의 공식 서비스가 아닌 개인 운영 도구입니다. 공개 규정 원문(rule.dongguk.edu)을 조회해 전달하며, 최종 판단은 공식 원문과 소관 부서 해석을 따르세요.'+' '+QUERY_RECORDING_NOTICE;
 
 const ARGV = process.argv.slice(2);
