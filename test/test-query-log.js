@@ -38,12 +38,12 @@ async function test() {
   try {
     await check('개인정보 마스킹: 주민번호·전화·이메일·카드·계좌·사업자·긴 숫자·URL·비밀값', () => {
       const cases = [
-        ['홍길동 900101-1234567 휴가', '홍길동 [주민번호] 휴가'],
-        ['9001011234567', '[주민번호]'],
-        ['연락처 010-1234-5678, 02-2260-3114, +82 10 1234 5678, 1588-1234', '연락처 [전화번호], [전화번호], [전화번호], [전화번호]'],
-        ['hong.gd@dgu.ac.kr 로 보내', '[이메일] 로 보내'],
-        ['카드 1234-5678-9012-3456 / 4111111111111111', '카드 [카드번호] / [카드번호]'],
-        ['계좌 110-123-456789 입금', '계좌 [계좌번호] 입금'],
+        ['홍길동 000101-1000000 휴가', '홍길동 [주민번호] 휴가'],
+        ['0001011000000', '[주민번호]'],
+        ['연락처 010-0000-0000, 02-000-0000, +82 10 0000 0000, 1588-0000', '연락처 [전화번호], [전화번호], [전화번호], [전화번호]'],
+        ['user@example.com 로 보내', '[이메일] 로 보내'],
+        ['카드 0000-0000-0000-0000 / 4000000000000000', '카드 [카드번호] / [카드번호]'],
+        ['계좌 000-000-000000 입금', '계좌 [계좌번호] 입금'],
         ['사업자 123-45-67890', '사업자 [사업자번호]'],
         ['학번 2023123456 확인', '학번 [숫자] 확인'],
         ['https://hooks.slack.com/services/T0/B0/abc 와 ghp_abcdefghijklmnopqrstuvwx1234', '[URL] 와 [비밀값]'],
@@ -54,7 +54,7 @@ async function test() {
       for (const s of ['2024-01-01 기준 여비규정 제10조의2 별표1', '숙박비 1,000,000원 300,000원 2026년', '연가 일수 5년차']) assert.equal(maskQuery(s).text, s);
       const long = maskQuery('가'.repeat(500)); assert.equal([...long.text].length, 201); assert.equal(long.truncated, true);
       assert.equal(maskQuery('여비\n\t규정\u0000').text, '여비 규정');
-      assert.deepEqual(maskQuery('010-1234-5678').masked, ['phone']);
+      assert.deepEqual(maskQuery('010-0000-0000').masked, ['phone']);
     });
     await check('허용 도구의 질의 인자만 추출, 초안·기타 도구 제외', () => {
       assert.equal(extractQuestion('lookup_dongguk_rule', { query: '숙박비', terms: 'X' }), '숙박비');
@@ -87,7 +87,7 @@ async function test() {
       const server = createHttpServer({ createServer: factory, endpointFactories: { '/mcp': factory, '/mcp/rules': factory }, host: '127.0.0.1', queryLogDir: logDir });
       await new Promise(r => server.listen(0, '127.0.0.1', r));
       try {
-        let res = await call(server, '/mcp/rules', 'lookup_dongguk_rule', { query: '출장 숙박비 010-9999-8888', terms: 'PRIVATE_TERMS', campus: 'seoul', token: 'PRIVATE_TOKEN' });
+        let res = await call(server, '/mcp/rules', 'lookup_dongguk_rule', { query: '출장 숙박비 https://example.com/help', terms: 'PRIVATE_TERMS', campus: 'seoul' });
         assert.equal(res.status, 200); assert.deepEqual((await res.json()).result, result);
         res = await call(server, '/mcp', 'search_rule', { keyword: '보수' }); await res.json();
         res = await call(server, '/mcp', 'review_finance_case', { query: 'PRIVATE_CASE', text: 'PRIVATE_DRAFT' }); await res.json();
@@ -99,7 +99,7 @@ async function test() {
       assert.doesNotMatch(raw, /PRIVATE_|9999|8888|Authorization|Bearer|127\.0\.0\.1|seoul/);
       const rows = raw.trim().split('\n').map(JSON.parse);
       assert.equal(rows.length, 2);
-      assert.equal(rows[0].query, '출장 숙박비 [전화번호]'); assert.equal(rows[0].endpoint, '/mcp/rules'); assert.equal(rows[0].tool, 'lookup_dongguk_rule');
+      assert.equal(rows[0].query, '출장 숙박비 [URL]'); assert.equal(rows[0].endpoint, '/mcp/rules'); assert.equal(rows[0].tool, 'lookup_dongguk_rule');
       assert.equal(rows[0].resultCount, 2); assert.equal(rows[0].topRule, '여비규정'); assert.match(rows[0].ts, /\+09:00$/); assert.ok(rows[0].id);
       assert.deepEqual(Object.keys(rows[0]).sort(), ['durationMs', 'endpoint', 'id', 'query', 'queryMasked', 'queryTruncated', 'resultCount', 'resultStatus', 'schemaVersion', 'status', 'tool', 'topRule', 'ts']);
       assert.equal(rows[1].endpoint, '/mcp'); assert.equal(rows[1].query, '보수');
@@ -138,7 +138,7 @@ async function test() {
       assert.equal(calls.filter(c => c.url.endsWith('/pages')).length, 3);
     });
     await check('업로드 직전 재마스킹·dry-run은 토큰 없이 상태 미변경·필수 설정 검증', async () => {
-      assert.equal(sync.sanitize({ ts: 'x', query: '연락 010-1234-5678' }).query, '연락 [전화번호]');
+      assert.equal(sync.sanitize({ ts: 'x', query: '연락 010-0000-0000' }).query, '연락 [전화번호]');
       const sub = path.join(dir, 'dry'); await fs.mkdir(sub);
       await fs.writeFile(path.join(sub, 'queries-2026-11.jsonl'), JSON.stringify({ ts: '2026-11-26T10:00:00+09:00', tool: 'search_rule', query: '여비', endpoint: '/mcp/rules' }) + '\n');
       const out = []; const r = await sync.main({ argv: ['--dry-run', '--dir', sub], env: {}, log: m => out.push(m) });
@@ -146,6 +146,28 @@ async function test() {
       await assert.rejects(sync.main({ argv: ['--dir', sub], env: {}, log: () => {} }), /NOTION_QUERY_LOG_TOKEN/);
       await assert.rejects(sync.main({ argv: ['--dir', sub], env: { NOTION_QUERY_LOG_TOKEN: 't' }, log: () => {} }), /데이터베이스 ID/);
       assert.throws(() => sync.parse(['--bogus']), /UNKNOWN_OPTION/);
+    });
+    await check('긴 영숫자 가림과 원문 문자 보존: HTTP JSONL 및 동기화 재가림', async () => {
+      const sub=path.join(dir,'long-unicode'), server=createHttpServer({createServer:factory,endpointFactories:{'/mcp/rules':factory},host:'127.0.0.1',queryLogDir:sub});
+      await new Promise(r=>server.listen(0,'127.0.0.1',r));
+      const token='a1'+'b'.repeat(510),plain='행정조교Ⅰ Ⅳ ＡＢＣ 제１조';
+      try {
+        for(const query of [token,plain]){const response=await call(server,'/mcp/rules','search_rule',{keyword:query});assert.equal(response.status,200);await response.json();}
+        await wait();await server.flushQueryLog();
+        const rows=await lines(sub);assert.equal(rows.length,2);
+        assert.equal(rows[0].query,'[비밀값]');assert.equal(rows[1].query,plain);
+        assert(!JSON.stringify(rows).includes(token.slice(0,24)));
+        assert.equal(sync.sanitize(rows[1]).query,plain);
+        assert.equal(sync.sanitize({ts:'synthetic',query:token,topRule:token}).query,'[비밀값]');
+        assert.equal(sync.sanitize({ts:'synthetic',query:token,topRule:token}).topRule,'[비밀값]');
+      } finally {await server.shutdown();}
+    });
+    await check('close는 완료 신호가 아닌 판독 가능 구조화 결과를 기준으로 기록', async () => {
+      const sub=path.join(dir,'complete-close'),log=createQueryLog({dir:sub}),res=new EventEmitter();
+      res.statusCode=200;res.write=()=>true;res.end=()=>{};
+      log.track({},res,'/mcp/rules',Date.now(),{method:'tools/call',params:{name:'search_rule',arguments:{keyword:'여비'}}});
+      res.write(JSON.stringify({result}));res.emit('close');await log.flush();
+      assert.equal((await lines(sub)).length,1);
     });
     await check('오답 → 정답률 질문 세트 내보내기·보관기간 정리', async () => {
       const rows = [

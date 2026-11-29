@@ -28,28 +28,14 @@ const QUERY_FIELDS = Object.freeze({
 });
 const ENDPOINTS = new Set(['/mcp', '/mcp/rules']);
 
-// Order matters: wider/more specific patterns first.
-const MASKS = [
-  ['url', /\b(?:https?|ftp):\/\/\S+|\bwww\.\S+/gi, '[URL]'],
-  ['email', /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[이메일]'],
-  ['secret', /\b(?:bearer\s+)?(?=[A-Za-z0-9_\-]*[A-Za-z])(?=[A-Za-z0-9_\-]*\d)[A-Za-z0-9_\-]{24,}\b/gi, '[비밀값]'],
-  ['rrn', /(?<!\d)\d{6}\s*[-–]?\s*[1-8]\d{6}(?!\d)/g, '[주민번호]'],
-  ['card', /(?<!\d)\d{4}([-\s])\d{4}\1\d{4}\1\d{3,4}(?!\d)|(?<!\d)(?:3[47]\d{13}|[2-6]\d{15})(?!\d)/g, '[카드번호]'],
-  ['phone', /(?<!\d)(?:\+?82[-.\s]?0?1[016789]|01[016789]|\+?82[-.\s]?0?(?:2|[3-6][1-5])|02|0[3-6][1-5]|070|050\d?)[-.\s)]?\d{3,4}[-.\s]?\d{4}(?!\d)|(?<!\d)1[568]\d\d[-.\s]?\d{4}(?!\d)/g, '[전화번호]'],
-  ['bizno', /(?<!\d)\d{3}-\d{2}-\d{5}(?!\d)/g, '[사업자번호]'],
-  ['account', /(?<!\d)\d{2,6}(?:[-\s]\d{2,8}){2,4}(?!\d)/g, m => m.replace(/\D/g, '').length >= 10 ? '[계좌번호]' : m],
-  ['digits', /(?<![\d.,])\d{7,}(?![\d.,])/g, '[숫자]'],
-];
+const {maskSensitiveText,blocksToolInput} = require('./sensitive-input');
 
 function maskQuery(value, { maxChars = MAX_QUERY_CHARS } = {}) {
   if (typeof value !== 'string') return { text: '', masked: [], truncated: false };
-  let text = value.slice(0, MAX_INPUT_CHARS).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const masked = [];
-  for (const [type, re, replacement] of MASKS) {
-    const next = text.replace(re, replacement);
-    if (next !== text) masked.push(type);
-    text = next;
-  }
+  // Detect before cutting: a token's digit/letter may lie past the storage window.
+  const result=maskSensitiveText(value,{maxInputChars:MAX_INPUT_CHARS});
+  let text=result.text.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const masked=result.masked;
   const chars = [...text];
   const truncated = chars.length > maxChars || value.length > MAX_INPUT_CHARS;
   if (chars.length > maxChars) text = chars.slice(0, maxChars).join('') + '…';
@@ -93,9 +79,9 @@ function queryLogInfo(env = process.env) {
   const enabled = typeof env.DONGGUK_MCP_QUERY_LOG_DIR === 'string' && Boolean(env.DONGGUK_MCP_QUERY_LOG_DIR.trim());
   return {
     enabled,
-    ...(enabled ? { retentionDays: retentionDays(env.DONGGUK_MCP_QUERY_LOG_RETENTION_DAYS), tools: Object.keys(QUERY_FIELDS), stored: ['시각', '도구', '경로', '질문(개인정보 가림, 최대 200자)', '결과 상태', '결과 건수', '첫 결과 규정명', '소요 시간'], notStored: ['다른 입력값', '답변 본문', 'IP', '헤더', '토큰', '회원 식별자'] } : {}),
+    ...(enabled ? { retentionDays: retentionDays(env.DONGGUK_MCP_QUERY_LOG_RETENTION_DAYS), tools: Object.keys(QUERY_FIELDS), stored: ['시각', '도구', '경로', '질문(가림 후 최대 200문자 + 말줄임표)' , '결과 상태', '결과 건수', '첫 결과 규정명', '소요 시간'], notStored: ['민감 입력 거절 호출의 질문 행', '다른 입력값', '답변 본문', 'IP', '헤더', '토큰', '회원 식별자'] } : {}),
     notice: enabled
-      ? `이 서버는 검색 품질 개선을 위해 검색어(질문)를 개인정보를 가린 뒤 저장합니다. 보관 기간은 ${retentionDays(env.DONGGUK_MCP_QUERY_LOG_RETENTION_DAYS)}일이며 IP·계정·답변 본문은 저장하지 않습니다. 개인번호·연락처·계좌 등은 입력하지 마세요.`
+      ? `이 서버는 검색 품질 개선을 위해 검색어(질문)를 개인정보를 가린 뒤 저장합니다. 보관 기준은 ${retentionDays(env.DONGGUK_MCP_QUERY_LOG_RETENTION_DAYS)}일이며 별도 월별 정리가 필요합니다(자동 파기 예약 없음). 민감 입력 거절·응답 판독 실패 호출은 질문 행을 저장하지 않습니다. IP·계정·답변 본문은 저장하지 않습니다. 이름·사건 경위는 자동 탐지하지 못하므로 입력하지 마세요.`
       : '이 서버는 검색어(질문)를 저장하지 않습니다.',
   };
 }
@@ -107,6 +93,7 @@ function createQueryLog({ dir, maxCaptureBytes = 8 * 1024 * 1024 } = {}) {
     try {
       if (!body || Array.isArray(body) || body.method !== 'tools/call') return;
       const tool = body.params?.name;
+      if(blocksToolInput(tool,body.params?.arguments)) return;
       const raw = extractQuestion(tool, body.params?.arguments);
       if (raw === null || !ENDPOINTS.has(endpoint)) return;
       const question = maskQuery(raw); // mask immediately; the raw string is not retained
@@ -134,6 +121,7 @@ function createQueryLog({ dir, maxCaptureBytes = 8 * 1024 * 1024 } = {}) {
             try { message = JSON.parse(json); } catch {}
           }
           chunks = [];
+          if(typeof message?.result?.structuredContent?.ok!=='boolean'||message.result.structuredContent.error?.code==='SENSITIVE_INPUT') return;
           const entry = {
             schemaVersion: 1, id: crypto.randomUUID(), ts, tool, endpoint,
             query: question.text, queryMasked: question.masked, queryTruncated: question.truncated,
