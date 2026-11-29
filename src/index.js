@@ -1110,14 +1110,18 @@ async function hLookup(rawKeyword, {
   let titleFallback=null;
   // Retry only the path that would otherwise end in AMBIGUOUS_RULE. Exact
   // identities and explicit title/id/article requests retain their contract.
-  if(allowSentenceFallback&&!explicitLawId&&maxRules===1&&selection.status!=='unique'&&searchMode!=='핵심어 색인'){
+  if(allowSentenceFallback&&!explicitLawId&&maxRules===1&&selection.status!=='unique'&&selection.matchType!=='exact'&&searchMode!=='핵심어 색인'){
     semantic=await questionSemantics(scopeQuery,keywordPhrases,{asOf});
     const indexed=candidatesFromIndex(scopeQuery,{top:5,campus,scopeQuery,keywords:keywordPhrases,previewLimit:INDEX_PREVIEW_RULES,semantic});
-    if(indexed){
+    const indexedSelection=indexed&&selectRuleCandidate(indexed.hits,scopeQuery);
+    // A retry must not turn an identity error into a new single-rule preview.
+    // Keep the original error when the existing index would show only one;
+    // do not pad that result with weaker matches to make it look plural.
+    if(indexed&&!indexed.dominant&&indexed.hits.length>1&&indexedSelection.status!=='unique'){
       titleFallback={keyword,candidates:selection.candidates.map(({lawId,title,revisedAt})=>({lawId,title,revisedAt}))};
       keyword=scopeQuery;variants=searchVariants(keyword);
       result=indexed;queryUsed=indexed.tokens.join(' ');searchMode='핵심어 색인';
-      selection=selectRuleCandidate(result.hits,keyword);
+      selection=indexedSelection;
     }
   }
   const candidates=selection.candidates;
