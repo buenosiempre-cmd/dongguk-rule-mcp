@@ -8,10 +8,19 @@ const {phone}=require('./fixtures/sensitive-input-cases');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'pii-gate-'));
 process.env.XDG_CACHE_HOME=root;process.env.DONGGUK_RULE_COOKIE='';process.env.DONGGUK_MCP_SEMANTIC='off';process.env.DONGGUK_FINANCE_CONTEXT_ENABLED='1';process.env.DONGGUK_LEGAL_MCP_ENABLED='0';
 for(const name of ['DONGGUK_FINANCE_PACK_PATH','DONGGUK_HANDBOOK_PACK_PATH','DONGGUK_PRACTICE_PACK_PATH'])delete process.env[name];
-let requests=0;const fetchPath=require.resolve('node-fetch');require(fetchPath);require.cache[fetchPath].exports=async()=>{requests++;throw Error('NETWORK_FORBIDDEN');};
+let requests=0,allowedSyntheticQuery=null,observedSyntheticQuery=null;
+const fetchPath=require.resolve('node-fetch');require(fetchPath);require.cache[fetchPath].exports=async(url,options)=>{
+ requests++;
+ const query=new URLSearchParams(options?.body).get('SEARCH_TEXT');
+ if(allowedSyntheticQuery!==null&&query===allowedSyntheticQuery){
+  observedSyntheticQuery=query;
+  return {ok:true,status:200,text:async()=>'<p class="infoLeft"><span>0</span>건</p><table><tbody class="tbody"></tbody></table>'};
+ }
+ throw Error('NETWORK_FORBIDDEN');
+};
 const {createServer}=require('../src/index');
 const {createHttpServer}=require('../src/http-server');
-const {createQueryLog}=require('../src/query-log');
+const {createQueryLog,maskQuery}=require('../src/query-log');
 let passed=0;const coverage=[];
 async function check(label,fn){try{await fn();passed++;}catch{throw Error('Sensitive gate failed: '+label);}}
 const rawFiles=dir=>fs.existsSync(dir)?fs.readdirSync(dir).filter(x=>x.endsWith('.jsonl')).map(x=>fs.readFileSync(path.join(dir,x),'utf8')).join(''):'';
@@ -57,6 +66,27 @@ function rejected(result){assert.equal(result.structuredContent?.error?.code,'SE
    res.emit(mode==='close'?'close':'finish');await log.flush();assert.equal(rawFiles(dir),'');
   });
   await check('no external lookup or stderr echo',()=>{assert.equal(requests,0);assert(!stderr.join('').includes(phone));assert(!stderr.join('').includes('synthetic-only'));});
+  // Baseline ce1f52f src/finance.js: this exact 13..19-digit branch was used
+  // by the public keyword gate. Keep the accepted difference explicit, not as
+  // an assertion that every main refusal is preserved. Never output the values.
+  const mainLongNumberGuard=/\b(?:\d[ -]?){13,19}\b/;
+  const server=createServer({profile:'rules'}),client=new Client({name:'synthetic-narrowing',version:'1'}),[a,b]=InMemoryTransport.createLinkedPair();
+  await server.connect(a);await client.connect(b);
+  try{
+   for(const [id,trunk] of [['intl-mobile-trunk-bare','010'],['intl-regional-trunk-bare','031']])
+    await check('documented main-to-public allowance '+id,async()=>{
+     const synthetic=['82',trunk,'0'.repeat(8)].join(''),query='연락처 '+synthetic+' 문의 근거';
+     assert.equal(synthetic.length,13);assert(mainLongNumberGuard.test(query));
+     assert(require('../src/sensitive-input').blocksToolInput('review_finance_case',{query}));
+     allowedSyntheticQuery=query;observedSyntheticQuery=null;const before=requests;
+     const result=await client.callTool({name:'search_rule',arguments:{keyword:query}});
+     assert.equal(result.structuredContent?.error?.code,'NOT_FOUND');
+     assert.equal(requests-before,1);assert.equal(observedSyntheticQuery,query);
+     assert(JSON.stringify(result).includes(synthetic));
+     assert.deepEqual(maskQuery(query),{text:'연락처 [숫자] 문의 근거',masked:['digits'],truncated:false});
+     allowedSyntheticQuery=null;observedSyntheticQuery=null;
+    });
+  }finally{allowedSyntheticQuery=null;observedSyntheticQuery=null;await client.close();await server.close();}
   if(process.env.PII_COVERAGE_OUTPUT)fs.writeFileSync(process.env.PII_COVERAGE_OUTPUT,JSON.stringify(coverage,null,2));
  }finally{process.stderr.write=old;fs.rmSync(root,{recursive:true,force:true});}
  console.log(`Sensitive gate: ${passed} passed / 0 failed; ${coverage.length} tool/argument checks`);
