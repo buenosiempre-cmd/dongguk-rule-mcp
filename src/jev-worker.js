@@ -14,6 +14,7 @@ try {
   const artifact = JSON.parse(bytes);
   const fingerprint = experimentFingerprint(crypto.createHash('sha256')
     .update(fs.readFileSync(corpusPath(workerData.directory))).digest('hex'), index?.meta.vectorHash, false);
+  if (artifact.fingerprint !== fingerprint) throw Error('JEV_FINGERPRINT_MISMATCH');
   if (!rerank([], artifact, fingerprint)) throw Error('JEV_MODEL_INVALID');
   const retriever = createRetriever(corpus, index, { extraDenseKeys: false });
   if (retriever.coverage.articles !== retriever.coverage.vectorArticles) throw Error('JEV_INDEX_MISMATCH');
@@ -28,4 +29,4 @@ try {
       })) })) });
     } catch { parentPort.postMessage({ error: 'JEV_RETRIEVAL_FAILED' }); }
   });
-} catch { parentPort.postMessage({ error: 'JEV_LOAD_FAILED' }); }
+} catch (error) { parentPort.postMessage({ error: /^JEV_[A-Z_]+$/.test(error.message) ? error.message : 'JEV_LOAD_FAILED' }); }

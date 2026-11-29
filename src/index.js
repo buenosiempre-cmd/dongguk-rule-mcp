@@ -865,7 +865,7 @@ async function questionSemantics(question,keywordPhrases,{asOf=null}={}){
   const asked=await semanticScores({corpus,directory,text:question});
   if(!asked) return null;
   const keyed=keywordPhrases?.length?await semanticScores({corpus,directory,text:`${question} ${keywordPhrases.map(phrase=>phrase.join(' ')).join(', ')}`}):null;
-  const jev=process.env.DONGGUK_MCP_JEV==='1'?await require('./jev-runtime').jevScores({directory,query:question}):null;
+  const jev=process.env.DONGGUK_MCP_JEV==='full'&&require('./jev-runtime').fullAllowed()?await require('./jev-runtime').jevScores({directory,query:question}):null;
   return {question:asked,keyed:keyed||asked,...(jev?{jev}:{})};
 }
 function candidatesFromIndex(keyword,{top=5,campus='all',scopeQuery=keyword,keywords=null,previewLimit=INDEX_PREVIEW_RULES,semantic=null}={}){
@@ -1045,7 +1045,35 @@ async function hDeep(rawQuery,{top=3,perDoc,mode='auto'}={}){
   });
 }
 
-async function hLookup(rawKeyword, {
+async function hLookup(rawKeyword, options={}) {
+  if(!['articles','full'].includes(process.env.DONGGUK_MCP_JEV)) return hLookupBase(rawKeyword,options);
+  const runtime=require('./jev-runtime');
+  return runtime.withRequest(async context=>{
+    context.rankingAllowed=!options.jevExplicitLimits&&!options.asOf&&!requestCookie()&&!options.explicitLawId&&options.autoTerms!==false
+      &&!articleSelectors(options.scopeQuery||rawKeyword).length&&!appendixSelectors(options.scopeQuery||rawKeyword).length;
+    const outcome=await hLookupBase(rawKeyword,options);
+    if(!outcome.ok||!outcome.data?.search) return outcome;
+    const query=options.scopeQuery||rawKeyword;
+    const eligible=!options.jevExplicitLimits&&!options.asOf&&!requestCookie()&&!options.explicitLawId
+      &&options.autoTerms!==false&&!articleSelectors(query).length&&!appendixSelectors(query).length
+      &&outcome.data.search.semantic===true;
+    if(eligible){
+      const ranked=context.rules||await runtime.jevScores({directory:publicCacheDir(),query});
+      if(ranked){
+        context.applied=true;context.reason=null;
+        const appended=require('./jev-evidence').appendEvidence(outcome,ranked,context.sources,{query,canAdd:canAddQuestionEvidence});
+        if(appended.addedArticles){context.applied=true;context.reason=null;}
+        context.addedArticles=appended.addedArticles;context.addedChars=appended.addedChars;
+      }
+    } else if(!context.applied) context.reason='INELIGIBLE_REQUEST';
+    outcome.data.search.jev={mode:context.mode,applied:context.applied,reason:context.reason,
+      ...(context.denseOnlyTop3!==undefined?{denseOnlyTop3:context.denseOnlyTop3}:{}),
+      addedArticles:context.addedArticles||0,addedChars:context.addedChars||0};
+    return outcome;
+  });
+}
+
+async function hLookupBase(rawKeyword, {
   terms='',
   autoTerms=!validStr(terms),
   scopeQuery=rawKeyword,
@@ -1254,6 +1282,7 @@ async function hLookup(rawKeyword, {
       warningData={code:'HWP_FALLBACK',message:e.message};
     }
 
+    if(['articles','full'].includes(process.env.DONGGUK_MCP_JEV)) require('./jev-runtime').captureSource(lawId,historyId,markdown);
     if(!validStr(markdown)) return failure('CONTENT_UNAVAILABLE', 'HWP 원문과 HTML 대체 본문에서 규정 내용을 확인할 수 없습니다.', {
       details:{lawId,historyId,sourceType,warning:warningData},
     });
@@ -1852,6 +1881,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
         r=await hLookup(normalized.keyword,{
           terms:normalized.terms,autoTerms:normalized.autoTerms,scopeQuery:validStr(input.query)||normalized.keyword,campus:input.campus,maxRules:input.max_rules,maxSections:input.max_sections,
           maxChars:input.max_chars,includeHistory:input.include_history,explicitLawId:input.law_id||normalized.catalogRule?.lawId,catalogRule:normalized.catalogRule,
+          jevExplicitLimits:['max_rules','max_sections','max_chars','terms','law_id'].some(key=>a[key]!==undefined),
           keywords:input.keywords,topicAsRuleKeyword,allowSentenceFallback:sentenceTitleFallback(a,normalized.keyword),
         });
         break;
