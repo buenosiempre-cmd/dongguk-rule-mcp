@@ -373,8 +373,35 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
       selected = expandedText;
     }
   }
-  // Add only articles chosen by the independent searches, after the original
-  // excerpt. Never displace its article/annex context or clip a new article.
+  // A quoted term whose meaning is explicitly asked can be answered by a
+  // definition article that ordinary search deliberately downranks. Require a
+  // unique defined label in the retrieved main body, not an incidental mention.
+  const definitions = new Map();
+  const question = String(options.definitionQuestion || '');
+  const quoted = [...question.matchAll(/["“‘']([^"”’'\n]{2,40})["”’']/g)];
+  const meaningRequest = quoted.length === 1 ? question.slice(quoted[0].index + quoted[0][0].length).split(/[?!.;\n]/, 1)[0].trim() : '';
+  // Only a direct request attached to the quoted name. Partial words such as
+  // 정의롭게 and negated/contrasting requests must not introduce new evidence.
+  const directMeaning = /^(?:(?:의|은|는|이|가)\s*)?(?:(?:무슨|어떤)\s*)?(?:뜻|의미|정의)(?:[과와]\s*[가-힣]{2,20})?(?:은|는|이|가|를)?\s*(?:무엇(?:인가요|입니까|인지)?|뭐(?:예요|야|죠)?|인가요|입니까|인지|알려(?:줘|주세요|줄래요?)|설명(?:해줘|해주세요|해\s*줘|해\s*주세요))\s*$/;
+  const shortMeaning = /^(?:의\s*)?(?:뜻|의미|정의)(?:은|는)?$/;
+  const asksMeaning = (directMeaning.test(meaningRequest) || (shortMeaning.test(meaningRequest) && question.includes('?')))
+    && !/(?:않|아니|말고|제외|묻지|필요\s*없|원하지|말아|몰라도)/.test(question);
+  if (asksMeaning) {
+    const term = normalizeText(quoted[0][1]);
+    const matches = [];
+    for (let index = 0; index < bodyEnd; index++) {
+      const heading = /^(?:#{1,6}[ \t]*)?(?:\*\*)?(제[ \t]*\d+[ \t]*조(?:[ \t]*의[ \t]*\d+)?)[ \t]*[(（]((?:용어의\s*)?정의)[)）]/.exec(blocks[index]);
+      if (!heading) continue;
+      const text = (articleContexts[index] || [index]).map(i => blocks[i]).join('\n');
+      const labels = [...text.matchAll(/["“‘']([^"”’'\n]{2,60})["”’']\s*(?:이란|란|이라\s*함은|라\s*함은)/g)];
+      for (const label of new Set(labels.map(match => normalizeText(match[1])))) {
+        if (label === term) matches.push({ label, index, article: heading[1].replace(/\s/g, '') });
+      }
+    }
+    if (matches.length === 1) definitions.set(matches[0].article, matches[0].index);
+  }
+  // Add independently chosen articles first, then an explicitly requested
+  // definition. Never displace earlier context or clip a new article.
   const included = [], omitted = [];
   const additionalSlots = clampNumber(options.additionalSlots, 0, 0, 3);
   for (const article of new Set(options.additionalArticles || [])) {
@@ -392,6 +419,20 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
       const matched = terms.filter(term => containsTerm(addition.toLowerCase(), term.toLowerCase()));
       if (!matched.some(term => containsTerm(heading.toLowerCase(), term.toLowerCase())) && matched.length < 2) continue;
     }
+    const marker = included.length ? '' : '\n\n> 추가 참고 조문: 질문 낱말과 일치한 후보입니다. 적용 대상과 조건을 확인하세요.';
+    if (included.length >= additionalSlots || selected.length + marker.length + 2 + addition.length > maxChars) {
+      omitted.push(article); continue;
+    }
+    selected += marker + '\n\n' + addition;
+    for (const i of extra) { selectedIndexes.add(i); orderedIndexes.push(i); }
+    included.push(article);
+  }
+  // Freeze the legacy additional-article result before spending any remaining
+  // slots or characters on definitions, even when their IDs were in that list.
+  for (const [article, index] of definitions) {
+    if (selectedIndexes.has(index)) continue;
+    const extra = (articleContexts[index] || [index]).filter(i => !selectedIndexes.has(i));
+    const addition = extra.map(i => blocks[i]).join('\n\n');
     const marker = included.length ? '' : '\n\n> 추가 참고 조문: 질문 낱말과 일치한 후보입니다. 적용 대상과 조건을 확인하세요.';
     if (included.length >= additionalSlots || selected.length + marker.length + 2 + addition.length > maxChars) {
       omitted.push(article); continue;
