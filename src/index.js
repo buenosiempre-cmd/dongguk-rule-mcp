@@ -132,6 +132,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { clampNumber, normalizeText, searchVariants, rankRuleHits, selectRuleCandidate, extractRelevantBlocks, ruleNameFromQuery, titleInQuery, withoutRuleName, queryContentTokens, parseKeywords, appendixSelectors, articleSelectors, requestedRuleScope } = require('./lookup.js');
+const { sentenceTitleFallback } = require('./title-fallback.js');
 const { delegationNotices, annotateDelegationExcerpt, delegationSummary, formatDelegationNotices } = require('./delegation-notices.js');
 const {
   parseSearch,
@@ -1031,8 +1032,9 @@ async function hLookup(rawKeyword, {
   catalogRule=null,
   keywords=null,
   topicAsRuleKeyword=null,
+  allowSentenceFallback=false,
 }={}) {
-  const keyword = validStr(rawKeyword) || (explicitLawId ? `LAW_ID ${explicitLawId}` : null);
+  let keyword = validStr(rawKeyword) || (explicitLawId ? `LAW_ID ${explicitLawId}` : null);
   const keywordPhrases=parseKeywords(keywords);
   if(!keyword) return failure('INVALID_ARGUMENT', '규정명 또는 질문(rule_keyword 또는 query)을 입력해주세요. 예: "여비규정", "대전 출장 여비규정의 일비와 숙박비"');
   maxRules=clampNumber(maxRules,1,1,3);
@@ -1041,7 +1043,7 @@ async function hLookup(rawKeyword, {
   maxChars=clampNumber(maxChars,12000,1000,30000);
   const lg=cmap(campus), pageShow=Math.max(10,maxRules*5);
 
-  const variants=searchVariants(keyword);
+  let variants=searchVariants(keyword);
   let searchMode='제목', queryUsed=keyword, result=null;
   if(explicitLawId){
     const latest=await resolve(explicitLawId);
@@ -1104,7 +1106,20 @@ async function hLookup(rawKeyword, {
     });
   }
 
-  const selection=selectRuleCandidate(result.hits,keyword);
+  let selection=selectRuleCandidate(result.hits,keyword);
+  let titleFallback=null;
+  // Retry only the path that would otherwise end in AMBIGUOUS_RULE. Exact
+  // identities and explicit title/id/article requests retain their contract.
+  if(allowSentenceFallback&&!explicitLawId&&maxRules===1&&selection.status!=='unique'&&searchMode!=='핵심어 색인'){
+    semantic=await questionSemantics(scopeQuery,keywordPhrases,{asOf});
+    const indexed=candidatesFromIndex(scopeQuery,{top:5,campus,scopeQuery,keywords:keywordPhrases,previewLimit:INDEX_PREVIEW_RULES,semantic});
+    if(indexed){
+      titleFallback={keyword,candidates:selection.candidates.map(({lawId,title,revisedAt})=>({lawId,title,revisedAt}))};
+      keyword=scopeQuery;variants=searchVariants(keyword);
+      result=indexed;queryUsed=indexed.tokens.join(' ');searchMode='핵심어 색인';
+      selection=selectRuleCandidate(result.hits,keyword);
+    }
+  }
   const candidates=selection.candidates;
   // An index hit that clearly outscores the others is previewed as an
   // unconfirmed candidate (evidenceStatus partial) instead of a second round
@@ -1165,6 +1180,7 @@ async function hLookup(rawKeyword, {
     (queryUsed!==keyword?`- 정규화 검색어: ${queryUsed}\n`:``) +
     `- 원문 집계 / 고유 후보: ${result.total}건 / ${metrics.uniqueRows}건\n` +
     `- 선택 규정: ${hits.length}건\n`+
+    (titleFallback?`- 문장 속 '${titleFallback.keyword}'만으로 규정이 정해지지 않아 전체 질문으로 다시 찾았습니다. 제목 검색 후보(확정 아님): ${titleFallback.candidates.map(x=>`${x.title}(LAW_ID ${x.lawId})`).join(', ')}.\n`:'')+
     (topicAsRuleKeyword?`- rule_keyword '${topicAsRuleKeyword}'은(는) 규정명과 일치하지 않아 핵심어로 쓰고 질문으로 규정을 찾았습니다. 규정명을 정확히 알 때만 rule_keyword에 넣으세요.\n`:'') +
     (keywordInfo?`- 핵심어(keywords): ${keywordInfo.applied?`${keywordInfo.used.join(', ')} 적용`:'규정 본문에서 찾지 못해 질문만으로 조회'}${keywordInfo.missing?.length?` / 어느 규정에도 없는 핵심어: ${keywordInfo.missing.join(', ')}`:''}${keywordInfo.questionRuleKept?' / 질문만으로 고른 규정도 함께 표시':''}\n`:'') +
     (result.indexedAt?`- 색인 기준: ${result.indexedAt}${result.stale?' (8일 초과, 현행 개정본은 다시 확인함)':''}${result.missingTerms?.length?` / 어느 규정에도 없는 단어: ${result.missingTerms.join(', ')}`:''}${describeRewrites(result.rewrittenTerms)?` / 짧게 바꿔 찾은 단어: ${describeRewrites(result.rewrittenTerms)}`:''}\n`:'');
@@ -1290,6 +1306,7 @@ async function hLookup(rawKeyword, {
     ...(delegated.length ? { delegationNotices: delegated, delegationSummary: summary } : {}),
     query:{keyword,queryUsed,variants,terms:rawTerms,effectiveTerms,...(keywordInfo?{keywords:keywordPhrases.map(phrase=>phrase.join(' '))}:{}),...(topicAsRuleKeyword?{ruleKeywordUsedAsKeyword:topicAsRuleKeyword}:{}),campus,maxRules,maxSections,maxChars,includeHistory},
     search:{mode:searchMode,rewrittenTerms,sourceTotal:result.total,...metrics,identityStatus,...(keywordInfo?{keywords:keywordInfo}:{}),
+      ...(titleFallback?{titleFallback}:{}),
       ...(focus?.semantic?{semantic:true}:{}),
       ...(indexMode?{semantic:!!result.semantic,...(result.ranking&&result.ranking!=='legacy'?{ranking:result.ranking}:{}),...(labelsEnabled()?{labels:true}:{}),selection:indexMulti?'multiple_candidates':'single_candidate',searchTerms:result.searchTerms,
         otherCandidates:result.hits.slice(hits.length,hits.length+3).map(x=>({lawId:x.lawId,title:x.title,matchedTerms:x.matchedTerms,topArticle:x.topArticle,...(x.selectedBy?{selectedBy:x.selectedBy}:{})}))}:{})},
@@ -1798,7 +1815,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
         r=await hLookup(normalized.keyword,{
           terms:normalized.terms,autoTerms:normalized.autoTerms,scopeQuery:validStr(input.query)||normalized.keyword,campus:input.campus,maxRules:input.max_rules,maxSections:input.max_sections,
           maxChars:input.max_chars,includeHistory:input.include_history,explicitLawId:input.law_id||normalized.catalogRule?.lawId,catalogRule:normalized.catalogRule,
-          keywords:input.keywords,topicAsRuleKeyword,
+          keywords:input.keywords,topicAsRuleKeyword,allowSentenceFallback:sentenceTitleFallback(a,normalized.keyword),
         });
         break;
       }
