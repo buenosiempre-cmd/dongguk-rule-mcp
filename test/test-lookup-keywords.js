@@ -364,6 +364,17 @@ async function main() {
     const rescueContent=Object.fromEntries(rescueRules.map(([id,title,articles])=>[id,{title,markdown:articles.join('\n\n')}]));
     for(const rule of CATALOG){seed('history',String(rule.lawId),[{historyId:rule.historyId,revisedAt:rule.revisedAt}]);seed('original-structure-v2',`${rule.lawId}_${rule.historyId}`,{markdown:rescueContent[rule.lawId].markdown,structure:{coverage:{articles:'complete'}}});}
     saveCorpus(dir,await buildCorpus({catalog:CATALOG,loadContent:async id=>rescueContent[id]}));
+    const rescueQuestionOnly=await call({query:'교류지원 검토'});
+    const augmented=await call({query:'교류지원 검토',keywords:'운송, 여객'});
+    const actualQuestion=rescueQuestionOnly.sc.data.rules.find(rule=>rule.lawId===91);
+    const actualAugmented=augmented.sc.data.rules.find(rule=>rule.lawId===91);
+    check('실제 질문 발췌의 우선순위 밖 조문 대조군', headings(actualQuestion.excerpt.text).includes('제2조'));
+    check('MCP 응답에서 실제 질문 발췌 조문을 출처와 함께 보존', actualAugmented.excerpt.questionEvidence?.articles.includes('제2조') && actualAugmented.excerpt.questionEvidence.historyId===910);
+    check('본문에도 질문 경로와 출처를 함께 표시', augmented.text.includes('질문만으로 고른 추가 근거') && augmented.text.includes('LAW_ID / HISTORY_ID: 91 / 910'));
+    for(const limit of [{max_rules:3},{max_sections:3},{max_chars:6000},{terms:'제1조'}]) {
+      const limited=await call({query:'교류지원 검토',keywords:'운송, 여객',...limit});
+      check('명시 입력이면 MCP 추가 조회·발췌 없음 '+JSON.stringify(limit), !limited.sc.data.questionEvidence && limited.sc.data.rules.every(rule=>!rule.excerpt.questionEvidence));
+    }
     for(const [label,options] of [['자동',{}],['명시 조문 한도',{max_sections:3}],['명시 글자 한도',{max_chars:6000}]]){
       const rescued=await call({query:'교류지원 검토',keywords:'운송, 여객',...options});
       const rule=rescued.sc.data.rules.find(rule=>rule.lawId===91);
