@@ -2,6 +2,7 @@
 
 const { createHash } = require('node:crypto');
 const { success, failure } = require('./protocol');
+const { formatFutureEditionNotices } = require('./future-edition');
 const DEFAULT_MAX_CHARS = 30000;
 const MAX_CHARS = 60000;
 const SOURCE_URL = 'https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv';
@@ -22,7 +23,7 @@ function decode(cursor) {
 }
 
 // Dependencies retain the server's profile-isolated cache and history validation.
-async function getRuleFullText(args, { resolve, loadOriginal, loadHtml }) {
+async function getRuleFullText(args, { resolve, loadOriginal, loadHtml, describeFutureEdition }) {
   const lawId = Number(args.law_id);
   if (!Number.isSafeInteger(lawId) || lawId < 1) return invalid('law_id는 양의 정수여야 합니다.');
   const maxChars = args.max_chars === undefined ? DEFAULT_MAX_CHARS : args.max_chars;
@@ -87,6 +88,8 @@ async function getRuleFullText(args, { resolve, loadOriginal, loadHtml }) {
       truncated: hasMore, hasMore, sha256, nextCursor, nextArguments,
     },
   };
+  const futureNotice=describeFutureEdition?await describeFutureEdition(markdown,lawId,resolved,{textComplete:sourceReasons.length===0}):null;
+  if(futureNotice) data.futureEditionNotice=futureNotice;
   const notice = [
     `LAW_ID ${lawId} / HISTORY_ID ${historyId} / 개정일 ${data.revisedAt || '미확인'}`,
     `출처: ${data.sourceType} — ${sourceUrl}`,
@@ -99,7 +102,7 @@ async function getRuleFullText(args, { resolve, loadOriginal, loadHtml }) {
     ...(hasMore ? [`잘림 있음. get_rule_full_text에 다음 인수를 그대로 전달하세요:\n${JSON.stringify(nextArguments)}`] : [start ? '마지막 페이지입니다. 앞 페이지들과 contentMarkdown을 순서대로 이어 붙이세요.' : '추출된 전문을 한 번에 반환했습니다.']),
     ...(paginated ? ['모든 페이지의 contentMarkdown만 이어 붙이면 추출 전문이 됩니다. sourceEvidenceStatus가 partial이면 이어받기를 마쳐도 원문 누락 한계는 남습니다.'] : []),
   ];
-  return success(`${notice.join('\n')}\n\n${data.contentMarkdown}`, data);
+  return success(formatFutureEditionNotices(futureNotice?[futureNotice]:[])+`${notice.join('\n')}\n\n${data.contentMarkdown}`, data);
 }
 
 module.exports = { getRuleFullText, DEFAULT_MAX_CHARS, MAX_CHARS };

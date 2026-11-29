@@ -1,4 +1,5 @@
 'use strict';
+const { formatFutureEditionNotices } = require('./future-edition');
 
 // verify_rule_citations 핵심 모듈.
 // korean-law-mcp v4.9에서 실사용 제보로 확인된 함정을 반영:
@@ -421,7 +422,8 @@ async function resolveRule(name, deps, citation = {}) {
   const range = main.length
     ? { min: Math.min(...main.map(b => b.number)), max: Math.max(...main.map(b => b.number)) }
     : null;
-  return { status: 'ok', hit, blocks, range, markdown };
+  const futureNotice=deps.describeFutureEdition?await deps.describeFutureEdition(markdown,best.lawId,latest):null;
+  return { status: 'ok', hit, blocks, range, markdown, futureNotice };
 }
 
 // The source misprints a few article numbers with a doubled 제 ("제제69조(창업휴학) ① …"). Such a line
@@ -613,6 +615,7 @@ async function verifyRuleCitations(text, deps, options = {}) {
       inheritedArticle: !!citation.inheritedArticle,
       citedTitle: citation.citedTitle,
       actualTitle: verdict.actualTitle || null,
+      ...(rec.futureNotice?{futureEditionNotice:rec.futureNotice}:{}),
       status: verdict.status,
       symbol: verdict.symbol,
       note: verdict.note,
@@ -649,7 +652,7 @@ async function verifyRuleCitations(text, deps, options = {}) {
     `${mismatchCount ? ` (제목 불일치 ${mismatchCount} 포함)` : ''}` +
     ` · ✗ 미존재 ${summary.notFound} · ⚠ 확인필요 ${summary.needsReview}\n\n`;
   for (const r of results) {
-    out += `${r.symbol} ${r.raw} — ${r.note}\n`;
+    out += `${r.symbol}${r.futureEditionNotice?` [${r.futureEditionNotice.status==='not_yet_effective'?'시행 전 판본':'시행일 확인 필요'}]`:""} ${r.raw} — ${r.note}\n`;
   }
   if (extracted.floating.length) {
     const shown = extracted.floating.slice(0, 5);
@@ -662,7 +665,7 @@ async function verifyRuleCitations(text, deps, options = {}) {
   out += `\n> 검증 기준: 각 규정의 최신 개정본. ⚠(확인필요)는 통과가 아닙니다 — 검증 미가동을 통과로 읽지 마세요.`;
 
   return {
-    text: out,
+    text: formatFutureEditionNotices([...ruleCache.values()].map(r=>r.futureNotice).filter(Boolean)) + out,
     summary,
     citations: results,
     floating: extracted.floating,
