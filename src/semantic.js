@@ -431,6 +431,16 @@ function sharedEmbedder(directory) {
   return { model, embedPassages: texts => inference(directory, model, embedder => embedder.embedPassages(texts)) };
 }
 
+// Experimental retrievers share the existing bounded inference queue and query cache.
+// The caller supplies its own total deadline; no model download is enabled here.
+function semanticQueryVector(directory, text) {
+  const query = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (!query || semanticSetting() === 'off') return Promise.resolve(null);
+  const index = loadSemanticIndex(directory);
+  if (!index || index.meta.model !== modelName()) return Promise.resolve(null);
+  return embedQuestion(directory, index.meta.model, query);
+}
+
 // Loads the model ahead of the first question (a long-running server calls this at start).
 // Does nothing when semantic search is off or no usable vector file exists.
 function warmSemantic(directory) {
@@ -472,5 +482,5 @@ function setEmbedderForTests(embedder, { inferenceLimitMs = INFERENCE_LIMIT_MS, 
 
 module.exports = {
   SEMANTIC_VERSION, MODELS, DEFAULT_MODEL, articleTexts, createEmbedder, buildSemanticIndex, saveSemanticIndex, loadSemanticIndex, cleanupSemanticGenerations,
-  semanticScores, semanticStatus, warmSemantic, sharedEmbedder, semanticSetting, modelName, semanticDir, modelDir, setEmbedderForTests,
+  semanticScores, semanticStatus, warmSemantic, sharedEmbedder, semanticQueryVector, semanticSetting, modelName, semanticDir, modelDir, setEmbedderForTests,
 };

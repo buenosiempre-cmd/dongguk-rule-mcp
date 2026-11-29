@@ -852,7 +852,7 @@ function rankIndexHits(found,{top,campus,scopeQuery}){
   const unaskedCampus=!asked.length&&placeOf(first.title).campus.length>0;
   const elsewhere=meaningElsewhere({applied:found.semantic,leaderRank:semanticRank.get(first.lawId),leaderWordScore:wordScore.get(first.lawId),otherScores:hits.slice(1).map(hit=>hit.score)});
   const dominant=!unaskedCampus&&!elsewhere&&!first.scopeFirstArticle&&!first.scopeAmbiguous&&first.scopeMatch!==false&&!anchored.length&&first.matchedConcepts.length>=Math.min(2,searchable)&&first.matchedConcepts.length>=1&&(!second||(method==='legacy'&&first.scopeMatch!==second.scopeMatch)||(found.semantic||method!=='legacy'?wordScore.get(first.lawId)>=Math.max(...hits.slice(1).map(hit=>wordScore.get(hit.lawId)))*1.3:first.score>=second.score*1.3));
-  return {hits,dominant,method};
+  return {hits,dominant:found.jev?false:dominant,method};
 }
 const RULE_NAME_SUFFIX=/(?:규정|규칙|세칙|내규|지침|요강|정관|회칙|학칙)$/;
 // Semantic scores for a question, and for the question with its keywords. Null when semantic
@@ -865,14 +865,16 @@ async function questionSemantics(question,keywordPhrases,{asOf=null}={}){
   const asked=await semanticScores({corpus,directory,text:question});
   if(!asked) return null;
   const keyed=keywordPhrases?.length?await semanticScores({corpus,directory,text:`${question} ${keywordPhrases.map(phrase=>phrase.join(' ')).join(', ')}`}):null;
-  return {question:asked,keyed:keyed||asked};
+  const jev=process.env.DONGGUK_MCP_JEV==='1'?await require('./jev-runtime').jevScores({directory,query:question}):null;
+  return {question:asked,keyed:keyed||asked,...(jev?{jev}:{})};
 }
 function candidatesFromIndex(keyword,{top=5,campus='all',scopeQuery=keyword,keywords=null,previewLimit=INDEX_PREVIEW_RULES,semantic=null}={}){
   if(requestCookie()) return null;
   const corpus=loadCorpus(publicCacheDir());
   if(!corpus) return null;
   // Scope selection must see editions beyond the unscoped score cutoff.
-  const found=searchCorpus(corpus,keyword,{top:corpus.rules.length,perDoc:3,keywords,semantic:keywords?.length?semantic?.keyed:semantic?.question});
+  let found=searchCorpus(corpus,keyword,{top:corpus.rules.length,perDoc:3,keywords,semantic:keywords?.length?semantic?.keyed:semantic?.question});
+  if(semantic?.jev) found=require('./jev-runtime').applyJev(found,corpus,semantic.jev);
   if(!found.hits.length) return null;
   // Campus and institution are read from the question, never from the keywords.
   let {hits,dominant,method}=rankIndexHits(found,{top,campus,scopeQuery});
@@ -928,7 +930,8 @@ function focusWithinRule(lawId,question,keywords=null,semantic=null){
   const corpus=loadCorpus(publicCacheDir());
   if(!corpus) return null;
   const within=options=>{
-    const found=searchCorpus(corpus,question,{top:corpus.rules.length,perDoc:1,...options,semantic:options.keywords?semantic?.keyed:semantic?.question});
+    let found=searchCorpus(corpus,question,{top:corpus.rules.length,perDoc:1,...options,semantic:options.keywords?semantic?.keyed:semantic?.question});
+    if(semantic?.jev) found=require('./jev-runtime').applyJev(found,corpus,semantic.jev);
     const hit=found.hits.find(x=>x.lawId===lawId);
     if(!hit) return null;
     const top=hit.articles[0];
