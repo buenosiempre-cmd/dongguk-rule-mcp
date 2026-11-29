@@ -32,6 +32,8 @@ function rejected(result){assert.equal(result.structuredContent?.error?.code,'SE
      }
      await check(profile+' '+tool.name+' nested unknown',async()=>rejected(await client.callTool({name:tool.name,arguments:{extra:{nested:[phone]}}})));
     }
+    for(const suffix of ['원본','원칙','조교','조문','억울합니다'])for(const value of [phone,phone.replaceAll('-','')])
+     await check('prose suffix is refused before lookup '+profile,async()=>rejected(await client.callTool({name:'search_rule',arguments:{keyword:value+' '+suffix}})));
     await check('field names checked',async()=>rejected(await client.callTool({name:'search_rule',arguments:{[phone]:'normal'}})));
     await check('credential object labels',async()=>rejected(await client.callTool({name:'search_rule',arguments:{extra:{password:'synthetic-only'}}})));
     await check('gate precedes length validation',async()=>rejected(await client.callTool({name:'lookup_dongguk_rule',arguments:{query:'출장',keywords:'가'.repeat(201)+phone}})));
@@ -41,7 +43,7 @@ function rejected(result){assert.equal(result.structuredContent?.error?.code,'SE
   const qdir=path.join(root,'questions'),udir=path.join(root,'usage');
   const http=createHttpServer({createServer:()=>createServer({profile:'rules'}),endpointFactories:{'/mcp/rules':()=>createServer({profile:'rules'})},host:'127.0.0.1',queryLogDir:qdir,usageLogDir:udir,rateLimitPerMinute:0,rateLimitPerDay:0});await new Promise(r=>http.listen(0,'127.0.0.1',r));
   try{
-   for(const args of [{query:phone},{query:'출장',extra:{contact:phone}},{query:'가'.repeat(2100),extra:{contact:phone}}])await check('HTTP refusal not persisted',async()=>{
+   for(const args of [{query:phone},{query:phone+' 원본'},{query:phone.replaceAll('-','')+' 조문'},{query:'출장',extra:{contact:phone}},{query:'가'.repeat(2100),extra:{contact:phone}}])await check('HTTP refusal not persisted',async()=>{
     const response=await fetch(`http://127.0.0.1:${http.address().port}/mcp/rules`,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'lookup_dongguk_rule',arguments:args}})});rejected((await response.json()).result);
    });
    await http.flushQueryLog();await http.flushUsageLog();assert.equal(rawFiles(qdir),'');assert(!rawFiles(udir).includes(phone));

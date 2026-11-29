@@ -32,9 +32,9 @@ const {maskSensitiveText,blocksToolInput} = require('./sensitive-input');
 
 function maskQuery(value, { maxChars = MAX_QUERY_CHARS } = {}) {
   if (typeof value !== 'string') return { text: '', masked: [], truncated: false };
-  let text = value.slice(0, MAX_INPUT_CHARS).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
-  const result=maskSensitiveText(text);
-  text=result.text;
+  // Detect before cutting: a token's digit/letter may lie past the storage window.
+  const result=maskSensitiveText(value,{maxInputChars:MAX_INPUT_CHARS});
+  let text=result.text.replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
   const masked=result.masked;
   const chars = [...text];
   const truncated = chars.length > maxChars || value.length > MAX_INPUT_CHARS;

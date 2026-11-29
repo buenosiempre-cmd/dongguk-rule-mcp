@@ -147,6 +147,28 @@ async function test() {
       await assert.rejects(sync.main({ argv: ['--dir', sub], env: { NOTION_QUERY_LOG_TOKEN: 't' }, log: () => {} }), /데이터베이스 ID/);
       assert.throws(() => sync.parse(['--bogus']), /UNKNOWN_OPTION/);
     });
+    await check('긴 영숫자 가림과 원문 문자 보존: HTTP JSONL 및 동기화 재가림', async () => {
+      const sub=path.join(dir,'long-unicode'), server=createHttpServer({createServer:factory,endpointFactories:{'/mcp/rules':factory},host:'127.0.0.1',queryLogDir:sub});
+      await new Promise(r=>server.listen(0,'127.0.0.1',r));
+      const token='a1'+'b'.repeat(510),plain='행정조교Ⅰ Ⅳ ＡＢＣ 제１조';
+      try {
+        for(const query of [token,plain]){const response=await call(server,'/mcp/rules','search_rule',{keyword:query});assert.equal(response.status,200);await response.json();}
+        await wait();await server.flushQueryLog();
+        const rows=await lines(sub);assert.equal(rows.length,2);
+        assert.equal(rows[0].query,'[비밀값]');assert.equal(rows[1].query,plain);
+        assert(!JSON.stringify(rows).includes(token.slice(0,24)));
+        assert.equal(sync.sanitize(rows[1]).query,plain);
+        assert.equal(sync.sanitize({ts:'synthetic',query:token,topRule:token}).query,'[비밀값]');
+        assert.equal(sync.sanitize({ts:'synthetic',query:token,topRule:token}).topRule,'[비밀값]');
+      } finally {await server.shutdown();}
+    });
+    await check('close는 완료 신호가 아닌 판독 가능 구조화 결과를 기준으로 기록', async () => {
+      const sub=path.join(dir,'complete-close'),log=createQueryLog({dir:sub}),res=new EventEmitter();
+      res.statusCode=200;res.write=()=>true;res.end=()=>{};
+      log.track({},res,'/mcp/rules',Date.now(),{method:'tools/call',params:{name:'search_rule',arguments:{keyword:'여비'}}});
+      res.write(JSON.stringify({result}));res.emit('close');await log.flush();
+      assert.equal((await lines(sub)).length,1);
+    });
     await check('오답 → 정답률 질문 세트 내보내기·보관기간 정리', async () => {
       const rows = [
         { id: 'a', properties: { '질문': { title: [{ plain_text: '결혼 휴가 며칠' }] }, '정답 규정': { rich_text: [{ plain_text: '취업규칙, 직원복무규정' }] } } },
