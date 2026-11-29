@@ -155,7 +155,7 @@ function articleMisprintNote(markdown,selector){
   return lines.length?{text:` 다만 ${misprintNotice(lines,selector.number,selector.subNumber)}`,details:{articleStatus:'ARTICLE_MISPRINT_UNVERIFIED',sourceLines:lines}}:{text:'',details:{}};
 }
 const { TIMELINE_CAVEAT, parseDateLoose, resolveHistoryAtDate, extractEnforcementDates } = require('./timeline.js');
-const { editionEnforcement, futureEditionNotice, formatFutureEditionNotices } = require('./future-edition');
+const { enforcementTextComplete, futureEditionNotice, formatFutureEditionNotices } = require('./future-edition');
 const {
   success,
   failure,
@@ -319,38 +319,34 @@ async function getHistory(lawId) {
   });
   return parseHistory(html);
 }
+const resolvedHistories = new WeakMap();
 async function resolve(lawId, hid) {
   const h = toId(hid);
   const entries = await cached('history', String(lawId), TTL.history, ()=>getHistory(lawId));
   if(!entries.length) throw new Error(`LAW_ID ${lawId}의 연혁을 찾을 수 없습니다. law_id가 올바른지 확인하세요.`);
   const l=h?entries.find(entry=>entry.historyId===h):entries[0];
   if(!l) throw Object.assign(new Error(`HISTORY_ID ${h}는 LAW_ID ${lawId}의 연혁에 없습니다.`),{code:'HISTORY_NOT_FOUND'});
-  if(h) return {historyId:h,revisedAt:l.revisedAt,note:null};
-  return { historyId:l.historyId, revisedAt:l.revisedAt, note:`> 자동 해석: LAW_ID ${lawId} / HISTORY_ID ${l.historyId} (최신, ${l.revisedAt})` };
+  const selected = {historyId:l.historyId,revisedAt:l.revisedAt,
+    note:h?null:`> 자동 해석: LAW_ID ${lawId} / HISTORY_ID ${l.historyId} (최신, ${l.revisedAt})`};
+  resolvedHistories.set(selected,entries);
+  return selected;
 }
 
 // Presentation only: never selects a different revision or changes an excerpt.
-async function describeFutureEdition(markdown, lawId, selected) {
-  const notice = futureEditionNotice({markdown,lawId,...selected});
+function describeFutureEdition(markdown, lawId, selected, {textComplete=false}={}) {
+  const notice = futureEditionNotice({markdown,lawId,...selected,textComplete});
   if (!notice) return null;
-  try {
-    const entries = await cached('history',String(lawId),TTL.history,()=>getHistory(lawId));
-    const dated = entries.map(e=>({...e,date:parseDateLoose(e.revisedAt)?.iso}));
-    const current = dated.find(e=>e.historyId===selected.historyId);
-    const earlier = dated.filter(e=>e.date && current?.date && e.date<current.date).sort((a,b)=>b.date.localeCompare(a.date));
-    const previous = earlier[0];
-    if (previous && dated.filter(e=>e.date===previous.date).length===1) {
-      notice.previousEdition={historyId:previous.historyId,revisedAt:previous.revisedAt,confirmedEffective:false,
-        lookup:{tool:'get_rule_content',arguments:{law_id:lawId,history_id:previous.historyId}}};
-      // At most one prior body, and only for an unambiguous future edition.
-      if (notice.status==='not_yet_effective' && dated.every(e=>e.date && e.date<=current.date) && dated.filter(e=>e.date===current.date).length===1) {
-        const body=await cached(CONTENT_CACHE,`${lawId}_${previous.historyId}`,TTL.content,()=>getContent(lawId,previous.historyId));
-        const assessment=editionEnforcement(body.markdown,previous.revisedAt);
-        notice.previousEdition.confirmedEffective=!!(assessment?.certain && assessment.effectiveAt<=notice.checkedAt && current.date<=notice.checkedAt);
-        if (assessment?.certain) notice.previousEdition.effectiveAt=assessment.effectiveAt;
-      }
-    }
-  } catch { /* A failed optional notice lookup must not fail the original request. */ }
+  // Reuse only the history already read for the returned edition. Never fetch
+  // prior text or history for an optional notice, and never infer current effect.
+  const entries = resolvedHistories.get(selected) || [];
+  const dated = entries.map(e=>({...e,date:parseDateLoose(e.revisedAt)?.iso}));
+  const current = dated.find(e=>e.historyId===selected.historyId);
+  const earlier = dated.filter(e=>e.date && current?.date && e.date<current.date).sort((a,b)=>b.date.localeCompare(a.date));
+  const previous = earlier[0];
+  if (previous && dated.filter(e=>e.date===previous.date).length===1) {
+    notice.previousEdition={historyId:previous.historyId,revisedAt:previous.revisedAt,applicability:'requires_review',
+      lookup:{tool:'get_rule_content',arguments:{law_id:lawId,history_id:previous.historyId}}};
+  }
   return notice;
 }
 
@@ -1219,12 +1215,13 @@ async function hLookup(rawKeyword, {
       selected=candidate.entry;
     }
     const {historyId,revisedAt}=selected;
-    let markdown, sourceType='원문 HWP(별표 포함)', warning='', warningData=null, originalCoverage=null;
+    let markdown, sourceType='원문 HWP(별표 포함)', warning='', warningData=null, originalCoverage=null, textComplete=false;
     try{
       const original=await cached('original-structure-v2',`${lawId}_${historyId}`,TTL.content,
         ()=>getOriginalContent(historyId));
       markdown=original.markdown;
       originalCoverage=original.structure?.coverage||null;
+      textComplete=enforcementTextComplete(original);
     }catch(e){
       const html=await cached(CONTENT_CACHE,`${lawId}_${historyId}`,TTL.content,
         ()=>getContent(lawId,historyId));
@@ -1304,7 +1301,7 @@ async function hLookup(rawKeyword, {
     if(excerpt.additionalArticles?.omitted.length) out+=`\n\n> 질문과 핵심어를 따로 조회해 고른 ${excerpt.additionalArticles.omitted.join(', ')}는 발췌 한도 때문에 추가하지 못했습니다. 조문 번호로 다시 조회하세요.`;
     if(excerpt.missingAppendices.length) out+=`\n\n> 요청한 ${excerpt.missingAppendices.join(', ')}의 본체를 조회 본문에서 찾지 못했습니다. 본문의 참조 문구만으로 별표 내용이 확인된 것은 아닙니다. 사이트의 별도 첨부는 직접 확인해야 합니다.`;
     if(incompleteReasons.length) out+='\n\n> 근거 조회 상태: 일부 확인 필요. 원문 유형·발췌 누락·잘림과 규정 선택 상태를 확인하세요.';
-    const futureNotice=asOf?null:await describeFutureEdition(markdown,lawId,selected);
+    const futureNotice=asOf?null:await describeFutureEdition(markdown,lawId,selected,{textComplete});
     if(futureNotice) futureNotices.push(futureNotice);
     rules.push({
       ...hit,lawId,historyId,revisedAt,sourceType,sourceUrl,history,

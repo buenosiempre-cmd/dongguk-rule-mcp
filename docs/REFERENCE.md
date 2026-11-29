@@ -467,8 +467,10 @@ npm run benchmark:natural-language -- --questions test/fixtures/natural-language
 
 `lookup_dongguk_rule`, `get_rule_content`, `get_rule_full_text`는 반환한 판본의 최신 부칙에서 미래 시행일을 확인하면 응답 앞에 알립니다. `verify_rule_citations`도 같은 안내와 인용 기호 옆 표시를 제공합니다. ✓는 해당 판본에 조문이 존재한다는 뜻이며 현재 시행 중이라는 판정은 아닙니다.
 
-조회일은 KST입니다. 최신 부칙의 개정·제정 날짜가 조회 판본 개정일과 같고, 예외 없는 규정 전체 시행 문장 하나일 때만 `not_yet_effective`로 표시합니다. 조문별 날짜·경과조치·날짜 불일치는 `requires_review`, 시행일을 읽지 못하면 표시를 생략합니다. 표시가 없다고 현재 시행 중임을 보증하지 않습니다. 날짜 추출은 기존 `extractEnforcementDates`를 사용하고 별표·서식 내부 부칙은 대상에서 제외합니다.
+조회일은 KST입니다. 최신 부칙의 개정·제정 날짜가 조회 판본 개정일과 같고 예외 없는 규정 전체 시행 문장 하나이며, HWP 원문 추출의 완전성 검증까지 충족할 때만 `not_yet_effective`로 표시합니다. 이는 추출된 부칙의 명시 시행일이 조회일 뒤라는 안내입니다. HTML·추출 partial·완전성 미검증·이미지 등 텍스트 미확보 요소가 있거나 조문별 날짜·경과조치·날짜 불일치가 있으면 `requires_review`로 낮춥니다. `textComplete`는 원문 텍스트 완전성 검증 여부이며 법적 효력을 뜻하지 않습니다. 확인 필요일 때 날짜 후보는 `dates`에 남기고 `effectiveAt`은 null입니다.
 
-구조화 필드는 통합 조회의 `data.futureEditionNotices`, 조문·전문 조회의 `data.futureEditionNotice`, 인용 검증의 `data.citations[].futureEditionNotice`입니다. 각 안내의 LAW_ID·HISTORY_ID·확인일·부칙 근거와 직전 판본 조회 인수를 함께 제공합니다. 직전 판본 본문도 명확히 이미 시행 중이고 더 최신 판본·같은 날짜의 중복 연혁·미상 날짜가 없을 때만 “지금 시행 중인 것은 직전 판본”이라고 표시합니다. 그 밖에는 연혁·부칙 확인이 필요합니다. 최초 제정으로 직전 판본이 없으면 직전 판본을 만들어 내지 않습니다.
+구조화 필드는 통합 조회의 `data.futureEditionNotices`, 조문·전문 조회의 `data.futureEditionNotice`, 인용 검증의 `data.citations[].futureEditionNotice`입니다. 각 안내의 LAW_ID·HISTORY_ID·확인일·부칙 근거와 직전 판본 조회 인수를 제공합니다. **직전 판본이 현재 시행 중이라고 판단하지 않습니다.** 유효기간 종료·폐지·경과조치 등을 심사하는 기능이 아니므로 `previousEdition.applicability`는 항상 `requires_review`이고, `confirmedEffective`·직전 `effectiveAt` 필드는 제공하지 않습니다.
 
-반환 판본·규정 순서·발췌·전문 바이트·커서·인용 실존 판정은 바꾸지 않습니다. `applicable_rule(date)`와 내부 기준일 조회 동작도 유지합니다. 직전 판본 확인은 명확한 시행 전 판본당 HTML 본문을 최대 1개 추가 조회하며 기존 프로필별 캐시를 사용합니다. 추가 조회가 실패해도 본래 응답과 시행 전 안내는 유지합니다.
+안내는 반환 판본 선택 때 이미 읽은 연혁만 재사용합니다. 직전 본문·연혁을 추가 조회하거나 기다리는 요청은 0회입니다. 직전 번호를 특정하지 못하면 `list_rule_history` 경로만 표시합니다. 반환 판본·규정 순서·발췌·전문 바이트·커서·인용 실존 판정과 `applicable_rule(date)`·내부 기준일 조회 동작은 바꾸지 않습니다.
+
+명시 시행일을 읽지 못하면 안내를 생략하며, 안내가 없다고 현재 시행 중임을 보증하지 않습니다. 날짜 추출은 기존 `extractEnforcementDates`를 사용하고 별표·서식 내부 부칙은 대상에서 제외합니다.

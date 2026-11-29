@@ -422,7 +422,7 @@ async function resolveRule(name, deps, citation = {}) {
   const range = main.length
     ? { min: Math.min(...main.map(b => b.number)), max: Math.max(...main.map(b => b.number)) }
     : null;
-  const futureNotice=deps.describeFutureEdition?await deps.describeFutureEdition(markdown,best.lawId,hit):null;
+  const futureNotice=deps.describeFutureEdition?await deps.describeFutureEdition(markdown,best.lawId,latest):null;
   return { status: 'ok', hit, blocks, range, markdown, futureNotice };
 }
 

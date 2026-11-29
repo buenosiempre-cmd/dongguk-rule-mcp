@@ -88,7 +88,7 @@ async function getRuleFullText(args, { resolve, loadOriginal, loadHtml, describe
       truncated: hasMore, hasMore, sha256, nextCursor, nextArguments,
     },
   };
-  const futureNotice=describeFutureEdition?await describeFutureEdition(markdown,lawId,resolved):null;
+  const futureNotice=describeFutureEdition?await describeFutureEdition(markdown,lawId,resolved,{textComplete:sourceReasons.length===0}):null;
   if(futureNotice) data.futureEditionNotice=futureNotice;
   const notice = [
     `LAW_ID ${lawId} / HISTORY_ID ${historyId} / 개정일 ${data.revisedAt || '미확인'}`,

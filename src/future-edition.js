@@ -28,20 +28,30 @@ function editionEnforcement(markdown, revisedAt) {
   return { dates, effectiveAt: certain ? dates[0] : null, evidence: section.trim(), certain };
 }
 
-function futureEditionNotice({ markdown, lawId, historyId, revisedAt, now = new Date() }) {
+function enforcementTextComplete(original) {
+  const coverage = original?.structure?.coverage;
+  return !!(coverage?.status === 'covered' && coverage.rawAudit === 'checked'
+    && !coverage.diagnosticsTotal && !coverage.diagnostics?.length
+    && !coverage.counts?.images && !original.structure.images?.length
+    && !/\[그림(?: SHA-256|:)/.test(original.markdown || ''));
+}
+
+function futureEditionNotice({ markdown, lawId, historyId, revisedAt, textComplete = false, now = new Date() }) {
   const assessment = editionEnforcement(markdown, revisedAt);
   const checkedAt = kstDate(now);
   if (!assessment || !assessment.dates.some(d => d > checkedAt)) return null;
+  const certain = assessment.certain && textComplete;
   return {
-    status: assessment.certain ? 'not_yet_effective' : 'requires_review',
+    textComplete,
+    status: certain ? 'not_yet_effective' : 'requires_review',
     lawId, historyId, revisedAt: revisedAt || '', checkedAt, timeZone: 'Asia/Seoul',
-    effectiveAt: assessment.effectiveAt, dates: assessment.dates,
+    effectiveAt: certain ? assessment.effectiveAt : null, dates: assessment.dates,
     evidence: assessment.evidence.slice(0,2000),
     previousEdition: null,
     historyLookup: { tool: 'list_rule_history', arguments: { law_id: lawId } },
-    message: assessment.certain
-      ? `이 판본은 ${assessment.effectiveAt}부터 시행. 조회일(${checkedAt}, KST)에는 아직 시행 전입니다.`
-      : `이 판본 부칙에 조회일(${checkedAt}, KST) 뒤의 시행일이 있습니다. 판본 전체 시행일·조문별 예외는 확인 필요합니다.`,
+    message: certain
+      ? `추출된 부칙에 적힌 이 판본의 시행일은 ${assessment.effectiveAt}로, 조회일(${checkedAt}, KST) 뒤입니다.`
+      : `추출된 부칙에 조회일(${checkedAt}, KST) 뒤의 시행일이 있습니다. 본문 완전성·판본 전체 시행일·조문별 예외는 확인 필요합니다.`,
   };
 }
 
@@ -49,10 +59,10 @@ function formatFutureEditionNotices(notices) {
   return notices.length ? notices.map(n => {
     const previous = n.previousEdition;
     const next = previous
-      ? `${previous.confirmedEffective ? '지금 시행 중인 것은 직전 판본' : '직전 판본의 시행 여부는 확인 필요'} (HISTORY_ID ${previous.historyId}). ${JSON.stringify(previous.lookup)}`
+      ? `직전 판본은 HISTORY_ID ${previous.historyId}입니다. 시행 여부는 확인 필요합니다. ${JSON.stringify(previous.lookup)}`
       : `지금 시행 중인 판본은 연혁과 부칙에서 확인하세요. ${JSON.stringify(n.historyLookup)}`;
     return `> ⚠ [${n.status === 'not_yet_effective' ? '시행 전 판본' : '시행일 확인 필요'}: LAW_ID ${n.lawId} / HISTORY_ID ${n.historyId}] ${n.message} ${next}`;
   }).join('\n') + '\n\n' : '';
 }
 
-module.exports = { kstDate, editionEnforcement, futureEditionNotice, formatFutureEditionNotices };
+module.exports = { enforcementTextComplete, kstDate, editionEnforcement, futureEditionNotice, formatFutureEditionNotices };
