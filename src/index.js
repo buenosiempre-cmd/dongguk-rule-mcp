@@ -1057,6 +1057,7 @@ async function hLookup(rawKeyword, {
   keywords=null,
   topicAsRuleKeyword=null,
   allowSentenceFallback=false,
+  graphAllowed=false,
 }={}) {
   let keyword = validStr(rawKeyword) || (explicitLawId ? `LAW_ID ${explicitLawId}` : null);
   const keywordPhrases=parseKeywords(keywords);
@@ -1222,6 +1223,10 @@ async function hLookup(rawKeyword, {
   const rules=[];
   const delegated=[];
   const futureNotices=[];
+  const graphConfigured=/^(?:1|true|on)$/i.test(process.env.DONGGUK_MCP_GRAPH_RAG||'');
+  const graphSkipReason=!graphAllowed?'EXPLICIT_CONSTRAINT_OR_NON_LOOKUP':requestCookie()?'PRIVATE_REQUEST':noCache()?'CACHE_DISABLED':asOf?'HISTORICAL_REQUEST':null;
+  const graphModule=graphConfigured&&!graphSkipReason?require('./graph-rag.js'):null;
+  const graphDocuments=graphModule?new Map():null;
 
   for(let i=0;i<hits.length;i++){
     const hit=hits[i];
@@ -1254,6 +1259,7 @@ async function hLookup(rawKeyword, {
     if(!validStr(markdown)) return failure('CONTENT_UNAVAILABLE', 'HWP 원문과 HTML 대체 본문에서 규정 내용을 확인할 수 없습니다.', {
       details:{lawId,historyId,sourceType,warning:warningData},
     });
+    if(graphDocuments) graphDocuments.set(lawId,{historyId,markdown});
     // The campus notice describes the text that was retrieved. The index that found the rule may
     // hold an older revision, so the first article is read again from this text; when it no longer
     // names only another campus the notice is dropped.
@@ -1334,11 +1340,16 @@ async function hLookup(rawKeyword, {
     });
   }
   const summary = delegationSummary(delegated, {identityStatus,requestedArticles:articleSelectors(rawTerms || keyword)});
-  return success(formatFutureEditionNotices(futureNotices) + formatDelegationNotices(summary) + out,{
+  const graph=graphModule?await graphModule.graphEvidence({rules,documents:graphDocuments,query:scopeQuery,campus,
+    tokens:queryContentTokens(scopeQuery,20),directory:publicCacheDir(),contentCategory:CONTENT_CACHE,ttl:TTL,
+    maxChars:Math.min(3000,maxChars)}):null;
+  return success(formatFutureEditionNotices(futureNotices) + formatDelegationNotices(summary) + out + (graph?graphModule.formatGraphEvidence(graph):''),{
+    ...(graph?{graphEvidence:graph}:{}),
     ...(futureNotices.length?{futureEditionNotices:futureNotices}:{}),
     ...(delegated.length ? { delegationNotices: delegated, delegationSummary: summary } : {}),
     query:{keyword,queryUsed,variants,terms:rawTerms,effectiveTerms,...(keywordInfo?{keywords:keywordPhrases.map(phrase=>phrase.join(' '))}:{}),...(topicAsRuleKeyword?{ruleKeywordUsedAsKeyword:topicAsRuleKeyword}:{}),campus,maxRules,maxSections,maxChars,includeHistory},
     search:{mode:searchMode,rewrittenTerms,sourceTotal:result.total,...metrics,identityStatus,...(keywordInfo?{keywords:keywordInfo}:{}),
+      ...(graphConfigured?{graphRag:{enabled:true,applied:!!graph,status:graph?.status||'skipped',...(graphSkipReason?{reason:graphSkipReason}:{})}}:{}),
       ...(titleFallback?{titleFallback}:{}),
       ...(focus?.semantic?{semantic:true}:{}),
       ...(indexMode?{semantic:!!result.semantic,...(result.ranking&&result.ranking!=='legacy'?{ranking:result.ranking}:{}),...(labelsEnabled()?{labels:true}:{}),selection:indexMulti?'multiple_candidates':'single_candidate',searchTerms:result.searchTerms,
@@ -1850,6 +1861,8 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
           terms:normalized.terms,autoTerms:normalized.autoTerms,scopeQuery:validStr(input.query)||normalized.keyword,campus:input.campus,maxRules:input.max_rules,maxSections:input.max_sections,
           maxChars:input.max_chars,includeHistory:input.include_history,explicitLawId:input.law_id||normalized.catalogRule?.lawId,catalogRule:normalized.catalogRule,
           keywords:input.keywords,topicAsRuleKeyword,allowSentenceFallback:sentenceTitleFallback(a,normalized.keyword),
+          graphAllowed:!['max_rules','max_sections','max_chars','terms'].some(key=>a[key]!==undefined)
+            &&!articleSelectors(a.query||'').length&&!appendixSelectors(a.query||'').length,
         });
         break;
       }

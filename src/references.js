@@ -71,7 +71,7 @@ function createResolver(catalog, self = {}) {
     return titles.find(title => title.length >= 3 && tail.endsWith(title)) || null;
   }
 
-  return { classify, titleEndingAt, ruleByKey: key => byName.get(key) };
+  return { classify, titleEndingAt, ruleByKey: key => byName.get(key), rules: catalog || [], self };
 }
 
 // Articles listed right after a name: [{ article, paragraph }] and the text length consumed.
@@ -118,8 +118,13 @@ function extendLawName(source, start, base, acrossAnd = false) {
   return { name: `${prefix} ${base}`, start: from >= 0 ? from : start, extended: true };
 }
 
-function extractReferences(text, resolver, { includeUnnumberedLaws = false } = {}) {
-  const source = String(text || '');
+function extractReferences(text, resolver, { includeUnnumberedLaws = false, includeUnnumberedRules = false, includeSameRuleArticles = false } = {}) {
+  const raw = String(text || '');
+  // Graph-only expansion must not follow old article numbers in editorial
+  // history notes such as [2026.3.13. 제22조에서 제23조로 개정·이동].
+  // Preserve offsets; the existing citation tool keeps its original behavior.
+  const source = includeUnnumberedRules || includeSameRuleArticles
+    ? raw.replace(/^[ \t]*\[[^\n]*\][ \t]*$/gm, line => ' '.repeat(line.length)) : raw;
   const found = [];
   const taken = [];
   const abbreviations = [];
@@ -250,6 +255,30 @@ function extractReferences(text, resolver, { includeUnnumberedLaws = false } = {
     push(match.index, end, rule.title, [{ article: articleLabel(match[1], match[2]), paragraph: null }], false, { ...resolved, resolutionStatus: 'name_heuristic' });
   }
 
+  // Opt-in graph retrieval: a complete current title directly followed by an
+  // operative reference can point to a document without naming an article.
+  // Ambiguous titles are never resolved. The ordinary reference API is unchanged.
+  if (includeUnnumberedRules) for (const rule of resolver.rules) {
+    const key = normalizeName(rule.title);
+    if (key.length < 3 || !normalizeName(source).includes(key)) continue;
+    const escaped = [...key].map(c => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*');
+    const pattern = new RegExp(`(?<![가-힣A-Za-z0-9])${escaped}\\s*(?:(?:을|를)\\s*(?:준용|적용)|에\\s*(?:따라|의거|의하여)|(?:으로|에서)\\s*정(?:한다|하는))`, 'gu');
+    for (const m of source.matchAll(pattern)) {
+      if (overlaps(m.index,m.index+m[0].length)) continue;
+      const resolved = resolver.classify(rule.title,false);
+      if (!['dongguk_rule','same_rule'].includes(resolved.scope)) continue;
+      push(m.index,m.index+m[0].length,rule.title,[],false,resolved);
+    }
+  }
+  if (includeSameRuleArticles && resolver.self?.lawId) {
+    const local = /제\s*(\d+)\s*조(?:\s*의\s*(\d+))?(?=\s*(?:제\s*\d+\s*항|에|의|를|을|에서|부터|까지|,|및|또는))/g;
+    for (const m of source.matchAll(local)) {
+      if (overlaps(m.index,m.index+m[0].length)) continue;
+      if (/(?:부\s*칙|별\s*표)\s*$/.test(source.slice(Math.max(0,m.index-12),m.index))) continue;
+      push(m.index,m.index+m[0].length,resolver.self.title,[{article:articleLabel(m[1],m[2]),paragraph:null}],false,
+        {scope:'same_rule',target:{lawId:resolver.self.lawId,title:resolver.self.title},resolutionStatus:'local_article'});
+    }
+  }
   const seen = new Set();
   return found.sort((a, b) => a.position - b.position).filter(item => {
     const key = [item.scope, normalizeName(item.name), normalizeName(item.nameCandidate), item.article || '', item.paragraph || ''].join('|');
