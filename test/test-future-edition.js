@@ -17,6 +17,7 @@ for(const [label,changed] of [
  ['부칙 개정일 불일치',body.replace('2030.11.12. 개정','2029.11.12. 개정')],
  ['부칙 날짜 없음',body.replace(' (2030.11.12. 개정)','')],
 ])check(label+'는 확정하지 않음',()=>assert.equal(inspect(changed).status,'requires_review'));
+check('부칙 날짜와 연혁 날짜가 모두 없으면 확정하지 않음',()=>assert.equal(inspect(body.replace(' (2030.11.12. 개정)',''),{revisedAt:''}).status,'requires_review'));
 check('오래된 부칙 미래일을 최신 판본에 승격하지 않음',()=>assert.equal(inspect(body+'\n\n## 부칙 (2030.11.13. 개정)\n이 규정은 공포한 날부터 시행한다.',{revisedAt:'2030-11-13'}),null));
 check('본문·별표 계약의 시행일은 제외',()=>{assert.equal(inspect('### 제1조(목적)\n'+clause),null);assert.equal(inspect('# 규정\n[별표1]\n'+body),null);assert.equal(inspect(body+'\n[별표1]\n## 부칙 (2031.1.1. 개정)\n이 계약은 2031년 2월 1일부터 시행한다.').effectiveAt,'2030-12-01');});
 check('과거 부칙의 별표 참조·부칙 삭제 문장은 경계가 아님',()=>{assert.equal(inspect('## 부칙 (2029.1.1. 개정)\n<별표>의 기준을 바꾼다.\n'+body).status,'not_yet_effective');assert.equal(inspect(body+'\n### 제2조(삭제)\n부칙(2029.1.1.) 제4조를 삭제한다.').status,'requires_review');});

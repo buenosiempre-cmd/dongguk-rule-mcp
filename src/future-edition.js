@@ -24,7 +24,7 @@ function editionEnforcement(markdown, revisedAt) {
   const declaration = body.replace(/^\s*(?:#{1,3}\s*)?(?:제\s*1\s*조\s*)?[（(]시행일[）)]\s*/, '')
     .replace(/^[①]\s*/, '').replace(/\s+/g, '');
   const general = /^(?:이|본)?(?:개정|제정)?(?:규정|지침|규칙|시행세칙|세칙|내규|학칙|정관|규약|요령|기준)(?:은|는)\d{4}[년.\-/]\d{1,2}[월.\-/]\d{1,2}일?\.?(?:부터|에)?시행(?:한다|함)[.。]?$/.test(declaration);
-  const certain = dates.length === 1 && general && revision?.iso === parseDateLoose(revisedAt)?.iso;
+  const certain = !!revision && dates.length === 1 && general && revision.iso === parseDateLoose(revisedAt)?.iso;
   return { dates, effectiveAt: certain ? dates[0] : null, evidence: section.trim(), certain };
 }
 
