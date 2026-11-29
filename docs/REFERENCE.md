@@ -462,3 +462,13 @@ npm run benchmark:natural-language -- --questions test/fixtures/natural-language
 `제정 및 폐지`, `학과 설치 및 폐지`, `규정 폐지` 등 낱말만 있는 제목이나 불명확한 표기는 제외하지 않습니다. `repealReview: [{ universityRule, lawId, reason: "REPEAL_MARKER_UNCONFIRMED" }]`와 앞쪽 ‘폐지 표시 의심’ 안내를 추가하며 조문·순위·조회 상태는 유지합니다. 본문 부칙의 법적 적용성이나 경과조치까지 자동 판정하는 기능은 아닙니다. 국민대 실제 343/1523·349/1543 제목도 괄호 없는 ‘규정 폐지’이므로 후보를 유지하고 경고합니다.
 
 19개 대학별 탐색 범위·시행일·조문 형식 점검은 [전수 점검표](UNIVERSITY_AUDIT_20261128.md)에 있습니다. 미번호 본문(`article_none`, `hang_none` 등)을 조문 제목으로 취급하지 않고 직전 조문 본문에 보존합니다.
+
+### 시행 전 판본 안내
+
+`lookup_dongguk_rule`, `get_rule_content`, `get_rule_full_text`는 반환한 판본의 최신 부칙에서 미래 시행일을 확인하면 응답 앞에 알립니다. `verify_rule_citations`도 같은 안내와 인용 기호 옆 표시를 제공합니다. ✓는 해당 판본에 조문이 존재한다는 뜻이며 현재 시행 중이라는 판정은 아닙니다.
+
+조회일은 KST입니다. 최신 부칙의 개정·제정 날짜가 조회 판본 개정일과 같고, 예외 없는 규정 전체 시행 문장 하나일 때만 `not_yet_effective`로 표시합니다. 조문별 날짜·경과조치·날짜 불일치는 `requires_review`, 시행일을 읽지 못하면 표시를 생략합니다. 표시가 없다고 현재 시행 중임을 보증하지 않습니다. 날짜 추출은 기존 `extractEnforcementDates`를 사용하고 별표·서식 내부 부칙은 대상에서 제외합니다.
+
+구조화 필드는 통합 조회의 `data.futureEditionNotices`, 조문·전문 조회의 `data.futureEditionNotice`, 인용 검증의 `data.citations[].futureEditionNotice`입니다. 각 안내의 LAW_ID·HISTORY_ID·확인일·부칙 근거와 직전 판본 조회 인수를 함께 제공합니다. 직전 판본 본문도 명확히 이미 시행 중이고 더 최신 판본·같은 날짜의 중복 연혁·미상 날짜가 없을 때만 “지금 시행 중인 것은 직전 판본”이라고 표시합니다. 그 밖에는 연혁·부칙 확인이 필요합니다. 최초 제정으로 직전 판본이 없으면 직전 판본을 만들어 내지 않습니다.
+
+반환 판본·규정 순서·발췌·전문 바이트·커서·인용 실존 판정은 바꾸지 않습니다. `applicable_rule(date)`와 내부 기준일 조회 동작도 유지합니다. 직전 판본 확인은 명확한 시행 전 판본당 HTML 본문을 최대 1개 추가 조회하며 기존 프로필별 캐시를 사용합니다. 추가 조회가 실패해도 본래 응답과 시행 전 안내는 유지합니다.
