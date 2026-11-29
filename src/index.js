@@ -795,7 +795,7 @@ function excerptPriority(first,semanticArticle,rest){
   if(!semanticArticle||base.includes(semanticArticle)) return base;
   return [...base.slice(0,1),semanticArticle,...base.slice(1)];
 }
-function rankIndexHits(found,{top,campus,scopeQuery}){
+function rankIndexHits(found,{top,campus,scopeQuery,concepts=null}){
   const families=new Map();
   for(const hit of found.hits){
     const body=hit.articles[0]&&!hit.articles[0].supplementary;
@@ -812,7 +812,7 @@ function rankIndexHits(found,{top,campus,scopeQuery}){
   const corpus=loadCorpus(publicCacheDir());
   const requested=rankingMethod();
   const {method,ranked:fused}=rankRules({candidates:[...families.values()].flat(),scope:requestedRuleScope(scopeQuery,campus),query:scopeQuery,campus,
-    facets:requested==='legacy'||!corpus?null:createFacetSignal({corpus,query:scopeQuery}),method:requested});
+    facets:requested==='legacy'||!corpus?null:createFacetSignal({corpus,query:scopeQuery}),concepts,method:requested});
   // `order` is fusion's sort value; the response keeps the fields it had before.
   let ranked=fused.map(({order,...hit})=>hit);
   // A rule that shares only the institution's name with the question comes after every rule
@@ -920,6 +920,51 @@ function candidatesFromIndex(keyword,{top=5,campus='all',scopeQuery=keyword,keyw
     ...(keywordInfo?{keywordInfo}:{}),
     indexedAt:corpus.builtAt,stale:Date.now()-Date.parse(corpus.builtAt)>INDEX_MAX_AGE_MS};
 }
+// Optional experiments append one separately labelled candidate. The original
+// lookup outcome, rule order, excerpts and single-rule decision are untouched.
+async function appendOntologyEvidence(outcome,args,normalized){
+  const mode=String(process.env.DONGGUK_MCP_ONTOLOGY_EXPERIMENT||'').trim().toLowerCase();
+  if(!['concepts','scope'].includes(mode)||!outcome?.ok) return outcome;
+  const {makePlan}=require('./ontology-experiment');
+  const mark={mode,applied:false,reason:'explicit_request'};
+  const finish=()=>({...outcome,data:{...outcome.data,search:{...outcome.data.search,ontologyExperiment:mark}}});
+  if(args.law_id||normalized.catalogRule||validStr(args.rule_keyword)||validStr(args.terms)||args.max_rules!==undefined||args.max_sections!==undefined||args.max_chars!==undefined||requestCookie()
+    ||articleSelectors(args.query||'').length||appendixSelectors(args.query||'').length) return finish();
+  const corpus=loadCorpus(publicCacheDir());
+  if(!corpus){mark.reason='corpus_unavailable';return finish();}
+  const query=validStr(args.query);
+  if(!query){mark.reason='question_unavailable';return finish();}
+  const plan=makePlan({mode,query,corpus});
+  if(!plan.applied){mark.reason=plan.reason;return finish();}
+  mark.applied=true;mark.reason='no_additional_candidate';
+  const keywordPhrases=mode==='concepts'?parseKeywords(args.keywords):[];
+  const sem=await questionSemantics(plan.query,keywordPhrases);
+  const found=searchCorpus(corpus,plan.query,{top:corpus.rules.length,perDoc:3,keywords:keywordPhrases,semantic:keywordPhrases.length?sem?.keyed:sem?.question});
+  if(!found.hits.length) return finish();
+  const ranked=rankIndexHits(found,{top:corpus.rules.length,campus:args.campus||'all',scopeQuery:plan.query,concepts:plan.concepts});
+  const existing=new Set((outcome.data.rules||[]).map(rule=>rule.lawId));
+  // The alternative must be competitive before any experiment; never pad the
+  // answer with an arbitrarily weak hit merely because it contains a concept.
+  const best=Math.max(...ranked.hits.map(hit=>hit.score));
+  const hit=ranked.hits.find(item=>!existing.has(item.lawId)&&item.score>=best*0.8&&!item.scopeNameOnly&&item.scopeMatch!==false&&plan.accept(item));
+  if(!hit) return finish();
+  const articles=hit.priorityArticles.slice(0,2);
+  if(!articles.length){mark.reason='no_article_evidence';return finish();}
+  try{
+    const extra=await hLookup(plan.query,{explicitLawId:hit.lawId,terms:articles.join(' '),autoTerms:false,maxSections:2,maxChars:2000,campus:args.campus||'all'});
+    const rule=extra.ok&&extra.data.rules?.[0];
+    if(!rule?.excerpt?.text){mark.reason='additional_content_unavailable';return finish();}
+    // A current revision different from the index is not evidence for its old article plan.
+    if(rule.historyId!==hit.historyId){mark.reason='revision_changed';return finish();}
+    mark.reason='added';
+    const evidence={...rule,evidenceStatus:'partial',incompleteReasons:[...new Set([...rule.incompleteReasons,'ONTOLOGY_CANDIDATE_UNCONFIRMED'])]};
+    const result=finish();
+    result.data.ontologyEvidence={mode,additionalRules:[evidence],candidateOnly:true};
+    result.text+=`\n\n## 온톨로지 실험 보조 후보 — 적용·정답 미확정\n기존 후보와 별도로 확인할 자료입니다(${mode==='scope'?'괄호 안 제외 조건을 분리해 검색':'같은 본칙 조문에서 개념 공동 일치'}). 법적 우열이나 적용 여부를 판정하지 않습니다.\n\n### ${rule.title}\n- LAW_ID / HISTORY_ID: ${rule.lawId} / ${rule.historyId}\n- 원문 유형: ${rule.sourceType}\n- 원문: ${rule.sourceUrl}\n- 근거 조회 상태: partial (${evidence.incompleteReasons.join(', ')})\n\n${rule.excerpt.text}`;
+    return result;
+  }catch{mark.reason='additional_lookup_failed';return finish();}
+}
+
 // A question that names its rule ("연구비로 출장 갈 때도 여비규정 따라야 돼?"). The rest of the
 // question is everyday wording, so the excerpt is chosen with the same vocabulary and intent
 // reading as the index search, inside that one rule. Null when the index cannot help.
@@ -1851,6 +1896,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
           maxChars:input.max_chars,includeHistory:input.include_history,explicitLawId:input.law_id||normalized.catalogRule?.lawId,catalogRule:normalized.catalogRule,
           keywords:input.keywords,topicAsRuleKeyword,allowSentenceFallback:sentenceTitleFallback(a,normalized.keyword),
         });
+        r=await appendOntologyEvidence(r,input,normalized);
         break;
       }
       case 'compare_university_rules': {

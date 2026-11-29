@@ -282,3 +282,7 @@ url = "https://dgu.kr-univ-rules.com/mcp/rules"
 [Issues](https://github.com/buenosiempre-cmd/dongguk-rule-mcp/issues)에는 버전과 개인정보를 뺀 재현 질문을 남겨 주세요. 개인정보, 인증값, 내부 문서는 첨부하지 않습니다.
 
 순위 결합과 일상어 이름 사전은 기본으로 켜져 있습니다. 끄려면 `DONGGUK_MCP_RANKING=legacy`, `DONGGUK_MCP_LABELS=0`을 설정합니다. 의미검색은 런타임·벡터가 있으면 자동으로 사용합니다. 재무 프로필의 `get_finance_context`·`get_finance_evidence`는 기본 목록·실행에서 제외하며 `DONGGUK_FINANCE_CONTEXT_ENABLED=1`로만 켭니다. `search_finance_handbook`·`review_finance_case`는 재무 프로필에서 그대로 제공합니다.
+
+## 온톨로지 보조 후보 실험 (기본 꺼짐)
+
+`DONGGUK_MCP_ONTOLOGY_EXPERIMENT=concepts`는 개념 공동 일치, `scope`는 괄호 안 명시 범위 제외를 각각 실험합니다. 기존 상위 규정과 발췌를 보존하고 최대 한 규정의 보조 근거를 따로 덧붙이며, 적용 여부·생략 이유는 `search.ontologyExperiment`에 표시합니다. 미지정 또는 `0`이면 기존 응답을 유지합니다. 추가 후보를 정답이나 적용 규정으로 확정하지 않습니다. [조건·한계와 측정 방법](docs/ontology-experiment.md)을 확인하세요.

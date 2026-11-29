@@ -89,7 +89,7 @@ const byFamily = candidates => {
 // Returns { method, ranked } where each ranked rule carries scopeMatch, scopeAmbiguous and
 // editions; under hybrid also `order`, the value it was sorted by (larger is earlier).
 // `method` is the one actually used.
-function rankRules({ candidates, scope, query = '', campus = 'all', facets = null, method = rankingMethod() }) {
+function rankRules({ candidates, scope, query = '', campus = 'all', facets = null, concepts = null, method = rankingMethod() }) {
   const used = METHODS.includes(method) ? method : DEFAULT_METHOD;
   if (used === 'legacy') {
     let ranked = byFamily(candidates).flatMap(members => legacyEditions(members, scope))
@@ -100,7 +100,7 @@ function rankRules({ candidates, scope, query = '', campus = 'all', facets = nul
   }
   const place = placeRequest(query, campus);
   const ranked = byFamily(candidates).flatMap(members => placedEditions(members, place))
-    .map(hit => ({ ...hit, order: hit.score * placeShare(hit) * audienceShare(hit, facets) }))
+    .map(hit => ({ ...hit, order: hit.score * placeShare(hit) * audienceShare(hit, facets) * (concepts?.shareOf(hit.lawId) || 1) }))
     .sort((a, b) => b.order - a.order || a.lawId - b.lawId);
   return { method: used, ranked };
 }
