@@ -7,11 +7,9 @@ const FINANCE_TOOLS = new Set(['get_finance_context','get_finance_evidence','rev
 const normalize = value => String(value).normalize('NFKC')
   .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '')
   .replace(/[‐‑‒–—―−]/g, '-');
-// Only an uninterrupted number followed by a complete amount-unit token can be
-// money. A formatted telephone never becomes an amount because of following prose.
-// Suffixes must end the token too: a unit's first syllable is not a word boundary.
-const MONEY_END = /^(?:조원|억원|만원|원|억|조)(?=$|[^\p{L}\p{N}_]|(?:으로|에서|부터|까지|보다|이며|이고|입니다|이다|은|는|이|가|을|를|의|에|로|과|와|도|만)(?=$|[^\p{L}\p{N}_]))/u;
-const money = (m, i, text) => /^\d+$/.test(m) && MONEY_END.test(text.slice(i + m.length).trimStart());
+// No following-word or currency exception: blocking depends on the identifier's
+// own format. Bare 15xx/16xx/18xx eight-digit numbers are ambiguous amounts/IDs.
+// International notation requires +82; bare country-code digits are ambiguous too.
 function luhn(value) {
   let sum=0, twice=false;
   for(let i=value.length-1;i>=0;i--){let n=Number(value[i]);if(twice&&(n*=2)>9)n-=9;sum+=n;twice=!twice;}
@@ -24,11 +22,11 @@ const RULES = [
   {kind:'email',re:/[A-Z0-9._%+-]{1,64}\s*@\s*[A-Z0-9.-]{1,253}\s*\.\s*[A-Z]{2,63}/gi,mask:'[이메일]',block:true},
   {kind:'secret',re:/(?:비밀번호|패스워드|password|passwd|api[_ -]?key|인증토큰|access[_ -]?token|refresh[_ -]?token|인증번호|OTP)\s*[:=]\s*[^\s,;]+|\bBearer\s+[A-Z0-9._~+\/-]{4,}={0,2}/gi,mask:'[비밀값]',block:true},
   {kind:'secret',re:/(?<![A-Z0-9_-])(?=[A-Z0-9_-]*[A-Z])(?=[A-Z0-9_-]*\d)[A-Z0-9_-]{24,}(?![A-Z0-9_-])/gi,mask:'[비밀값]'},
-  {kind:'rrn',re:/(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\s*[-. ]?\s*[1-8]\d{6}(?!\d)/g,mask:'[주민번호]',block:(m,i,t)=>!money(m,i,t)},
+  {kind:'rrn',re:/(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\s*[-. ]?\s*[1-8]\d{6}(?!\d)/g,mask:'[주민번호]',block:true},
   {kind:'rrn',re:/(?:주민등록|외국인등록|주민)\s*(?:번호)?\s*[:=]?\s*\d[\d\s.-]{7,40}\d/g,mask:'[주민번호]',block:true},
-  {kind:'phone',re:/(?<!\d)(?:\+?82[-.\s]?0?1[016789]|01[016789]|\+?82[-.\s]?0?(?:2|[3-6][1-5])|02|0[3-6][1-5]|070|050\d?)[-.\s)]?\d{3,4}[-.\s]?\d{4}(?!\d)|(?<!\d)1[568]\d\d[-.\s]?\d{4}(?!\d)/g,mask:'[전화번호]',block:(m,i,t)=>!money(m,i,t)},
-  {kind:'card',re:/(?<!\d)(?:(?:2[2-7]|5[1-5]|[46]\d)\d{2}[-\s.]\d{4}[-\s.]\d{4}[-\s.]\d{3,4}|3[47]\d{2}[-\s.]\d{6}[-\s.]\d{5})(?!\d)/g,mask:'[카드번호]',block:(m,i,t)=>!money(m,i,t)},
-  {kind:'card',re:/(?<!\d)(?:3[47]\d{13}|(?:2[2-7]|5[1-5]|[46]\d)\d{14})(?!\d)/g,mask:'[카드번호]',block:(m,i,t)=>luhn(m)&&!money(m,i,t)},
+  {kind:'phone',re:/(?<!\d)(?:\+82[-.\s]?0?1[016789]|01[016789]|\+82[-.\s]?0?(?:2|[3-6][1-5])|02|0[3-6][1-5]|070|050\d?)[-.\s)]?\d{3,4}[-.\s]?\d{4}(?!\d)|(?<!\d)1[568]\d\d[-.\s]+\d{4}(?!\d)/g,mask:'[전화번호]',block:true},
+  {kind:'card',re:/(?<!\d)(?:(?:2[2-7]|5[1-5]|[46]\d)\d{2}[-\s.]\d{4}[-\s.]\d{4}[-\s.]\d{3,4}|3[47]\d{2}[-\s.]\d{6}[-\s.]\d{5})(?!\d)/g,mask:'[카드번호]',block:true},
+  {kind:'card',re:/(?<!\d)(?:3[47]\d{13}|(?:2[2-7]|5[1-5]|[46]\d)\d{14})(?!\d)/g,mask:'[카드번호]',block:m=>luhn(m)},
   {kind:'card',re:/(?<!\d)\d{4}([-\s])\d{4}\1\d{4}\1\d{3,4}(?!\d)/g,mask:'[카드번호]'},
   {kind:'card',re:/카드\s*(?:번호)?\s*[:=]?\s*\d[\d\s.-]{7,40}\d/g,mask:'[카드번호]',valueOnly:true,block:true},
   {kind:'account',re:/계좌\s*(?:번호)?\s*[:=]?\s*\d[\d\s.-]{7,40}\d/g,mask:'[계좌번호]',valueOnly:true,block:true},

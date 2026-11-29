@@ -18,4 +18,9 @@ for(let i=1;i<=20;i++)normal.push(
  `사업자등록번호 000-00-${String(i).padStart(5,'0')} 확인`
 );
 normal.push('비밀번호 변경 방법은 무엇인가요?','계좌번호 제출 절차','유선 전화번호 안내 규정','연락처와 이메일 수집 근거','2024.01.01 2025.01.01 시행일 비교','금액 15880000원','15880000원을 지급','15880000원이며','1000000000000000원 예산','법령번호 1234567890123456','문서번호 2026-1111-0000-0000','제123조의12 제999항 10호','URL https://example.com/rules','사업자등록번호 000-00-00000');
-module.exports={blocked,normal,phone,resident};
+// Nonzero-leading amounts: no trailing word can change their classification.
+const amountCases=[];
+for(const prefix of ['12','15','16','18','23','34','45','67','99','8210','822','8231'])for(let digits=6;digits<=12;digits++)
+ for(const suffix of ['', '원', '원씩', '원짜리', '원으로는', '원에', '원을', ' 원', ' 원씩', ' 원짜리', ' 원으로는', ' 원 집행'])
+  amountCases.push(prefix.padEnd(digits,'0')+suffix);
+module.exports={blocked,normal,phone,resident,amountCases};
