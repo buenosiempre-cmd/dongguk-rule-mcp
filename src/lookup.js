@@ -379,7 +379,14 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
   const definitions = new Map();
   const question = String(options.definitionQuestion || '');
   const quoted = [...question.matchAll(/["“‘']([^"”’'\n]{2,40})["”’']/g)];
-  if (quoted.length === 1 && /(?:뜻|의미|정의)/.test(question.slice(quoted[0].index + quoted[0][0].length).split(/[?!.;\n]/, 1)[0])) {
+  const meaningRequest = quoted.length === 1 ? question.slice(quoted[0].index + quoted[0][0].length).split(/[?!.;\n]/, 1)[0].trim() : '';
+  // Only a direct request attached to the quoted name. Partial words such as
+  // 정의롭게 and negated/contrasting requests must not introduce new evidence.
+  const directMeaning = /^(?:(?:의|은|는|이|가)\s*)?(?:(?:무슨|어떤)\s*)?(?:뜻|의미|정의)(?:[과와]\s*[가-힣]{2,20})?(?:은|는|이|가|를)?\s*(?:무엇(?:인가요|입니까|인지)?|뭐(?:예요|야|죠)?|인가요|입니까|인지|알려(?:줘|주세요|줄래요?)|설명(?:해줘|해주세요|해\s*줘|해\s*주세요))\s*$/;
+  const shortMeaning = /^(?:의\s*)?(?:뜻|의미|정의)(?:은|는)?$/;
+  const asksMeaning = (directMeaning.test(meaningRequest) || (shortMeaning.test(meaningRequest) && question.includes('?')))
+    && !/(?:않|아니|말고|제외|묻지|필요\s*없|원하지|말아|몰라도)/.test(question);
+  if (asksMeaning) {
     const term = normalizeText(quoted[0][1]);
     const matches = [];
     for (let index = 0; index < bodyEnd; index++) {
@@ -388,20 +395,17 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
       const text = (articleContexts[index] || [index]).map(i => blocks[i]).join('\n');
       const labels = [...text.matchAll(/["“‘']([^"”’'\n]{2,60})["”’']\s*(?:이란|란|이라\s*함은|라\s*함은)/g)];
       for (const label of new Set(labels.map(match => normalizeText(match[1])))) {
-        const prefix = label.slice(0, -term.length);
-        if (label === term || (term.length >= 3 && prefix.length >= 2 && label.endsWith(term) && normalizeText(question).includes(prefix))) matches.push({ label, index, article: heading[1].replace(/\s/g, '') });
+        if (label === term) matches.push({ label, index, article: heading[1].replace(/\s/g, '') });
       }
     }
-    const exact = matches.filter(match => match.label === term);
-    const candidates = exact.length ? exact : matches;
-    if (candidates.length === 1) definitions.set(candidates[0].article, candidates[0].index);
+    if (matches.length === 1) definitions.set(matches[0].article, matches[0].index);
   }
   // Add independently chosen articles first, then an explicitly requested
   // definition. Never displace earlier context or clip a new article.
   const included = [], omitted = [];
   const additionalSlots = clampNumber(options.additionalSlots, 0, 0, 3);
-  for (const article of new Set([...(options.additionalArticles || []), ...definitions.keys()])) {
-    const index = bodyArticleHeads.get(article) ?? definitions.get(article);
+  for (const article of new Set(options.additionalArticles || [])) {
+    const index = bodyArticleHeads.get(article);
     if (index === undefined || selectedIndexes.has(index)) continue;
     const context = articleContexts[index] || [index];
     const extra = context.filter(i => !selectedIndexes.has(i));
@@ -409,12 +413,26 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
     // An independently ranked article still needs evidence in the actual text.
     // One topic in its heading, or two question words in its body, avoids adding
     // a whole article merely for one incidental mention or a semantic score.
-    if (options.additionalTerms && !definitions.has(article)) {
+    if (options.additionalTerms) {
       const terms = [...new Set(options.additionalTerms)];
       const heading = /[(（]([^)）]+)[)）]/.exec(blocks[index].split('\n',1)[0])?.[1] || '';
       const matched = terms.filter(term => containsTerm(addition.toLowerCase(), term.toLowerCase()));
       if (!matched.some(term => containsTerm(heading.toLowerCase(), term.toLowerCase())) && matched.length < 2) continue;
     }
+    const marker = included.length ? '' : '\n\n> 추가 참고 조문: 질문 낱말과 일치한 후보입니다. 적용 대상과 조건을 확인하세요.';
+    if (included.length >= additionalSlots || selected.length + marker.length + 2 + addition.length > maxChars) {
+      omitted.push(article); continue;
+    }
+    selected += marker + '\n\n' + addition;
+    for (const i of extra) { selectedIndexes.add(i); orderedIndexes.push(i); }
+    included.push(article);
+  }
+  // Freeze the legacy additional-article result before spending any remaining
+  // slots or characters on definitions, even when their IDs were in that list.
+  for (const [article, index] of definitions) {
+    if (selectedIndexes.has(index)) continue;
+    const extra = (articleContexts[index] || [index]).filter(i => !selectedIndexes.has(i));
+    const addition = extra.map(i => blocks[i]).join('\n\n');
     const marker = included.length ? '' : '\n\n> 추가 참고 조문: 질문 낱말과 일치한 후보입니다. 적용 대상과 조건을 확인하세요.';
     if (included.length >= additionalSlots || selected.length + marker.length + 2 + addition.length > maxChars) {
       omitted.push(article); continue;
