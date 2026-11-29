@@ -1031,6 +1031,7 @@ async function hLookup(rawKeyword, {
   catalogRule=null,
   keywords=null,
   topicAsRuleKeyword=null,
+  captureDocuments=null,
 }={}) {
   const keyword = validStr(rawKeyword) || (explicitLawId ? `LAW_ID ${explicitLawId}` : null);
   const keywordPhrases=parseKeywords(keywords);
@@ -1191,7 +1192,9 @@ async function hLookup(rawKeyword, {
     }
     const {historyId,revisedAt}=selected;
     let markdown, sourceType='원문 HWP(별표 포함)', warning='', warningData=null, originalCoverage=null;
-    try{
+    const retained=captureDocuments?.get(`${lawId}:${historyId}`);
+    if(retained) ({markdown,sourceType,warning,warningData,originalCoverage}=retained);
+    else try{
       const original=await cached('original-structure-v2',`${lawId}_${historyId}`,TTL.content,
         ()=>getOriginalContent(historyId));
       markdown=original.markdown;
@@ -1208,6 +1211,7 @@ async function hLookup(rawKeyword, {
     if(!validStr(markdown)) return failure('CONTENT_UNAVAILABLE', 'HWP 원문과 HTML 대체 본문에서 규정 내용을 확인할 수 없습니다.', {
       details:{lawId,historyId,sourceType,warning:warningData},
     });
+    if(captureDocuments)captureDocuments.set(`${lawId}:${historyId}`,{markdown,sourceType,warning,warningData,originalCoverage});
     // The campus notice describes the text that was retrieved. The index that found the rule may
     // hold an older revision, so the first article is read again from this text; when it no longer
     // names only another campus the notice is dropped.
@@ -1555,6 +1559,37 @@ function normalizeLookupArguments(args={},catalog=null) {
   };
 }
 
+async function lookupFromArguments(a,captureDocuments=null) {
+  let catalog=null, input=a, topicAsRuleKeyword=null;
+  // A rule_keyword sent with a question must be a rule's name. A topic word there ("병가") would be
+  // searched as a title and end in a list of candidates, so it joins the keywords and the question leads.
+  if(validStr(a.rule_keyword)&&validStr(a.query)&&!a.law_id&&indexStatus().available&&!requestCookie()){
+    try{catalog=await loadCatalog();}catch{}
+    const identity=catalog&&selectRuleCandidate(catalog,validStr(a.rule_keyword));
+    // A shortened rule name ("인사규정 시행세칙") that fits one title keeps the rule-name path. A bare topic
+    // word that happens to sit in one title ("기숙사", "취업") is still a topic word and goes to the index.
+    // Only a name the title contains counts; a longer name that merely contains a title is not that rule.
+    if(identity?.matchType==='partial'&&identity.candidates.length===1&&RULE_NAME_SUFFIX.test(String(a.rule_keyword).replace(/\s+/g,''))
+      &&normalizeText(identity.candidates[0].title).includes(normalizeText(validStr(a.rule_keyword)))){
+      input={...a,rule_keyword:identity.candidates[0].title};
+    } else if(identity&&identity.matchType!=='exact'){
+      topicAsRuleKeyword=validStr(a.rule_keyword);
+      // Topic words sent as terms help choose the rule too; terms with an article or appendix number stay excerpt-only.
+      const terms=validStr(a.terms), topicTerms=terms&&!articleSelectors(terms).length&&!appendixSelectors(terms).length?terms:null;
+      input={...a,rule_keyword:undefined,keywords:[validStr(a.keywords),topicAsRuleKeyword,topicTerms].filter(Boolean).join(', ').slice(0,KEYWORDS_MAX_CHARS)};
+    }
+  }
+  // Only a question with several words can hide a spaced title; a failed list read falls back to the name pattern.
+  if(!catalog&&!validStr(input.rule_keyword)&&!input.law_id&&/\s/.test(validStr(input.query)||'')){try{catalog=await loadCatalog();}catch{}}
+  const normalized=normalizeLookupArguments(input,catalog);
+  return await hLookup(normalized.keyword,{
+    terms:normalized.terms,autoTerms:normalized.autoTerms,scopeQuery:validStr(input.query)||normalized.keyword,campus:input.campus,maxRules:input.max_rules,maxSections:input.max_sections,
+    maxChars:input.max_chars,includeHistory:input.include_history,explicitLawId:input.law_id||normalized.catalogRule?.lawId,catalogRule:normalized.catalogRule,
+    keywords:input.keywords,topicAsRuleKeyword,captureDocuments,
+  });
+}
+
+
 // === MCP 서버 팩토리 (stdio: 1회 / HTTP: 요청당 1회 — stateless) ===
 function createServer({profile=PROFILE}={}) {
 profile=normalizeProfile(profile);
@@ -1577,7 +1612,7 @@ const listedTools=()=>[
       campus:{type:'string',description:'업무 캠퍼스 맥락 all/seoul/wise. 공식 목록에는 캠퍼스 필터가 없어 전체 검색 후 적용범위를 확인합니다.',default:'all'},
       max_rules:{type:'number',description:'조회할 규정 수. 기본 1, 최대 3. 자연어 색인의 모호한 후보는 기본 1 요청에도 최대 3개 미확정 미리보기로 반환하며 selection은 실제 반환 개수를 따릅니다.',default:1},
       max_sections:{type:'number',description:'규정별 관련 블록 수. 기본 4, 최대 12. 자연어 색인 다중 미리보기의 기본 발췌는 3개입니다. 생략한 핵심어 동반 조회는 질문·핵심어로 따로 고른 누락 조문을 합계 최대 6개 자리 안에서 추가할 수 있습니다. 명시하면 이 추가를 하지 않습니다. 생략하면 2,000자 이하 본문은 문자 한도 안에서 전체 제공할 수 있습니다.',default:4},
-      max_chars:{type:'number',description:'규정별 최대 반환 글자 수. 기본 12000, 최대 30000. 자연어 색인의 다중 미리보기는 최대 6000.',default:12000},
+      max_chars:{type:'number',description:'기본 발췌의 규정별 최대 글자 수. 기본 12000, 최대 30000. 자연어 색인의 다중 미리보기 기본 발췌는 최대 6000. 직접 지정하면 질문만 조회의 추가 근거 보완을 하지 않습니다. 한도를 모두 생략한 자동 keywords 조회는 질문 근거를 별도 예산 안에서 덧붙일 수 있습니다.',default:12000},
       include_history:{type:'boolean',description:'최근 개정 연혁 5건 포함 여부',default:false},
     }},
     outputSchema:TOOL_OUTPUT_SCHEMA,
@@ -1773,33 +1808,17 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
       case 'search_finance_handbook': {const result=searchHandbook(a.query,{limit:a.limit});r=['ok','no_match'].includes(result.status)?success(result.results.map(x=>`${x.heading}\n${x.excerpt}`).join('\n\n')||'해당 해설을 찾지 못했습니다.',result):failure('HANDBOOK_'+result.status.toUpperCase(),result.notice||'해설서 조회를 완료하지 못했습니다.');break;}
       case 'review_finance_case': r=await hReviewFinanceCase(a); break;
       case 'lookup_dongguk_rule': {
-        let catalog=null, input=a, topicAsRuleKeyword=null;
-        // A rule_keyword sent with a question must be a rule's name. A topic word there ("병가") would be
-        // searched as a title and end in a list of candidates, so it joins the keywords and the question leads.
-        if(validStr(a.rule_keyword)&&validStr(a.query)&&!a.law_id&&indexStatus().available&&!requestCookie()){
-          try{catalog=await loadCatalog();}catch{}
-          const identity=catalog&&selectRuleCandidate(catalog,validStr(a.rule_keyword));
-          // A shortened rule name ("인사규정 시행세칙") that fits one title keeps the rule-name path. A bare topic
-          // word that happens to sit in one title ("기숙사", "취업") is still a topic word and goes to the index.
-          // Only a name the title contains counts; a longer name that merely contains a title is not that rule.
-          if(identity?.matchType==='partial'&&identity.candidates.length===1&&RULE_NAME_SUFFIX.test(String(a.rule_keyword).replace(/\s+/g,''))
-            &&normalizeText(identity.candidates[0].title).includes(normalizeText(validStr(a.rule_keyword)))){
-            input={...a,rule_keyword:identity.candidates[0].title};
-          } else if(identity&&identity.matchType!=='exact'){
-            topicAsRuleKeyword=validStr(a.rule_keyword);
-            // Topic words sent as terms help choose the rule too; terms with an article or appendix number stay excerpt-only.
-            const terms=validStr(a.terms), topicTerms=terms&&!articleSelectors(terms).length&&!appendixSelectors(terms).length?terms:null;
-            input={...a,rule_keyword:undefined,keywords:[validStr(a.keywords),topicAsRuleKeyword,topicTerms].filter(Boolean).join(', ').slice(0,KEYWORDS_MAX_CHARS)};
+        const documents=new Map();
+        r=await lookupFromArguments(a,documents);
+        const evidence=require('./question-evidence');
+        if(!requestCookie()&&evidence.eligible(a,r)) {
+          try {
+            const question=await lookupFromArguments({...a,keywords:undefined},documents);
+            r=evidence.preserve(r,question,documents,a.query);
+          } catch {
+            r=evidence.unavailable(r,'QUESTION_LOOKUP_FAILED');
           }
         }
-        // Only a question with several words can hide a spaced title; a failed list read falls back to the name pattern.
-        if(!catalog&&!validStr(input.rule_keyword)&&!input.law_id&&/\s/.test(validStr(input.query)||'')){try{catalog=await loadCatalog();}catch{}}
-        const normalized=normalizeLookupArguments(input,catalog);
-        r=await hLookup(normalized.keyword,{
-          terms:normalized.terms,autoTerms:normalized.autoTerms,scopeQuery:validStr(input.query)||normalized.keyword,campus:input.campus,maxRules:input.max_rules,maxSections:input.max_sections,
-          maxChars:input.max_chars,includeHistory:input.include_history,explicitLawId:input.law_id||normalized.catalogRule?.lawId,catalogRule:normalized.catalogRule,
-          keywords:input.keywords,topicAsRuleKeyword,
-        });
         break;
       }
       case 'compare_university_rules': {
