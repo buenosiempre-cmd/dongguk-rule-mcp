@@ -265,6 +265,11 @@ function extractReferences(text, resolver, { includeUnnumberedLaws = false, incl
     const pattern = new RegExp(`(?<![가-힣A-Za-z0-9])${escaped}\\s*(?:(?:을|를)\\s*(?:준용|적용)|에\\s*(?:따라|의거|의하여)|(?:으로|에서)\\s*정(?:한다|하는))`, 'gu');
     for (const m of source.matchAll(pattern)) {
       if (overlaps(m.index,m.index+m[0].length)) continue;
+      // Whitespace can be inside an unknown longer title (e.g. another
+      // institution's 규정). Require a grammatical boundary, not a suffix hit.
+      const before=source.slice(0,m.index).split('\n').pop();
+      if (!/^\s*[①-⑳]?\s*$/.test(before) && !/[,;:!?。]\s*$/.test(before)
+        && !/(?:^|[\s,;:])(?:[가-힣A-Za-z0-9·ㆍ]+(?:은|는|에는|에서는)|및|또는|위하여|따라|의하여|의거하여|근거하여)\s+$/.test(before)) continue;
       const resolved = resolver.classify(rule.title,false);
       if (!['dongguk_rule','same_rule'].includes(resolved.scope)) continue;
       push(m.index,m.index+m[0].length,rule.title,[],false,resolved);
@@ -274,7 +279,12 @@ function extractReferences(text, resolver, { includeUnnumberedLaws = false, incl
     const local = /제\s*(\d+)\s*조(?:\s*의\s*(\d+))?(?=\s*(?:제\s*\d+\s*항|에|의|를|을|에서|부터|까지|,|및|또는))/g;
     for (const m of source.matchAll(local)) {
       if (overlaps(m.index,m.index+m[0].length)) continue;
-      if (/(?:부\s*칙|별\s*표)\s*$/.test(source.slice(Math.max(0,m.index-12),m.index))) continue;
+      const prefix=source.slice(Math.max(0,m.index-80),m.index);
+      if (/(?:부\s*칙|별\s*표)\s*$/.test(prefix)) continue;
+      // An unresolved named document/abbreviation still owns the following
+      // article. Never reinterpret "시행령 제N조" as this university rule.
+      if (/(?:법률|법|시행령|시행규칙|규정|규칙|내규|세칙|지침|조례|고시|훈령|예규)[」』]?\s*$/.test(prefix)
+        && !/(?:^|\s)(?:이|본|같은)\s*(?:규정|규칙|내규|세칙)\s*$/.test(prefix)) continue;
       push(m.index,m.index+m[0].length,resolver.self.title,[{article:articleLabel(m[1],m[2]),paragraph:null}],false,
         {scope:'same_rule',target:{lawId:resolver.self.lawId,title:resolver.self.title},resolutionStatus:'local_article'});
     }

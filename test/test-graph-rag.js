@@ -58,6 +58,10 @@ function opts({ text = body, returned = text, content = targetBody, catalog = [s
   check(references('실험변상규정을 준용한다.',resolver).length===1,'shared extractor supports opt-in document citation');
   check(references('### 제2조(장비)\n장비를 관리한다.\n\n[2026.3.13. 제7조에서 제2조로 개정·이동]',resolver).length===0,'editorial history is not a citation');
   check(references('### 제2조(장비)\n장비 분실은 제7조에 따른다.\n\n[2026.3.13. 제6조에서 제2조로 이동]',resolver).map(x=>x.article).join(',')==='제7조','real local reference kept while history removed');
+  check(references('타기관 실험변상규정을 준용한다.',resolver).length===0,'unknown longer title is not a catalog suffix');
+  check(references('시행령 제7조에 따라 장비를 관리한다.',resolver).length===0,'unresolved external abbreviation is not local');
+  check(references('동법 제7조에 따른다.',resolver).length===0,'unresolved law anaphora is not local');
+  check(references('이 규정 제7조에 따른다.',resolver).some(x=>x.scope==='same_rule'&&x.article==='제7조'),'explicit self reference');
 
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'graph-rag-'));
   try {
