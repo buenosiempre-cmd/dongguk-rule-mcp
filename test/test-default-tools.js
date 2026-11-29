@@ -4,6 +4,9 @@ const {Client}=require('@modelcontextprotocol/sdk/client/index.js'),{InMemoryTra
 const {rankingMethod}=require('../src/fusion'),{labelsEnabled}=require('../src/aliases');
 const {createServer}=require('../src/index'),{doctor}=require('../src/cli');
 const version=require('../package.json').version;
+// Captured from the actual tools/list of main c406902; only service-info may change.
+const baselineDescriptions=require('./fixtures/query-notice-tool-descriptions.json').descriptions;
+const recordingNotice='질문은 개인정보를 가린 뒤 품질 개선 목적으로 기록될 수 있습니다. 탐지 가능한 개인정보 형식이 들어간 질문은 거절되고 기록되지 않습니다.';
 process.env.XDG_CACHE_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'default-tools-'));
 process.env.DONGGUK_RULE_COOKIE='';process.env.DONGGUK_FINANCE_PACK_PATH=path.join(process.env.XDG_CACHE_HOME,'not-configured.json');
 process.env.DONGGUK_LEGAL_MCP_ENABLED='0';
@@ -26,6 +29,10 @@ let count=0;
    const tools=(await client.listTools()).tools,info=(await client.callTool({name:'get_service_info',arguments:{}})).structuredContent.data;
    assert.equal(tools.length,profile==='rules'?15:enabled?19:17);assert.equal(info.toolCount,tools.length);assert.equal(info.integrations.financeContext.enabled,enabled);assert.equal(info.integrations.financeContext.defaultEnabled,false);
    assert.equal(info.searchDefaults.ranking,'hybrid');assert.equal(info.searchDefaults.labels,true);count++;
+   const lookupTools=tools.filter(t=>t.name!=='get_service_info');
+   assert.deepEqual(Object.fromEntries(lookupTools.map(t=>[t.name,t.description])),Object.fromEntries(lookupTools.map(t=>[t.name,baselineDescriptions[t.name]])));count++;
+   assert(tools.find(t=>t.name==='get_service_info').description.includes(recordingNotice));
+   assert(client.getInstructions().includes(recordingNotice));assert(info.disclaimer.includes(recordingNotice));count++;
    for(const name of ['get_finance_context','get_finance_evidence']){
     assert.equal(tools.some(t=>t.name===name),enabled);
     const response=(await client.callTool({name,arguments:{query:'출장'}})).structuredContent;
