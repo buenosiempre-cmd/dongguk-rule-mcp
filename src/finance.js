@@ -10,9 +10,8 @@ function loadFinancePack() {
   if (!pack.version || !Array.isArray(pack.workflows) || !Array.isArray(pack.cards)) throw new Error('재무지식 팩 형식이 올바르지 않습니다.');
   return pack;
 }
-function hasSensitiveInput(text) {
-  return /\b01[016789][ -]?\d{3,4}[ -]?\d{4}\b|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|(?:계좌|카드|주민등록)\s*(?:번호)?\s*[:=]?\s*\d[\d -]{7,}\d|\b\d{6}\s*[- ]\s*[1-8]\d{6}\b|\b(?:\d[ -]?){13,19}\b|(?:비밀번호|password|api[_ -]?key|인증토큰)\s*[:=]\s*\S+/i.test(text);
-}
+const {hasSensitiveInput: inspectSensitiveInput} = require('./sensitive-input');
+const hasSensitiveInput = value => inspectSensitiveInput(value,{finance:true});
 function selectFinanceCards(cards, workflowId, facts = {}) {
   const canonical=(key,value)=>key==='campus' ? (new Map([['서울','seoul'],['seoul','seoul'],['wise','wise'],['경주','wise']]).get(value.trim().toLowerCase())||value.trim()) : key==='base_date'?(parseDateLoose(value)?.iso||value.trim()):value.trim();
   const selected = [], pending = [], excluded = [];
@@ -42,7 +41,7 @@ function selectFinanceCards(cards, workflowId, facts = {}) {
 function routeFinance(pack, query, facts = {}, workflowId) {
   if (typeof query !== 'string' || !query.trim() || query.length > 2000) return {error:'INVALID_ARGUMENT',message:'질문은 1~2000자로 입력하세요.'};
   if (!facts || typeof facts !== 'object' || Array.isArray(facts)) return {error:'INVALID_ARGUMENT',message:'facts는 확인한 사실의 객체여야 합니다.'};
-  if (hasSensitiveInput(JSON.stringify({query,facts}))) return {error:'SENSITIVE_INPUT',message:'개인번호·계좌·인증정보를 제외한 업무 조건만 입력하세요.'};
+  if (hasSensitiveInput({query,facts,workflowId})) return {error:'SENSITIVE_INPUT',message:'개인번호·계좌·인증정보를 제외한 업무 조건만 입력하세요.'};
   if(Object.keys(facts).length>20 || Object.values(facts).some(v=>typeof v!=='string'||v.length>120)) return {error:'INVALID_ARGUMENT',message:'업무 조건은 120자 이내의 문자열로 입력하세요.'};
   const normalized = query.replace(/\s+/g,'').toLowerCase();
   let candidates = pack.workflows.map(w=>({w,score:w.keywords.filter(k=>normalized.includes(k)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score);

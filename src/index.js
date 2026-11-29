@@ -110,7 +110,7 @@ const HTTP_PORT = Number(argOf('--port') || process.env.DONGGUK_MCP_PORT || 3845
 const HTTP_HOST = argOf('--host') || process.env.DONGGUK_MCP_HOST || '127.0.0.1';
 const AUTH_TOKEN = (argOf('--token') || process.env.DONGGUK_MCP_TOKEN || '').trim();
 
-const { loadFinancePack, routeFinance, getFinanceContext, hasSensitiveInput } = require('./finance.js');
+const { loadFinancePack, routeFinance, getFinanceContext } = require('./finance.js');
 const {searchHandbook}=require('./handbook.js');
 const {selectPractice}=require('./practice.js');
 const {reviewFinanceCase,formatFinanceReview}=require('./finance-desk.js');
@@ -1757,11 +1757,12 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
   const name = req.params.name;
   const a = req.params.arguments || {};   // [하드닝] arguments 누락 방어
   try{
+    const gate=require('./sensitive-input');
+    if(gate.blocksToolInput(name,a)) return serializeOutcome(gate.hasSensitiveInput(name)?'unknown':name,failure('SENSITIVE_INPUT',gate.MESSAGE));
     // Some clients send the comma list as an array; it is checked as the same text.
     if(Array.isArray(a.keywords)&&a.keywords.every(item=>typeof item==='string')) a.keywords=a.keywords.join(', ');
     if(a.keywords!==undefined&&a.keywords!==null&&typeof a.keywords!=='string') return serializeOutcome(name,failure('INVALID_ARGUMENT','keywords는 쉼표로 구분한 문자열이어야 합니다. 예: "분실, 변상"'));
     if(typeof a.keywords==='string'&&a.keywords.length>KEYWORDS_MAX_CHARS) return serializeOutcome(name,failure('INVALID_ARGUMENT',`keywords는 ${KEYWORDS_MAX_CHARS}자 이내로 입력하세요. 핵심 명사 2~6개면 충분합니다.`));
-    if(['query','keyword','rule_keyword','terms','keywords','text','grep','topic'].some(key=>typeof a[key]==='string'&&hasSensitiveInput(a[key]))) return serializeOutcome(name,failure('SENSITIVE_INPUT','개인번호·계좌·인증정보를 제거한 업무 질문만 입력하세요.'));
     for(const [key,min,max] of [['limit',1,50],['offset',0,500],['top',1,10],['per_doc',1,100],['head',1,10000]]){if(a[key]!==undefined&&(!Number.isInteger(a[key])||a[key]<min||a[key]>max))return serializeOutcome(name,failure('INVALID_ARGUMENT',`${key}는 ${min}~${max} 범위 정수여야 합니다.`));}
     if(a.include_appendices!==undefined&&typeof a.include_appendices!=='boolean')return serializeOutcome(name,failure('INVALID_ARGUMENT','include_appendices는 boolean이어야 합니다.'));
     if(!availableTool(name)) return serializeOutcome(name,failure('TOOL_NOT_AVAILABLE',profile!=='finance'?'공통 규정 프로필에서는 내부 재무 기능을 제공하지 않습니다.':'재무 업무 컨텍스트 도구는 기본으로 꺼져 있습니다. 운영자가 DONGGUK_FINANCE_CONTEXT_ENABLED=1을 설정해야 사용할 수 있습니다.'));
@@ -1789,6 +1790,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
         data.integrations.universityComparison={configured:comparisonEnabled(),defaultEnabled:true,optOutEnv:'DONGGUK_UNIVERSITY_COMPARISON_ENABLED=0',snuKeyConfigured:Boolean((process.env.DONGGUK_LAWGO_OC||'').trim()),snuKeyEnv:'DONGGUK_LAWGO_OC',tool:'compare_university_rules',totalTimeoutMs:require('./university-rules').TOTAL_TIMEOUT_MS,excludedRules:{response:'columns[].excludedRules',reason:'REPEALED_TITLE'},repealReview:{response:'columns[].repealReview',reason:'REPEAL_MARKER_UNCONFIRMED',retained:true},topicMatch:{scope:'finance_topics_without_issue_frame',response:'columns[].articles[].topicMatch',basis:['heading','body','weak'],extraRequests:0},issueFrames:require('./university-rules').FRAMES.map(f=>({topic:f.topic,label:f.label,slots:f.slots.length}))};
         data.integrations.lawLink={configured:!lawGuide,state:lawGuide?lawGuide.state:'ready',defaultEnabled:true,...(lawGuide?{setup:{env:lawGuide.env,ocApplyUrl:lawGuide.ocApplyUrl},notice:lawGuide.message}:{}),tool:'get_rule_references',argument:'include_law_text',upperLawTool:'get_rule_upper_laws',upperLawComparison:{argument:'include_text',response:'comparison',ruleSource:'HTML 본문',lawSource:'현행 법령 조문',...require('./upper-law-comparison').LIMITS}};
         data.privacy.queryLog=require('./query-log').queryLogInfo();
+        data.privacy.inputGate={enabled:true,scope:'모든 도구 인자의 문자열·중첩 값',rejectedQuestionLogged:false,notice:'탐지 가능한 개인번호·연락처·계좌·카드·인증값 형식은 조회 전에 거절합니다. 이름·사건 경위와 모호한 숫자는 완전 탐지하지 못합니다. 민감 정보를 입력하지 마세요.'};
         data.privacy.privatePacksConfigured=profile==='finance'&&['DONGGUK_FINANCE_PACK_PATH','DONGGUK_HANDBOOK_PACK_PATH','DONGGUK_PRACTICE_PACK_PATH'].some(key=>Boolean(process.env[key]));
         r=success([
           '동국 규정 MCP 서비스 정보',
@@ -1810,6 +1812,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
           '- 타대학 비교(compare_university_rules): '+(data.integrations.universityComparison.configured?'켜짐':'운영자가 끔(DONGGUK_UNIVERSITY_COMPARISON_ENABLED=0)')+' / 서울대 조회 키(DONGGUK_LAWGO_OC): '+(data.integrations.universityComparison.snuKeyConfigured?'있음':'없음(서울대만 건너뜀, https://open.law.go.kr 에서 신청)'),
           '- jointWorkflows: '+(data.integrations.jointWorkflows.join(', ')||'없음'),
           '- privatePacksConfigured: '+data.privacy.privatePacksConfigured,
+          '- 개인정보 입력: '+data.privacy.inputGate.notice,
           '- 검색어 저장: '+(data.privacy.queryLog.enabled?'켜짐':'꺼짐')+' — '+data.privacy.queryLog.notice,
           '- fullTextIndex: '+(data.fullTextIndex.available?`${data.fullTextIndex.indexedRules}/${data.fullTextIndex.totalRules}개 규정, ${data.fullTextIndex.indexedAt}${data.fullTextIndex.stale?' (오래됨)':''}`:'없음(공식 사이트 검색 사용)'),
           '',

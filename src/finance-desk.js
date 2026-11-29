@@ -1,6 +1,7 @@
 'use strict';
 const {parseDateLoose} = require('./timeline.js');
-const {hasSensitiveInput} = require('./finance.js');
+const {hasSensitiveInput: inspectSensitiveInput} = require('./sensitive-input');
+const hasSensitiveInput = value => inspectSensitiveInput(value,{finance:true});
 const {findAccountCandidates}=require('./accounts.js');
 const {ruleNameFromQuery}=require('./lookup.js');
 const {prepareJointWorkflow,JOINT_FACT_LABELS}=require('./joint-workflows.js');
@@ -32,7 +33,7 @@ const UNIT_ALIASES = new Map([
 function prepareFinanceCase({query, text='', facts={}} = {}) {
   if (typeof query !== 'string' || !query.trim() || query.length>2000 || typeof text!=='string' || text.length>20000) return {error:'INVALID_ARGUMENT',message:'질문은 1~2000자, 검토할 본문은 20000자 이내로 입력하세요.'};
   if (!facts || typeof facts!=='object' || Array.isArray(facts) || Object.keys(facts).some(k=>!Object.hasOwn(FACT_LABELS,k)) || Object.values(facts).some(v=>typeof v!=='string'||v.length>120)) return {error:'INVALID_ARGUMENT',message:'확인한 업무 조건만 120자 이내의 문자열로 입력하세요.'};
-  if (hasSensitiveInput(JSON.stringify({query,text,facts}))) return {error:'SENSITIVE_INPUT',message:'개인번호·계좌·인증정보를 제외한 업무 내용만 입력하세요.'};
+  if (hasSensitiveInput({query,text,facts})) return {error:'SENSITIVE_INPUT',message:'개인번호·계좌·인증정보를 제외한 업무 내용만 입력하세요.'};
   const known = Object.fromEntries(Object.entries(facts).map(([k,v])=>[k,v.trim()]).filter(([,v])=>v&&!UNKNOWN.test(v)));
   const basis = Object.fromEntries(Object.keys(known).map(k=>[k,'provided_fact']));
   const queryText = query+'\n'+text;
