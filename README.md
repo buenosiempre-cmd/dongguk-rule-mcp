@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/tag/v0.15.17"><img alt="버전 0.15.17" src="docs/assets/badges/version.svg"></a>
+  <a href="https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/tag/v0.15.18"><img alt="버전 0.15.18" src="docs/assets/badges/version.svg"></a>
   <a href="LICENSE"><img alt="MIT 라이선스" src="docs/assets/badges/license.svg"></a>
   <a href="https://github.com/buenosiempre-cmd/dongguk-rule-mcp/actions/workflows/ci.yml"><img alt="CI: MCP regression" src="https://github.com/buenosiempre-cmd/dongguk-rule-mcp/actions/workflows/ci.yml/badge.svg"></a>
 </p>
@@ -223,7 +223,7 @@ url = "https://dgu.kr-univ-rules.com/mcp/rules"
 
 </details>
 
-인터넷으로 MCP에 연결할 수 있는지는 앱·요금제·기관 정책에 따라 다릅니다. 같은 인터넷 접속 주소에서는 1분에 60회, 하루에 1,000회까지 쓸 수 있습니다.
+인터넷으로 MCP에 연결할 수 있는지는 앱·요금제·기관 정책에 따라 다릅니다. 같은 인터넷 접속 주소에서는 1분에 60회까지 쓸 수 있습니다(공용 주소의 하루 한도는 2026-11-29부터 없습니다).
 
 내 PC에 직접 설치하는 방법, 재무 업무용 기능(구성원 전용), 운영자 설정은 [참고 문서](docs/REFERENCE.md#개인-설치)와 [구성원 가이드](docs/COP_GUIDE.md)에 있습니다.
 
