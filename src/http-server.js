@@ -4,7 +4,7 @@
 // credential identifiers are written to logs or returned by the status API.
 const http = require('http');
 const { createUsageLog } = require('./usage-log');
-const { createQueryLog } = require('./query-log');
+const { createQueryLog, withQueryLog } = require('./query-log');
 const crypto = require('crypto');
 const fs = require('fs');
 const net = require('net');
@@ -143,7 +143,7 @@ function readBody(req, { maxBodyBytes, bodyTimeoutMs }) {
 function createHttpServer(options = {}) {
   const config = validateConfiguration(options);
   const usageLog = createUsageLog({ dir: config.usageLogDir });
-  const queryLog = createQueryLog({ dir: config.queryLogDir });
+  const queryLog = createQueryLog({ dir: config.queryLogDir, storage: options.queryLogStorage });
   // File duplicates have already been rejected. The separately configured
   // legacy token is appended last and deliberately retains administrator and
   // all-endpoint access if its digest also occurs in the member token file.
@@ -309,7 +309,8 @@ function createHttpServer(options = {}) {
       // Keep the slot until the handler actually settles, even if its client
       // disconnects. Closing the SDK transport early strands JSON promises and
       // permits canceled clients to start unbounded background work.
-      await transport.handleRequest(req, res, body);
+      if (body.params?.name === 'get_service_info') await queryLog?.refresh();
+      await withQueryLog(queryLog, () => transport.handleRequest(req, res, body));
       counters.completed++;
     } catch (error) {
       rejectRequest(req, res, error);
@@ -330,6 +331,7 @@ function createHttpServer(options = {}) {
     peakActiveRequests: peakActive, peakQueuedRequests: peakQueued,
     limits: { maxConcurrent: config.maxConcurrent, maxQueue: config.maxQueue, rateLimitPerMinute: config.rateLimitPerMinute, rateLimitPerDay: config.rateLimitPerDay, trackedClients: limiter.size(), maxBodyBytes: config.maxBodyBytes, bodyTimeoutMs: config.bodyTimeoutMs, queueTimeoutMs: config.queueTimeoutMs },
     counters: { ...counters },
+    queryLog: queryLog?.info() || { enabled: false, configured: false, suspensionCode: null },
   });
   httpServer.shutdown = () => {
     if (shutdownPromise) return shutdownPromise;
@@ -350,6 +352,7 @@ function createHttpServer(options = {}) {
     return shutdownPromise;
   };
   httpServer.flushUsageLog = () => usageLog?.flush() || Promise.resolve();
+  httpServer.queryLogStatus = () => queryLog?.info() || { enabled: false, configured: false, suspensionCode: null };
   httpServer.flushQueryLog = () => queryLog?.flush() || Promise.resolve();
   return httpServer;
 }
