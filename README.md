@@ -11,13 +11,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/tag/v0.15.19"><img alt="버전 0.15.19" src="docs/assets/badges/version.svg"></a>
+  <a href="https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/tag/v0.15.20"><img alt="버전 0.15.20" src="docs/assets/badges/version.svg"></a>
   <a href="LICENSE"><img alt="MIT 라이선스" src="docs/assets/badges/license.svg"></a>
   <a href="https://github.com/buenosiempre-cmd/dongguk-rule-mcp/actions/workflows/ci.yml"><img alt="CI: MCP regression" src="https://github.com/buenosiempre-cmd/dongguk-rule-mcp/actions/workflows/ci.yml/badge.svg"></a>
 </p>
 
 > 동국대학교의 공식 서비스가 아닌 개인 운영 도구입니다. 공개 규정 원문([rule.dongguk.edu](https://rule.dongguk.edu/))을 조회해 전달하며, 최종 판단은 공식 원문과 소관 부서 해석을 따르세요.  
 > <em>Read-only MCP for Dongguk University regulations. Not an official university service.</em>
+
+> **질문 기록 안내:** 질문은 개인정보 가림 처리를 거쳐 품질 개선 목적으로 기록될 수 있습니다. 입력 관문이 주민등록번호·연락처·계좌·인증값 등의 형식을 민감 입력으로 판정하면 질문을 거절하고 기록하지 않습니다. 일부 형식(구분 기호 없는 전화번호 모양 등)은 거절하지 않고 기록에서만 가립니다. 이름·사건 서술은 자동으로 걸러지지 않으니 질문에 넣지 마세요.
 
 ## 왜 써야 하나요
 
@@ -258,7 +260,9 @@ url = "https://dgu.kr-univ-rules.com/mcp/rules"
 동국대 규정을 읽는 도구입니다. 다른 대학과 나란히 보는 기능에는 공개 규정을 읽을 수 있는 대학 19곳이 들어 있습니다. 출처는 [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md)에 있습니다. [19개 대학·5개 주제 점검표](docs/UNIVERSITY_AUDIT_20261128.md)처럼 대학마다 탐색 가능한 범위와 시행일 확인 정도가 다릅니다. 제목 앞·끝에 괄호나 날짜로 폐지 상태가 표시된 규정은 비교에서 제외합니다. 낱말만으로 구분하기 어려우면 후보를 유지하고 폐지 표시 의심을 알립니다.
 
 **질문 내용이 저장되나요?**  
-운영자가 켠 서버에서만 검색 품질 개선을 위해 검색어를 저장합니다. 민감 입력으로 거절한 호출과 응답 판독 실패 호출은 질문 행을 저장하지 않습니다. 통과한 질문도 형식별 가림 후 최대 200문자와 말줄임표까지만 기록하며, IP·계정·답변 본문은 저장하지 않습니다. 보관 기준은 기본 365일이지만 자동 파기 예약은 없고 별도 월별 정리가 필요합니다. 이름이나 사건 내용은 질문에 넣지 마세요. 저장 여부는 `get_service_info`의 `검색어 저장` 줄에서 확인합니다. 자세한 내용은 [docs/QUERY_LOG.md](docs/QUERY_LOG.md)에 있습니다.
+질문은 개인정보 가림 처리를 거쳐 품질 개선 목적으로 기록될 수 있습니다. 입력 관문이 주민등록번호·연락처·계좌·인증값 등의 형식을 민감 입력으로 판정하면 질문을 거절하고 기록하지 않습니다. 일부 형식(구분 기호 없는 전화번호 모양 등)은 거절하지 않고 기록에서만 가립니다. 운영자가 기록을 켠 서버에만 해당하며, 응답 판독 실패 호출도 기록하지 않습니다. 통과한 질문은 형식별 가림 후 제한된 길이로 기록하며, IP·계정·답변 본문은 질문기록에 저장하지 않습니다. 실제 기록 여부와 보관 기준은 `get_service_info`의 질문기록 안내에서 확인합니다. 이름·사건 서술은 자동으로 걸러지지 않으니 질문에 넣지 마세요. 자세한 내용은 [docs/QUERY_LOG.md](docs/QUERY_LOG.md)에 있습니다.
+
+운영 설정에 따라 가린 기록을 운영자 비공개 노션에 보관할 수 있습니다. 가린 질문에도 이름·사건 서술은 남을 수 있으며, 외부 서비스 관리자의 접근, 공유 설정 실수, 휴지통·백업 사본까지 이 도구가 통제하지는 못합니다. 같은 OS 계정의 다른 프로세스도 파일 권한만으로 차단하지 못합니다.
 
 ## 더 읽기
 

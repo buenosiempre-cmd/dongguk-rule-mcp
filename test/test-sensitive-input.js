@@ -46,16 +46,17 @@ for(const length of [24,128,255,256,257,300,512,1000,1999,2000,2001,4097]){
  check('entire long mixed token masked',()=>assert.deepEqual(gate.maskSensitiveText(token),{text:'[비밀값]',masked:['secret']}));
  check('stored and re-masked token never exposes prefix',()=>{
   assert.equal(maskQuery(token).text,'[비밀값]');
-  const {sanitize}=require('../scripts/sync-query-log-notion');
-  assert.equal(sanitize({ts:'synthetic',query:token,topRule:token}).query,'[비밀값]');
-  assert.equal(sanitize({ts:'synthetic',query:token,topRule:token}).topRule,'[비밀값]');
+  const {sanitizeEntry}=require('../scripts/sync-query-log-notion');
+  const sanitize=r=>sanitizeEntry({schemaVersion:1,id:require('node:crypto').randomUUID(),ts:new Date().toISOString(),tool:'search_rule',...r});
+  assert.equal(sanitize({query:token,topRule:token}).query,'[비밀값]');
+  assert.equal(sanitize({query:token,topRule:token}).topRules[0].title,'[비밀값]');
  });
 }
 for(const token of ['a'.repeat(2000)+'1','1'+'a'.repeat(2000),'x7'.repeat(1200)])
  check('token classification precedes original 2000-unit cutoff',()=>{
   assert.equal(maskQuery(token).text,'[비밀값]');
   assert.equal(maskQuery(token).truncated,true);
-  assert.equal(require('../scripts/sync-query-log-notion').sanitize({ts:'synthetic',query:token}).query,'[비밀값]');
+  assert.equal(require('../scripts/sync-query-log-notion').sanitizeEntry({schemaVersion:1,id:require('node:crypto').randomUUID(),ts:new Date().toISOString(),tool:'search_rule',query:token}).query,'[비밀값]');
  });
 check('nested wide masks and unicode retain no long token suffix',()=>assert.equal(gate.maskSensitiveText('Ⅰ password: user@example.com/'+ 'x7'.repeat(150)+' Ⅳ').text,'Ⅰ [비밀값] Ⅳ'));
 check('short mixed identifier boundary retained',()=>assert.equal(gate.maskSensitiveText('a1'+'b'.repeat(21)).text,'a1'+'b'.repeat(21)));

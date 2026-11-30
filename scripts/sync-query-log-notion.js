@@ -1,179 +1,264 @@
+#!/usr/bin/env node
 'use strict';
-// Uploads the local question log (DONGGUK_MCP_QUERY_LOG_DIR/queries-YYYY-MM.jsonl)
-// to a Notion database. Runs outside the MCP request path (cron/LaunchAgent).
-// Token: NOTION_QUERY_LOG_TOKEN (env only, never printed). Database: NOTION_QUERY_LOG_DATABASE_ID or --database-id.
-// Duplicate prevention: per-file byte offset in a 0600 state file, advanced after each created page.
+// No HTTP server imports this command. All remote I/O is explicitly operator-run.
 const fs = require('node:fs');
 const path = require('node:path');
-const { pruneQueryLog, retentionDays, maskQuery } = require('../src/query-log');
-const { validateQuestions } = require('./evaluate-natural-language');
-
-const NOTION_VERSION = '2022-06-28';
-const API = 'https://api.notion.com/v1';
-const PROPS = Object.freeze({ question: '질문', at: '시각', tool: '도구', endpoint: '경로', result: '결과', count: '결과 건수', rule: '찾은 규정', duration: '소요시간(ms)', quality: '답 품질', memo: '메모', expected: '정답 규정', id: '로그 ID' });
-const ENDPOINT_LABELS = { '/mcp/rules': '공개(/mcp/rules)', '/mcp': '회원(/mcp)' };
-
-function parse(argv) {
-  const o = { max: 500, dryRun: false, prune: false, pruneNotion: false };
+const { promisify } = require('node:util');
+const execFile = promisify(require('node:child_process').execFile);
+const { store, fail, assertFile, checkACL, UUID, safeCode } = require('../src/query-log-storage');
+const { maskQuery, QUERY_FIELDS, RESULT_CODES, SEARCH_MODES } = require('../src/query-log');
+const { blocksToolInput } = require('../src/sensitive-input');
+const { safeTime, retentionDays, DAY, tombstones, pruneQueryLog, deleteLocal } = require('../src/query-log-maintenance');
+const PROPS = Object.freeze({ id: '행 ID', ts: '시각', query: '가린 질문', keywords: '가린 핵심어', tool: '도구', topRules: '찾은 규정·조문', status: '결과 상태', durationMs: '응답 시간(ms)', searchMode: '검색 방식', version: '버전' });
+const TYPES = Object.freeze({ id: 'rich_text', ts: 'date', query: 'title', keywords: 'rich_text', tool: 'select', topRules: 'rich_text', status: 'select', durationMs: 'number', searchMode: 'select', version: 'rich_text' });
+const ARCHIVED = 'notion-archived-ids.json';
+const LEDGER = 'notion-sent-ids.json', STATUS = 'notion-sync-status.json', PRUNE_STATUS = 'notion-prune-status.json';
+const NOTION_CODES = new Set(['NOTION_NOT_CONFIGURED','NOTION_CREDENTIALS_UNSAFE','NOTION_SCHEMA','NOTION_4XX','NOTION_RETRY_EXHAUSTED','NOTION_DEADLINE','NOTION_CREATE_UNCERTAIN','NOTION_RESPONSE','INVALID_OPTIONS','INVALID_IDS']);
+const RESULT_ERROR_CODES = new Set([...RESULT_CODES].filter(code => /^[A-Z_]+$/.test(code)));
+const codeOf = e => NOTION_CODES.has(e?.code) ? e.code : safeCode(e);
+function parseArgs(argv, env = process.env) {
+  const o = { dir: env.DONGGUK_MCP_QUERY_LOG_DIR || '', max: 500, dryRun: false, mode: 'sync', ids: [], notion: false };
+  const seen = new Set();
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i], next = () => { const v = argv[++i]; if (v === undefined || v.startsWith('--')) throw new Error('MISSING_VALUE ' + a); return v; };
-    if (a === '--dir') o.dir = next();
-    else if (a === '--database-id') o.databaseId = next();
-    else if (a === '--state') o.state = next();
-    else if (a === '--max') { o.max = Number(next()); if (!Number.isInteger(o.max) || o.max < 1 || o.max > 10000) throw new Error('INVALID_MAX'); }
-    else if (a === '--dry-run') o.dryRun = true;
-    else if (a === '--prune') o.prune = true;
-    else if (a === '--prune-notion') o.pruneNotion = true;
-    else if (a === '--export-wrong') o.exportWrong = next();
-    else throw new Error('UNKNOWN_OPTION ' + a);
+    const flag = argv[i];
+    if (seen.has(flag) && flag !== '--id') throw fail('INVALID_OPTIONS');
+    seen.add(flag);
+    if (['--dir','--max','--id'].includes(flag)) {
+      const value = argv[++i]; if (!value || value.startsWith('--')) throw fail('INVALID_OPTIONS');
+      if (flag === '--id') o.ids.push(value);
+      else o[flag.slice(2)] = flag === '--max' ? Number(value) : value;
+    } else if (flag === '--dry-run') o.dryRun = true;
+    else if (['--prune','--prune-notion','--delete'].includes(flag)) {
+      if (o.mode !== 'sync') throw fail('INVALID_OPTIONS'); o.mode = flag.slice(2);
+    } else if (flag === '--notion') o.notion = true;
+    else throw fail('INVALID_OPTIONS'); // Includes removed --export-wrong, --state, --database-id.
   }
+  if (!path.isAbsolute(o.dir) || !Number.isSafeInteger(o.max) || o.max < 1 || o.max > 10000 || (o.mode === 'delete') !== Boolean(o.ids.length) || o.ids.some(id => !UUID.test(id)) || (o.notion && o.mode !== 'delete')) throw fail('INVALID_OPTIONS');
   return o;
 }
-
-const text = (value, max = 2000) => [{ type: 'text', text: { content: String(value).slice(0, max) } }];
-const select = value => value ? { select: { name: String(value).replace(/,/g, ' ').slice(0, 100) } } : { select: null };
-
+function sanitizeEntry(entry) {
+  if (![1, 2].includes(entry?.schemaVersion) || !UUID.test(entry?.id) || !Number.isFinite(Date.parse(entry?.ts)) || !Object.hasOwn(QUERY_FIELDS, entry?.tool) || typeof entry?.query !== 'string') return null;
+  if (entry.resultStatus === 'SENSITIVE_INPUT' || entry.errorCode === 'SENSITIVE_INPUT') return null;
+  const keywords = typeof entry.keywords === 'string' ? entry.keywords : '';
+  if (blocksToolInput(entry.tool, { [QUERY_FIELDS[entry.tool][0]]: entry.query, ...(keywords ? { keywords } : {}) })) return null;
+  const query = maskQuery(entry.query).text;
+  if (!query) return null;
+  const titles = Array.isArray(entry.topRules) ? entry.topRules : entry.topRule ? [{ title: entry.topRule }] : [];
+  const topRules = titles.slice(0, 3).filter(r => typeof r?.title === 'string').map(r => ({ title: maskQuery(r.title, { maxChars: 100 }).text, article: typeof r.article === 'string' && /^제\d{1,5}조(?:의\d{1,5})?$/.test(r.article) ? r.article : null }));
+  // Local resultStatus mixes evidence quality and error codes. Only use its
+  // allowlisted error code when the call itself failed; never upload evidence quality.
+  const errorCode = entry.status === 'error' ? entry.resultStatus ?? entry.errorCode : null;
+  return { id: entry.id, ts: new Date(entry.ts).toISOString(), query, keywords: maskQuery(keywords).text, tool: entry.tool, topRules,
+    status: entry.status === 'ok' ? 'ok' : 'error',
+    resultCount: Number.isSafeInteger(entry.resultCount) && entry.resultCount >= 0 ? entry.resultCount : null,
+    errorCode: RESULT_ERROR_CODES.has(errorCode) ? errorCode : 'ERROR',
+    durationMs: Number.isFinite(entry.durationMs) && entry.durationMs >= 0 ? Math.min(Math.floor(entry.durationMs), 86400000) : 0,
+    searchMode: SEARCH_MODES.has(entry.searchMode) ? entry.searchMode : null,
+    version: typeof entry.version === 'string' && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(entry.version) ? entry.version : 'unknown' };
+}
+const rich = text => text ? [{ type: 'text', text: { content: text } }] : [];
 function toProperties(entry) {
-  return {
-    [PROPS.question]: { title: text(entry.query, 300) },
-    [PROPS.at]: { date: { start: entry.ts } },
-    [PROPS.tool]: select(entry.tool),
-    [PROPS.endpoint]: select(ENDPOINT_LABELS[entry.endpoint] || entry.endpoint),
-    [PROPS.result]: select(entry.resultStatus || entry.status),
-    [PROPS.count]: { number: Number.isFinite(entry.resultCount) ? entry.resultCount : null },
-    [PROPS.rule]: { rich_text: entry.topRule ? text(entry.topRule, 200) : [] },
-    [PROPS.duration]: { number: Number.isFinite(entry.durationMs) ? entry.durationMs : null },
-    [PROPS.quality]: select('미검토'),
-    [PROPS.id]: { rich_text: text(entry.id || '', 64) },
-  };
+  const e = sanitizeEntry(entry); if (!e) throw fail('LOG_STATE_INVALID');
+  const status = e.status === 'ok' ? (e.resultCount === 0 ? 'NOT_FOUND' : 'ok') : e.errorCode;
+  return { [PROPS.id]: { rich_text: rich(e.id) }, [PROPS.ts]: { date: { start: e.ts } }, [PROPS.query]: { title: rich(e.query) }, [PROPS.keywords]: { rich_text: rich(e.keywords) }, [PROPS.tool]: { select: { name: e.tool } }, [PROPS.topRules]: { rich_text: rich(e.topRules.map(r => r.title + (r.article ? ' ' + r.article : '')).join('\n')) }, [PROPS.status]: { select: { name: status } }, [PROPS.durationMs]: { number: e.durationMs }, [PROPS.searchMode]: { select: e.searchMode ? { name: e.searchMode } : null }, [PROPS.version]: { rich_text: rich(e.version) } };
 }
-
-// Re-mask on upload too, so rows written by older/other builds cannot carry raw numbers.
-function sanitize(entry) {
-  if (!entry || typeof entry !== 'object' || typeof entry.query !== 'string' || typeof entry.ts !== 'string') return null;
-  return { ...entry, query: maskQuery(entry.query).text, topRule: typeof entry.topRule === 'string' ? maskQuery(entry.topRule, { maxChars: 100 }).text : null };
-}
-
-function notionClient({ token, fetchImpl, sleep }) {
-  return async function request(method, url, body) {
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const res = await fetchImpl(API + url, { method, headers: { Authorization: `Bearer ${token}`, 'Notion-Version': NOTION_VERSION, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
-      if (res.status === 429 || res.status >= 500) { await sleep(Math.min(30, Number(res.headers?.get?.('retry-after')) || 2 ** attempt) * 1000); continue; }
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(`NOTION_${res.status}_${typeof json.code === 'string' ? json.code : 'error'}`);
-      return json;
-    }
-    throw new Error('NOTION_RETRY_EXHAUSTED');
-  };
-}
-
-async function readState(file) {
-  try { const s = JSON.parse(await fs.promises.readFile(file, 'utf8')); return s && typeof s.files === 'object' ? s : { version: 1, files: {} }; }
-  catch (e) { if (e.code === 'ENOENT') return { version: 1, files: {} }; throw new Error('STATE_UNREADABLE'); }
-}
-async function writeState(file, state) {
-  const tmp = file + '.tmp';
-  await fs.promises.writeFile(tmp, JSON.stringify(state, null, 2) + '\n', { mode: 0o600 });
-  await fs.promises.rename(tmp, file);
-}
-
-// Yields complete (newline-terminated) lines after `offset` with the byte offset after each.
-async function pendingLines(file, offset) {
-  const buf = await fs.promises.readFile(file);
-  const start = offset > buf.length ? 0 : offset; // file rotated/replaced: restart
-  const out = [];
-  let pos = start;
-  while (pos < buf.length) {
-    const nl = buf.indexOf(0x0a, pos);
-    if (nl === -1) break;
-    out.push({ line: buf.subarray(pos, nl).toString('utf8'), end: nl + 1 });
-    pos = nl + 1;
-  }
-  return { lines: out, restarted: start !== offset };
-}
-
-async function sync({ dir, databaseId, statePath, max, dryRun, request, sleep, log }) {
-  const state = await readState(statePath);
-  let names = [];
-  try { names = (await fs.promises.readdir(dir)).filter(n => /^queries-\d{4}-\d{2}\.jsonl$/.test(n)).sort(); }
-  catch (e) { if (e.code !== 'ENOENT') throw new Error('LOG_DIR_UNREADABLE'); }
-  const summary = { files: names.length, created: 0, skipped: 0, pending: 0 };
-  for (const name of names) {
-    const fileState = state.files[name] || { offset: 0 };
-    const { lines } = await pendingLines(path.join(dir, name), fileState.offset || 0);
-    for (const { line, end } of lines) {
-      if (summary.created >= max) { summary.pending++; continue; }
-      let entry; try { entry = sanitize(JSON.parse(line)); } catch { entry = null; }
-      if (!entry) { summary.skipped++; }
-      else if (dryRun) { summary.created++; if (summary.created <= 5) log(`  [미리보기] ${entry.ts} ${entry.tool} ${entry.query}`); continue; }
-      else {
-        await request('POST', '/pages', { parent: { database_id: databaseId }, properties: toProperties(entry) });
-        summary.created++;
-        await sleep(350); // Notion average limit is about 3 requests/second
+async function credentials(env, { security = execFile, platform = process.platform, acl = checkACL } = {}) {
+  let token, databaseId;
+  const file = env.DONGGUK_MCP_QUERY_LOG_CREDENTIALS_FILE;
+  if (file) {
+    let h;
+    try {
+      if (!path.isAbsolute(file)) throw fail('NOTION_CREDENTIALS_UNSAFE');
+      const leaf = await fs.promises.lstat(file);
+      // Reject FIFO, socket, device and directory before open. A blocking open would hang.
+      if (leaf.isSymbolicLink() || !leaf.isFile()) throw fail('NOTION_CREDENTIALS_UNSAFE');
+      let p = path.dirname(file);
+      while (p !== path.dirname(p)) { if ((await fs.promises.lstat(p)).isSymbolicLink()) throw fail('NOTION_CREDENTIALS_UNSAFE'); p = path.dirname(p); }
+      h = await fs.promises.open(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+      const s = await assertFile(h); if (s.size > 8192) throw fail('NOTION_CREDENTIALS_UNSAFE');
+      await acl(file);
+      const values = {};
+      for (const line of (await h.readFile('utf8')).split(/\r?\n/).filter(l => l.trim() && !l.trim().startsWith('#'))) {
+        const m = /^(NOTION_TOKEN|NOTION_QUERY_LOG_DATABASE_ID)=([^\r\n]+)$/.exec(line);
+        if (!m || values[m[1]]) throw fail('NOTION_CREDENTIALS_UNSAFE');
+        values[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
       }
-      state.files[name] = { offset: end };
-      if (!dryRun) await writeState(statePath, { ...state, lastRunAt: new Date().toISOString() });
+      token = values.NOTION_TOKEN; databaseId = values.NOTION_QUERY_LOG_DATABASE_ID;
+    } catch { throw fail('NOTION_CREDENTIALS_UNSAFE'); } finally { await h?.close(); }
+  } else {
+    if (platform !== 'darwin') throw fail('NOTION_NOT_CONFIGURED');
+    const service = env.DONGGUK_MCP_QUERY_LOG_KEYCHAIN_SERVICE || 'dongguk-rule-mcp-query-log';
+    const accounts = [env.DONGGUK_MCP_QUERY_LOG_KEYCHAIN_TOKEN_ACCOUNT || 'notion-token', env.DONGGUK_MCP_QUERY_LOG_KEYCHAIN_DATABASE_ACCOUNT || 'notion-database-id'];
+    try {
+      const values = [];
+      for (const account of accounts) {
+        const r = await security('/usr/bin/security', ['find-generic-password','-s',service,'-a',account,'-w'], { timeout: 5000, maxBuffer: 8192, env: { PATH: '/usr/bin:/bin' } });
+        values.push(r.stdout.trim());
+      }
+      [token, databaseId] = values;
+    } catch { throw fail('NOTION_NOT_CONFIGURED'); }
+  }
+  if (typeof token !== 'string' || !/^[\x21-\x7e]{8,1024}$/.test(token) || !/^(?:[a-fA-F0-9]{32}|[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12})$/.test(databaseId || '')) throw fail('NOTION_NOT_CONFIGURED');
+  return { token, databaseId };
+}
+function notionClient({ token, fetchImpl = globalThis.fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), clock = Date.now, budgetMs = 120000 } = {}) {
+  const deadline = clock() + budgetMs;
+  async function request(route, { method = 'POST', body, create = false } = {}) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const remaining = deadline - clock(); if (remaining <= 0) throw fail('NOTION_DEADLINE');
+      let res, retry;
+      try {
+        res = await fetchImpl('https://api.notion.com/v1' + route, { method, redirect: 'error', headers: { Authorization: 'Bearer ' + token, 'Notion-Version': '2022-06-28', 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(Math.min(15000, Math.ceil(remaining))) });
+      } catch { if (create) throw fail('NOTION_CREATE_UNCERTAIN'); retry = true; }
+      if (res?.ok) { try { return await res.json(); } catch { throw fail(create ? 'NOTION_CREATE_UNCERTAIN' : 'NOTION_RESPONSE'); } }
+      if (res && res.status !== 429 && res.status < 500) throw fail('NOTION_4XX');
+      if (create && res?.status >= 500) throw fail('NOTION_CREATE_UNCERTAIN');
+      if (retry || res?.status === 429 || res?.status >= 500) {
+        if (attempt === 4) throw fail('NOTION_RETRY_EXHAUSTED');
+        const raw = res?.headers?.get('retry-after');
+        const retryMs = raw && Number.isFinite(Number(raw)) ? Number(raw) * 1000 : raw ? Date.parse(raw) - clock() : 0;
+        // Never retry sooner than Retry-After. If it exceeds this run's cap, defer.
+        const delay = Math.max(250 * 2 ** attempt, Number.isFinite(retryMs) ? retryMs : 0);
+        if (delay > 30000 || clock() + delay >= deadline) throw fail('NOTION_DEADLINE');
+        await sleep(delay);
+      } else throw fail('NOTION_RESPONSE');
     }
   }
-  return summary;
+  return { request };
 }
-
-async function queryAll(request, databaseId, filter) {
+async function schema(client, databaseId) {
+  const db = await client.request('/databases/' + databaseId, { method: 'GET' });
+  const p = db?.properties;
+  if (!p || Object.keys(p).length !== 10 || Object.entries(PROPS).some(([key, name]) => p[name]?.type !== TYPES[key])) throw fail('NOTION_SCHEMA');
+}
+async function queryAll(client, databaseId, filter) {
   const rows = []; let cursor;
   do {
-    const page = await request('POST', `/databases/${databaseId}/query`, { filter, page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) });
-    rows.push(...(page.results || [])); cursor = page.has_more ? page.next_cursor : undefined;
+    const r = await client.request('/databases/' + databaseId + '/query', { body: { filter, page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) } });
+    if (!Array.isArray(r?.results) || (r.has_more && (!r.next_cursor || r.next_cursor === cursor))) throw fail('NOTION_RESPONSE');
+    rows.push(...r.results); cursor = r.has_more ? r.next_cursor : null;
   } while (cursor);
   return rows;
 }
-const plain = prop => (prop?.title || prop?.rich_text || []).map(t => t.plain_text ?? t.text?.content ?? '').join('').trim();
-
-// 답 품질=오답 rows → evaluator question set: [질문, [정답 규정…]|null, null].
-async function exportWrong({ request, databaseId, out }) {
-  const rows = await queryAll(request, databaseId, { property: PROPS.quality, select: { equals: '오답' } });
-  const seen = new Set(), questions = [];
-  for (const row of rows) {
-    const q = plain(row.properties?.[PROPS.question]);
-    if (!q || seen.has(q)) continue;
-    seen.add(q);
-    const titles = plain(row.properties?.[PROPS.expected]).split(/[,\n]/).map(s => s.trim()).filter(Boolean);
-    questions.push([q, titles.length ? titles : null, null]);
+async function byId(client, databaseId, id) { return queryAll(client, databaseId, { property: PROPS.id, rich_text: { equals: id } }); }
+async function archive(client, rows) {
+  for (const row of rows) { if (!/^[a-f0-9-]{32,36}$/i.test(row.id || '')) throw fail('NOTION_RESPONSE'); await client.request('/pages/' + row.id, { method: 'PATCH', body: { archived: true } }); }
+}
+async function sync({ storage, client, databaseId, now = Date.now(), days = retentionDays(), max = 500 }) {
+  return storage.locked(async () => {
+    const prior = await storage.json(STATUS), ledger = await storage.json(LEDGER);
+    let pending = null, sent = 0, existing = 0, skipped = 0;
+    try {
+      for (const [id, value] of Object.entries(ledger)) if (!UUID.test(id) || !['sent','intent'].includes(value.state) || !Number.isFinite(Date.parse(value.ts))) throw fail('LOG_STATE_INVALID');
+      await schema(client, databaseId);
+      const deleted = await tombstones(storage, { now, days });
+      // Complete failed individual deletion even if its local row is already gone.
+      const archived = await storage.json(ARCHIVED);
+      for (const [id, ts] of Object.entries(archived)) {
+        if (!UUID.test(id) || !Number.isFinite(Date.parse(ts))) throw fail('LOG_STATE_INVALID');
+        if (!deleted[id]) delete archived[id];
+      }
+      for (const id of Object.keys(deleted)) {
+        if (archived[id]) continue;
+        await archive(client, await byId(client, databaseId, id));
+        archived[id] = new Date(now).toISOString();
+        await storage.atomic(ARCHIVED, JSON.stringify(archived));
+      }
+      await storage.atomic(ARCHIVED, JSON.stringify(archived));
+      const entries = (await storage.rows()).flatMap(f => f.rows);
+      const seen = new Set(); const todo = [];
+      for (const row of entries) {
+        if (seen.has(row.id)) continue; seen.add(row.id);
+        if (deleted[row.id] || Date.parse(row.ts) <= now - days * DAY || ledger[row.id]?.state === 'sent') { skipped++; continue; }
+        const clean = sanitizeEntry(row);
+        if (!clean) { skipped++; continue; }
+        todo.push({ ...clean, schemaVersion: 2 });
+      }
+      pending = todo.length;
+      for (const row of todo.slice(0, max)) {
+        const found = await byId(client, databaseId, row.id);
+        if (found.length) { existing++; }
+        else {
+          // A prior POST may have committed even when its acknowledgement was lost.
+          // Query again on later runs; never blindly POST an unresolved intent twice.
+          if (ledger[row.id]?.state === 'intent') throw fail('NOTION_CREATE_UNCERTAIN');
+          ledger[row.id] = { state: 'intent', ts: new Date(now).toISOString() };
+          await storage.atomic(LEDGER, JSON.stringify(ledger));
+          try {
+            const made = await client.request('/pages', { create: true, body: { parent: { database_id: databaseId }, properties: toProperties(row) } });
+            if (!made?.id) throw fail('NOTION_CREATE_UNCERTAIN');
+          } catch (e) {
+            if (['NOTION_4XX','NOTION_RETRY_EXHAUSTED','NOTION_DEADLINE'].includes(e.code)) { delete ledger[row.id]; await storage.atomic(LEDGER, JSON.stringify(ledger)); }
+            throw e;
+          }
+          sent++;
+        }
+        ledger[row.id] = { state: 'sent', ts: new Date(now).toISOString() };
+        await storage.atomic(LEDGER, JSON.stringify(ledger)); pending--;
+      }
+      for (const [id, value] of Object.entries(ledger)) if (value.state === 'sent' && Date.parse(value.ts) < now - (days + 30) * DAY) delete ledger[id];
+      await storage.atomic(LEDGER, JSON.stringify(ledger));
+      await storage.atomic(STATUS, JSON.stringify({ lastSuccess: new Date(now).toISOString(), consecutiveFailures: 0, pending, sent, lastError: null }));
+      return { sent, existing, pending, skipped };
+    } catch (e) {
+      const code = codeOf(e);
+      await storage.atomic(STATUS, JSON.stringify({ lastSuccess: safeTime(prior.lastSuccess), consecutiveFailures: (Number.isSafeInteger(prior.consecutiveFailures) ? prior.consecutiveFailures : 0) + 1, pending, sent, lastError: code })).catch(() => {});
+      throw fail(code);
+    }
+  });
+}
+async function pruneNotion({ storage, client, databaseId, now = Date.now(), days = retentionDays() }) {
+  return storage.locked(async () => {
+    const previous = await storage.json(PRUNE_STATUS);
+    try {
+      await schema(client, databaseId);
+      const rows = await queryAll(client, databaseId, { property: PROPS.ts, date: { on_or_before: new Date(now - days * DAY).toISOString() } });
+      await archive(client, rows);
+      await storage.atomic(PRUNE_STATUS, JSON.stringify({ lastSuccess: new Date(now).toISOString(), consecutiveFailures: 0, pending: 0, sent: rows.length, lastError: null }));
+      return { archived: rows.length };
+    } catch (e) {
+      await storage.atomic(PRUNE_STATUS, JSON.stringify({ lastSuccess: safeTime(previous.lastSuccess), consecutiveFailures: (Number.isSafeInteger(previous.consecutiveFailures) ? previous.consecutiveFailures : 0) + 1, pending: null, sent: 0, lastError: codeOf(e) })).catch(() => {});
+      throw fail(codeOf(e));
+    }
+  });
+}
+async function main(argv = process.argv.slice(2), { env = process.env, out = console.log, fetchImpl, sleep, clock, credentialOptions, storage: suppliedStorage, now = Date.now() } = {}) {
+  const o = parseArgs(argv, env), storage = suppliedStorage || store(o.dir, { env }), days = retentionDays(env.DONGGUK_MCP_QUERY_LOG_RETENTION_DAYS);
+  if (o.dryRun) {
+    // No lock, mkdir, status write, credentials, or network in this branch.
+    await storage.validate();
+    const rows = (await storage.rows()).flatMap(f => f.rows), deleted = await tombstones(storage, { now, days });
+    const counts = { rows: rows.length, expired: rows.filter(r => Date.parse(r.ts) <= now - days * DAY).length, eligible: rows.filter(r => !deleted[r.id] && Date.parse(r.ts) > now - days * DAY && sanitizeEntry(r)).length, selected: rows.filter(r => o.ids.includes(r.id)).length, remoteChecked: 0 };
+    out(JSON.stringify(counts)); return counts;
   }
-  if (questions.length) validateQuestions(questions);
-  await fs.promises.writeFile(out, JSON.stringify(questions, null, 2) + '\n', { mode: 0o600 });
-  return { exported: questions.length, unscored: questions.filter(q => q[1] === null).length };
-}
-
-async function pruneNotion({ request, databaseId, days, now, sleep }) {
-  const before = new Date(now - days * 86400000).toISOString();
-  const rows = await queryAll(request, databaseId, { property: PROPS.at, date: { before } });
-  for (const row of rows) { await request('PATCH', `/pages/${row.id}`, { archived: true }); await sleep(350); }
-  return { archived: rows.length, before };
-}
-
-async function main({ argv = process.argv.slice(2), env = process.env, fetchImpl = globalThis.fetch, sleep = ms => new Promise(r => setTimeout(r, ms)), log = console.log, now = Date.now() } = {}) {
-  const o = parse(argv);
-  const dir = o.dir || env.DONGGUK_MCP_QUERY_LOG_DIR;
-  if (!dir) throw new Error('DONGGUK_MCP_QUERY_LOG_DIR 또는 --dir가 필요합니다.');
-  const databaseId = o.databaseId || env.NOTION_QUERY_LOG_DATABASE_ID;
-  const days = retentionDays(env.DONGGUK_MCP_QUERY_LOG_RETENTION_DAYS);
-  const statePath = o.state || env.DONGGUK_MCP_QUERY_LOG_SYNC_STATE || path.join(dir, 'notion-sync-state.json');
-  const result = {};
-  const needsNotion = !o.dryRun || o.exportWrong || o.pruneNotion;
-  let request;
-  if (needsNotion) {
-    const token = (env.NOTION_QUERY_LOG_TOKEN || '').trim();
-    if (!token) throw new Error('NOTION_QUERY_LOG_TOKEN 환경변수가 필요합니다.');
-    if (!databaseId || !/^[0-9a-f-]{32,36}$/i.test(databaseId)) throw new Error('노션 데이터베이스 ID(NOTION_QUERY_LOG_DATABASE_ID 또는 --database-id)가 필요합니다.');
-    request = notionClient({ token, fetchImpl, sleep });
+  if (o.mode === 'prune') { const r = await pruneQueryLog({ storage, days, now }); out(JSON.stringify(r)); return r; }
+  let deletion;
+  if (o.mode === 'delete') {
+    deletion = await deleteLocal({ storage, ids: o.ids, now, days });
+    if (!o.notion) { out(JSON.stringify(deletion)); return deletion; }
   }
-  if (o.exportWrong) result.export = await exportWrong({ request, databaseId, out: o.exportWrong });
-  else result.sync = await sync({ dir, databaseId, statePath, max: o.max, dryRun: o.dryRun, request, sleep, log });
-  if (o.prune) result.prunedFiles = await pruneQueryLog({ dir, days, now });
-  if (o.pruneNotion) result.pruneNotion = await pruneNotion({ request, databaseId, days, now, sleep });
-  log(JSON.stringify(result));
-  return result;
+  try {
+    const { token, databaseId } = await credentials(env, credentialOptions);
+    const client = notionClient({ token, fetchImpl, sleep, clock });
+    let r;
+    if (o.mode === 'delete') {
+      await storage.locked(async () => {
+        await schema(client, databaseId);
+        for (const row of deletion) { const pages = await byId(client, databaseId, row.id); await archive(client, pages); row.remote = pages.length ? 'deleted' : 'absent'; }
+      }); r = deletion;
+    } else r = o.mode === 'prune-notion' ? await pruneNotion({ storage, client, databaseId, now, days }) : await sync({ storage, client, databaseId, now, days, max: o.max });
+    out(JSON.stringify(r)); return r;
+  } catch (e) {
+    if (deletion) { for (const row of deletion) if (row.remote === 'not_configured') row.remote = e.code === 'NOTION_NOT_CONFIGURED' ? 'not_configured' : 'failed'; out(JSON.stringify(deletion)); }
+    if (['sync','prune-notion'].includes(o.mode) && ['NOTION_NOT_CONFIGURED','NOTION_CREDENTIALS_UNSAFE'].includes(e.code)) {
+      await storage.locked(async () => {
+        const statusFile = o.mode === 'prune-notion' ? PRUNE_STATUS : STATUS;
+        const previous = await storage.json(statusFile);
+        await storage.atomic(statusFile, JSON.stringify({ lastSuccess: safeTime(previous.lastSuccess), consecutiveFailures: (Number.isSafeInteger(previous.consecutiveFailures) ? previous.consecutiveFailures : 0) + 1, pending: null, sent: 0, lastError: e.code }));
+      }).catch(() => {});
+    }
+    throw fail(codeOf(e));
+  }
 }
-
-if (require.main === module) main().catch(e => { console.error('질문 로그 동기화 실패: ' + String(e.message).replace(/(secret_|ntn_)[A-Za-z0-9]+/g, '[토큰]')); process.exitCode = 1; });
-module.exports = { parse, toProperties, sanitize, sync, exportWrong, pruneNotion, main, PROPS };
+if (require.main === module) main().catch(e => { console.error(codeOf(e)); process.exitCode = 1; });
+module.exports = { parseArgs, sanitizeEntry, toProperties, credentials, notionClient, schema, sync, pruneNotion, main, PROPS, TYPES, codeOf };

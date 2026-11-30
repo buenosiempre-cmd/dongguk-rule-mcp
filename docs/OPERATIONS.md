@@ -1,6 +1,6 @@
 # 동국 규정 MCP — 공동 이용 운영 가이드
 
-대상 버전: v0.15.19. 기본 배포는 공개 규정 조회용 `rules` 프로필입니다. 이 문서는 운영자가 반복할 절차이며, 기관 승인·담당자 배정·전교 사용자 실증·가용성 SLA의 완료 증빙은 아닙니다.
+대상 버전: v0.15.20. 기본 배포는 공개 규정 조회용 `rules` 프로필입니다. 이 문서는 운영자가 반복할 절차이며, 기관 승인·담당자 배정·전교 사용자 실증·가용성 SLA의 완료 증빙은 아닙니다.
 
 ## 1. 프로필과 접속 경계
 
@@ -60,7 +60,7 @@ node src/index.js --doctor --json
 태그 고정 설치 예시:
 
 ```bash
-npx -y https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/download/v0.15.19/dongguk-rule-mcp-0.15.19.tgz --version
+npx -y https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/download/v0.15.20/dongguk-rule-mcp-0.15.20.tgz --version
 ```
 
 `latest`나 개발 브랜치가 자동으로 운영에 반영되도록 구성하기보다 검증한 릴리스 단위를 설치합니다. 기존 프로세스는 패키지 파일을 교체해도 구버전을 계속 사용할 수 있으므로 재시작 후 버전을 다시 확인합니다.
@@ -258,7 +258,7 @@ dongguk-rule-mcp --build-semantic-index
 
 `get_rule_references`에 `include_law_text=true`를 주면 규정이 인용한 국가 법령 조문의 현행 원문을 한국법령 MCP에서 함께 가져옵니다. `get_rule_upper_laws`의 법령 대조도 같은 연결을 씁니다. **법령 서버 주소나 키가 있으면 기본으로 켜집니다.** 공개 `rules` 프로필과 `finance` 프로필 모두 같습니다.
 
-> 아래 표와 "타대학 비교" 절은 v0.15.19 기준입니다. v0.15.8 이하 설치본은 공개 프로필의 법령 연결에 `DONGGUK_LEGAL_MCP_ENABLED=1`·`DONGGUK_PUBLIC_LAW_LINK=1`이 필요하며, 원격 방식은 `DONGGUK_LEGAL_MCP_TRANSPORT=streamable-http`와 `DONGGUK_LEGAL_MCP_URL`을, 로컬 방식은 `LAW_OC`와 서버에 설치된 `korean-law-mcp`를 씁니다(`DONGGUK_LEGAL_MCP_TRANSPORT`는 생략하거나 `stdio`). 타대학 비교에는 `DONGGUK_UNIVERSITY_COMPARISON_ENABLED=1`이 필요합니다. 바뀐 내용은 [변경 기록](../CHANGELOG.md)의 v0.15.19 항목에 있습니다.
+> 아래 표와 "타대학 비교" 절은 v0.15.20 기준입니다. v0.15.8 이하 설치본은 공개 프로필의 법령 연결에 `DONGGUK_LEGAL_MCP_ENABLED=1`·`DONGGUK_PUBLIC_LAW_LINK=1`이 필요하며, 원격 방식은 `DONGGUK_LEGAL_MCP_TRANSPORT=streamable-http`와 `DONGGUK_LEGAL_MCP_URL`을, 로컬 방식은 `LAW_OC`와 서버에 설치된 `korean-law-mcp`를 씁니다(`DONGGUK_LEGAL_MCP_TRANSPORT`는 생략하거나 `stdio`). 타대학 비교에는 `DONGGUK_UNIVERSITY_COMPARISON_ENABLED=1`이 필요합니다. 바뀐 내용은 [변경 기록](../CHANGELOG.md)의 v0.15.20 항목에 있습니다.
 
 | 환경 변수 | 값 |
 |---|---|
@@ -338,6 +338,53 @@ HTTP 서버에 `DONGGUK_MCP_USAGE_LOG_DIR`가 설정되어 있을 때만 파싱�
 
 예약 실행은 예를 들어 **월요일 06:00 KST**로 계획할 수 있습니다. 실행 호스트 시간대가 Asia/Seoul인지, 기존 동국대 색인 작업과 겹치지 않는지 확인한 뒤 별도 승인으로 등록합니다. launchd `StartCalendarInterval` 예시는 `{ Weekday: 1, Hour: 6, Minute: 0 }`이며 `ProgramArguments`는 절대 경로의 `node`, `scripts/university-watch.js`, `--snapshot`, 로컬 스냅샷 경로입니다. 이 PR은 launchd 등록·공용 서버 런처 변경·실제 게시를 수행하지 않습니다.
 
-## 질문 로그와 노션 동기화
+## 질문 기록과 선택적 노션 동기화
 
-`DONGGUK_MCP_QUERY_LOG_DIR`를 넣은 HTTP 서버만 검색·조회 도구의 질문 문자열을 민감 형식 관문을 통과하고 응답 판독이 된 경우에만 가린 뒤 `queries-YYYY-MM.jsonl`에 남깁니다(가림 후 최대 200문자 + 말줄임표). 거절 호출은 가린 문자열도 기록하지 않습니다. 신규 파일은 0600·디렉터리는 0700으로 만들지만 기존 권한·소유자·ACL·링크를 검증하지 않으며 같은 OS 계정의 다른 프로세스는 읽을 수 있습니다. 노션 업로드는 서버 밖의 `scripts/sync-query-log-notion.js`가 맡습니다. 저장 필드, 마스킹 규칙, 노션 데이터베이스 속성, 보관 기준(기본 365일, 자동 예약 없음, 별도 실행 시 월 단위 파일 삭제)과 정리 방법, 런처 변경은 [QUERY_LOG.md](QUERY_LOG.md)를 따릅니다. 서버 반영과 동기화 예약 등록은 별도 승인으로 합니다.
+대표 결정: 90일 보관, `~/.local/share/dongguk-rule-mcp/private/query-log`, 같은 OS 계정의 0700/0600 권한으로 시작하며 전용 계정은 만들지 않습니다. **같은 계정의 다른 페인·프로세스는 파일과 키체인을 읽을 수 있습니다.** 노션 동기화는 토큰 준비 전까지 꺼 둡니다. 실제 설정·속성 10개·삭제·키체인 명령·잔여 위험은 [QUERY_LOG.md](QUERY_LOG.md)를 따릅니다. 서버는 노션을 호출하지 않습니다.
+
+다음은 대표 승인 후 적용할 초안입니다. 이 PR은 디렉터리 생성, 런처 수정, launchd 등록, 기록 활성화를 수행하지 않습니다. 고지 PR 배포를 먼저 확인합니다. 금지 위치 밖의 상위 디렉터리들을 소유자·권한을 확인해 준비한 뒤 마지막 디렉터리는 기록기/파기 명령이 0700으로 만듭니다. 잘못된 기존 권한은 코드가 자동으로 고치지 않습니다.
+
+```sh
+# 서버 런처의 승인 후 설정 예시. 실제 실행/등록 전 경로 검사 필수.
+umask 077
+export DONGGUK_MCP_QUERY_LOG_DIR="$HOME/.local/share/dongguk-rule-mcp/private/query-log"
+export DONGGUK_MCP_QUERY_LOG_RETENTION_DAYS=90
+export DONGGUK_MCP_QUERY_LOG_EXTERNAL_SYNC=0
+# 최초 파기 성공 상태를 만든 후에만 수집 가능
+node scripts/prune-query-log.js --dir "$DONGGUK_MCP_QUERY_LOG_DIR"
+```
+
+일일 파기는 필수, 5분 동기화는 선택입니다. 아래 XML은 등록하지 않는 초안이며 `/ABS/NODE`, `/ABS/RELEASE`를 승인된 실행 파일·배포 경로로 치환해야 합니다. 기록 폴더는 배포/Git 폴더 안에 두지 않습니다. stdout/stderr를 질문 파일에 붙이지 않습니다. 상태 파일은 디렉터리 안 0600으로 기록되며 고정 코드와 수치만 제공합니다.
+
+필수 일일 로컬 파기(호스트 시간대 Asia/Seoul, 매일 04:10):
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.dongguk.query-log-prune</string>
+  <key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string>
+    <string>umask 077; exec /ABS/NODE /ABS/RELEASE/scripts/prune-query-log.js --dir "$HOME/.local/share/dongguk-rule-mcp/private/query-log"</string>
+  </array>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>4</integer><key>Minute</key><integer>10</integer></dict>
+  <key>RunAtLoad</key><true/>
+</dict></plist>
+```
+
+선택적 5분 동기화(키체인·비공개 DB 확인 및 대표 승인 후에만 등록): 각 실행은 먼저 원격 만료 archive, 성공하면 새 행 동기화입니다. 로컬 파기 작업과 분리돼 있어 노션이 중단돼도 로컬 파기는 계속됩니다. 두 원격 명령은 각각 120초 네트워크 예산을 가지며 launchd는 같은 작업의 실행을 겹치지 않습니다. CLI 잠금도 별도로 중복 실행을 막습니다.
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>local.dongguk.query-log-notion</string>
+  <key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string>
+    <string>umask 077; /ABS/NODE /ABS/RELEASE/scripts/sync-query-log-notion.js --dir "$HOME/.local/share/dongguk-rule-mcp/private/query-log" --prune-notion &amp;&amp; exec /ABS/NODE /ABS/RELEASE/scripts/sync-query-log-notion.js --dir "$HOME/.local/share/dongguk-rule-mcp/private/query-log"</string>
+  </array>
+  <key>StartInterval</key><integer>300</integer>
+</dict></plist>
+```
+
+노션 동기화를 실제 등록한 뒤 서비스 정보 표시도 `DONGGUK_MCP_QUERY_LOG_EXTERNAL_SYNC=1`로 맞춥니다. 이 값 자체로 전송을 시작하지 않습니다. 노션은 archive 요청일 뿐 영구 삭제가 확인된 것이 아닙니다. 비공개 상위 페이지 권한·통합 연결 범위는 대표가 UI에서 확인합니다.
+
+장애 확인은 `prune-status.json`, `notion-sync-status.json`, `notion-prune-status.json`, 서비스의 고정 중단 코드로 합니다. 첫 파기 성공 없음/48시간 초과/3회 이상 실패면 신규 수집만 중단하고 조회는 유지합니다. 잠금·미완성 행·생성 intent 복구에는 실행 중인 프로세스와 노션 페이지의 ID를 확인하는 별도 운영 검토가 필요합니다. 운영 데이터를 공개 이슈나 평가 폴더로 복사하지 않습니다. 로그 on/off 성능 측정의 기록 경로도 Git 밖의 전용 합성 폴더로 둡니다.

@@ -8,7 +8,7 @@
 
 동국대학교 구성원이 AI에서 [공식 통합규정관리시스템](https://rule.dongguk.edu/)의 규정·조문·별표·개정 이력을 찾는 읽기 전용 MCP 서버입니다. **기본 `rules` 프로필은 공개 규정용**이며, 내부 재무지식 기능은 별도 `finance` 프로필로 선택합니다.
 
-[구성원 시작 페이지](https://dgu.kr-univ-rules.com/guide) · [상세 사용 가이드](COP_GUIDE.md) · [운영 가이드](OPERATIONS.md) · [CoP 평가 가이드](EVALUATION.md) · [GitHub 릴리스](https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/tag/v0.15.19)
+[구성원 시작 페이지](https://dgu.kr-univ-rules.com/guide) · [상세 사용 가이드](COP_GUIDE.md) · [운영 가이드](OPERATIONS.md) · [CoP 평가 가이드](EVALUATION.md) · [GitHub 릴리스](https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/tag/v0.15.20)
 
 **v0.12.0**은 HWP 원문을 우선해 조문을 비교하고, 표의 셀 좌표·병합 범위·값과 포함된 그림의 파일 내용을 함께 비교합니다. 문서마다 실제 추출 범위와 미지원 항목을 표시하며, HWP를 읽지 못해 HTML로 대체한 결과는 부분 비교로 남깁니다. [v0.12.0 변경 기록](RELEASE-v0.12.0.md)에서 범위를 확인하세요. 출장비·외부 강사료의 교내 규정·한국법령 공동 조회 기능은 유지합니다. [자동 법령 연계 안내](AUTO_LEGAL_INTEGRATION.md) · [v0.10.4 변경 기록](review-2026-10-27.md) · [이전 개선 기록](review-2026-10-07.md) · [빠른 사용과 운영 설정](PERFORMANCE.md)
 
@@ -74,12 +74,12 @@
 **npm 레지스트리는 현재 미발행**입니다. GitHub의 고정 버전 패키지로 설치합니다.
 
 ```bash
-npm install -g https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/download/v0.15.19/dongguk-rule-mcp-0.15.19.tgz
+npm install -g https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/download/v0.15.20/dongguk-rule-mcp-0.15.20.tgz
 dongguk-rule-mcp --version
 dongguk-rule-mcp --doctor --json
 ```
 
-[tgz를 내려받아](https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/download/v0.15.19/dongguk-rule-mcp-0.15.19.tgz) `npm install -g ./dongguk-rule-mcp-0.15.19.tgz`로 설치해도 됩니다. 설치 권한이 제한된 기관 PC에서는 [직접 실행 방법](COP_GUIDE.md) 또는 공용 연결을 확인하세요.
+[tgz를 내려받아](https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/download/v0.15.20/dongguk-rule-mcp-0.15.20.tgz) `npm install -g ./dongguk-rule-mcp-0.15.20.tgz`로 설치해도 됩니다. 설치 권한이 제한된 기관 PC에서는 [직접 실행 방법](COP_GUIDE.md) 또는 공용 연결을 확인하세요.
 
 사용할 앱의 설정 예시를 출력합니다. 아래 중 하나를 선택해 기존 MCP 설정에 추가한 뒤 앱을 완전히 종료하고 다시 실행합니다.
 
@@ -272,7 +272,7 @@ dongguk-rule-mcp --http --profile rules --host 127.0.0.1 --port 3845 --token-fil
 
 ### 켜고 끄는 설정
 
-> 이 절은 현재 소스 기준입니다. v0.15.19 배포본의 순위 결합·이름 사전 코드 기본값은 꺼짐이며 재무 컨텍스트 2개는 finance에서 켜져 있으므로, 배포 판본을 서비스 정보로 확인하세요. v0.15.8 이하 설치본은 타대학 비교에 `DONGGUK_UNIVERSITY_COMPARISON_ENABLED=1`, 법령 연결에 `DONGGUK_LEGAL_MCP_ENABLED=1`·`DONGGUK_PUBLIC_LAW_LINK=1`과 주소(`DONGGUK_LEGAL_MCP_TRANSPORT=streamable-http`, `DONGGUK_LEGAL_MCP_URL`) 또는 `LAW_OC`를 넣어야 켜집니다. 바뀐 내용은 [변경 기록](../CHANGELOG.md)의 v0.15.17 항목에 있습니다.
+> 이 절은 현재 소스 기준입니다. v0.15.20 배포본의 순위 결합·이름 사전 코드 기본값은 꺼짐이며 재무 컨텍스트 2개는 finance에서 켜져 있으므로, 배포 판본을 서비스 정보로 확인하세요. v0.15.8 이하 설치본은 타대학 비교에 `DONGGUK_UNIVERSITY_COMPARISON_ENABLED=1`, 법령 연결에 `DONGGUK_LEGAL_MCP_ENABLED=1`·`DONGGUK_PUBLIC_LAW_LINK=1`과 주소(`DONGGUK_LEGAL_MCP_TRANSPORT=streamable-http`, `DONGGUK_LEGAL_MCP_URL`) 또는 `LAW_OC`를 넣어야 켜집니다. 바뀐 내용은 [변경 기록](../CHANGELOG.md)의 v0.15.17 항목에 있습니다.
 
 재무 업무 컨텍스트 2개는 명시적으로 켜야 합니다. 그 밖의 기능은 프로필·연결 조건에 따라 제공되며, 환경변수로 끄거나 외부 서비스 연결 정보를 넣습니다. 실제 상태는 `get_service_info`의 `integrations`에서 확인합니다.
 
@@ -478,6 +478,8 @@ npm run benchmark:natural-language -- --questions test/fixtures/natural-language
 명시 시행일을 읽지 못하면 안내를 생략하며, 안내가 없다고 현재 시행 중임을 보증하지 않습니다. 날짜 추출은 기존 `extractEnforcementDates`를 사용하고 별표·서식 내부 부칙은 대상에서 제외합니다.
 
 ## 개인정보 입력 관문
+
+> **질문 기록 안내:** 질문은 개인정보 가림 처리를 거쳐 품질 개선 목적으로 기록될 수 있습니다. 입력 관문이 주민등록번호·연락처·계좌·인증값 등의 형식을 민감 입력으로 판정하면 질문을 거절하고 기록하지 않습니다. 일부 형식(구분 기호 없는 전화번호 모양 등)은 거절하지 않고 기록에서만 가립니다. 이름·사건 서술은 자동으로 걸러지지 않으니 질문에 넣지 마세요. 실제 기록 여부와 보관 기준은 `get_service_info`의 질문기록 안내를 확인하세요.
 
 모든 도구 호출은 입력 검증·조회 전에 공통 관문으로 문자열 인자와 중첩 배열/객체(키 포함)를 검사합니다. 민감 형식이 탐지되면 값이나 위치를 되풀이하지 않는 `SENSITIVE_INPUT` 응답만 반환하고 질문기록 행 전체를 남기지 않습니다. 서비스 정보의 `privacy.inputGate`와 `privacy.queryLog`가 적용 범위·한계를 알립니다. 거절 횟수는 별도 질문 행을 만들지 않으며 기존 무내용 사용 집계만 유지합니다.
 
