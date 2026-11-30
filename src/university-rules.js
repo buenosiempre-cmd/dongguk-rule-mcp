@@ -252,67 +252,6 @@ function rankByTitle(items, topic, terms, hints) {
   return scored.map(x => x.it);
 }
 
-// This is a restricted extension for Sogang's variant article notation, not a
-// sentence splitter. Only paragraph-start, captioned headings can be promoted.
-function normalizeSogangHeadings(html) {
-  const raw = String(html || '');
-  const unchanged = { html: raw, annexExcluded: false };
-  if (!/제\s*[０-９]+\s*조|제\s*\d+\s*조\s*【/.test(raw)) return unchanged;
-  const gap = String.raw`(?:[ \t\u00a0]|&nbsp;|&#160;)*`;
-  const boundary = String.raw`(?:^|&nbsp;|&#160;|\u00a0|\n|<br\s*\/?>|<\/?(?:p|div)\b[^>]*>)`;
-  const label = String.raw`(?:별표|별지|부록|서식)(?:\s*(?:제\s*)?[0-9０-９]+(?:\s*호)?(?:\s*서식)?)?`;
-  const annex = String.raw`(?:[〔\[【(（]\s*${label}\s*[\]】)）〕]|${label}(?=\s*(?:$|&nbsp;|&#160;|\n|<)))`;
-  const tail = new RegExp(boundary + gap + String.raw`(부(?:\s|&nbsp;|&#160;)*칙|${annex})`, 'i').exec(raw);
-  const end = tail ? tail.index : raw.length;
-  const body = raw.slice(0, end);
-  const head = new RegExp(`(${boundary})${gap}(제\\s*([0-9０-９]+)\\s*조(?:\\s*의\\s*([0-9０-９]+))?)${gap}([（(【])([^\\n)）】]+)([)）】])`, 'gi');
-  const ascii = v => String(v || '').replace(/[０-９]/g, c => String(c.charCodeAt(0) - 0xff10));
-  // A postposition continues the preceding article reference. Compose case and
-  // auxiliary particles rather than accepting a space after ')' as a body.
-  const continuation = /^(?:에(?:서|게(?:서)?)?|으로(?:서|써|부터)?|로(?:서|써|부터)?|부터|까지|보다|처럼|만큼|의|와|과|을|를|은|는|가|도|만|조차|마저)(?:는|도|만|조차|마저|까지)*(?=\s|$)/;
-  const numbered = new RegExp(`(${boundary})${gap}제\\s*([0-9０-９]+)\\s*조(?:\\s*의\\s*([0-9０-９]+))?${gap}(?=[^가-힣]|$)`, 'gi');
-  const captionedPositions = new Set([...body.matchAll(head)].map(m => m.index));
-  if ([...body.matchAll(numbered)].some(m => /[０-９]/.test(m[0]) && !captionedPositions.has(m.index))) {
-    return { ...unchanged, unverified: true };
-  }
-  const positions = new Set([...body.matchAll(head)].map(m => m.index + m[0].indexOf(m[2])));
-  for (const m of body.matchAll(/제\s*([0-9０-９]+)\s*조(?:\s*의\s*([0-9０-９]+))?\s*([（(【])([^\n)）】]+)[)）】]/g)) {
-    if (!/[０-９]/.test(m[1] + (m[2] || '')) && m[3] !== '【') continue;
-    const suffix = body.slice(m.index + m[0].length).replace(/&nbsp;|&#160;/g, ' ');
-    const reference = suffix && !/^\s|^</.test(suffix) || continuation.test(suffix.trimStart());
-    if (!positions.has(m.index) && !reference) return { ...unchanged, unverified: true };
-  }
-  const candidates = [...body.matchAll(head)];
-  const valid = [];
-  for (const m of candidates) {
-    const suffix = body.slice(m.index + m[0].length).replace(/&nbsp;|&#160;/g, ' ');
-    const paired = ({ '(': ')', '（': '）', '【': '】' })[m[5]] === m[7];
-    if (!paired || (suffix && !/^\s|^</.test(suffix)) || continuation.test(suffix.trimStart())) {
-      // Retain the old parse for the whole rule: do not attach an uncertain
-      // reference/heading paragraph to a newly promoted preceding article.
-      return { ...unchanged, unverified: true };
-    }
-    valid.push(m);
-  }
-  if (!valid.length || Number(ascii(valid[0][3])) !== 1 || valid[0][4]) return { ...unchanged, unverified: true };
-  const counts = new Map();
-  const key = m => `${ascii(m[3])}_${ascii(m[4])}`;
-  for (const m of valid) counts.set(key(m), (counts.get(key(m)) || 0) + 1);
-  if (valid.some(m => counts.get(key(m)) > 1)) return { ...unchanged, unverified: true };
-  let previous = { n: 0, b: 0 };
-  const normalized = body.replace(head, (whole, prefix, token, num, branch, open, title) => {
-    const n = Number(ascii(num)), b = Number(ascii(branch));
-    const next = n === previous.n + 1 && b === 0 || n === previous.n && previous.n > 0 && (b === previous.b + 1 || previous.b === 0 && b === 2);
-    if (!next) return whole;
-    previous = { n, b };
-    if (!/[０-９]/.test(token) && open !== '【') return whole;
-    return `${prefix}\n제${n}조${b ? `의${b}` : ''}(${title})`;
-  });
-  const annexExcluded = !!tail && !/^부/.test(tail[1]);
-  // Annex prose must not leak into the final main-article excerpt either.
-  return { html: normalized + (annexExcluded ? '\n## 부속 자료 — 조문 비교에서 제외\n' : raw.slice(end)), annexExcluded };
-}
-
 // 서강대: 자체 REST JSON. searchRuleData가 매칭 규정의 content(조문 HTML)까지 돌려준다.
 // 전체(pageSize=1000)는 3MB라 한도를 넘으므로 주제어를 title로 질의해 매칭분만 받는다.
 async function loadSogang(source, topic, terms, client, signal, spec = {}) {
@@ -331,21 +270,16 @@ async function loadSogang(source, topic, terms, client, signal, spec = {}) {
     } catch (e) { firstErr = firstErr || e; if (['TOTAL_TIMEOUT'].includes(safeCode(e))) throw e; }
   }
   if (!anyOk) throw firstErr || error('UPSTREAM_FORMAT_CHANGED');
-  const ranked = rankByTitle([...byId.values()], topic, terms, hints);
+  const ranked = rankByTitle([...byId.values()], topic, terms, hints).slice(0, maxRules);
   const rules = [], failures = [];
-  for (const hit of ranked.slice(0, maxRules)) {
-    const normalization = normalizeSogangHeadings(hit.content);
-    const markdown = htmlToArticleMarkdown(normalization.html);
-    if (!listArticleBlocks(markdown).length) {
-      failures.push({ lawId: hit.pkid, code: markdown.trim() ? 'ARTICLE_TEXT_UNAVAILABLE' : 'UPSTREAM_FORMAT_CHANGED',
-        ...(markdown.trim() ? { title: hit.title, reason: 'numbered_articles_unavailable', ...(normalization.unverified ? { headingReviewRequired: true } : {}), url: `${source.origin}/ko/regulation/home` } : {}) });
-      continue;
-    }
+  for (const hit of ranked) {
+    const markdown = htmlToArticleMarkdown(hit.content || '');
+    if (!listArticleBlocks(markdown).length) { failures.push({ lawId: hit.pkid, code: 'UPSTREAM_FORMAT_CHANGED' }); continue; }
     const effectiveAt = latestAddendaEffective(markdown);
-    rules.push({ ...(normalization.annexExcluded ? { annexExcluded: true } : {}), title: String(hit.title).trim(), lawId: hit.pkid, historyId: 0, markdown,
+    rules.push({ title: String(hit.title).trim(), lawId: hit.pkid, historyId: 0, markdown,
       url: `${source.origin}/ko/regulation/home`, revisedAt: ruleRevisedAt(markdown), effectiveAt: effectiveAt || null, effectiveSource: effectiveAt ? 'addenda' : null });
   }
-  return { rules, failures, coverage: { mode: 'rest_json', queries, totalCandidates: byId.size, titleMatches: ranked.length, truncated: ranked.length > maxRules, complete: false, ...(rules.some(r => r.annexExcluded) ? { annexExcludedRules: rules.filter(r => r.annexExcluded).map(r => r.lawId) } : {}) } };
+  return { rules, failures, coverage: { mode: 'rest_json', queries, totalCandidates: byId.size, titleMatches: ranked.length, truncated: ranked.length > maxRules, complete: false } };
 }
 
 // Bounded academic discovery accepts the topic as a word or a supported academic
@@ -597,11 +531,15 @@ function khuIdentifiedBody(html, lawId, historyId) {
     return /^제\s*\d+\s*조/.test(heading.text().trim());
   });
   if (!articles.length) return null;
-  const verifiedOwners = new Set();
+  const verifiedOwners = new Set(), verifiedIds = new Set();
   for (const article of articles.toArray()) {
     const node = $(article), owner = node.closest('.JO');
     const contentId = owner.attr('id');
     if (!/^\d+$/.test(contentId || '') || owner.find('.article, .article2').length !== 1) return null;
+    // A content identity cannot certify two distinct article containers.
+    const identity = BigInt(contentId).toString();
+    if (verifiedIds.has(identity)) return null;
+    verifiedIds.add(identity);
     const links = node.find('.doc_btn a[href]').toArray().map(a => $(a).attr('href'))
       .filter(href => href.includes('/lmxsrv/law/joHistory.do?'));
     if (!links.length) return null;
@@ -1120,7 +1058,7 @@ function formatComparison(data) {
   for (const c of data.columns) {
     if (c.coverage?.discoveryScope && c.coverage.notice) lines.push('', `- ${c.name || c.university}: ${c.coverage.notice}`);
     const unnumbered = (c.failures || []).filter(f => f.reason === 'numbered_articles_unavailable');
-    if (unnumbered.length) lines.push('', `- ${c.name || c.university}: 번호가 붙은 조문을 확인하지 못한 문서 ${unnumbered.length}건은 비교에서 제외했습니다. 항목형 본문·별표를 조문으로 바꾸지 않았으므로 원문을 확인하세요: ${unnumbered.map(f => `[${f.title}](${f.url})${f.headingReviewRequired ? ' (조문 머리 확인 필요)' : ''}`).join(', ')}`);
+    if (unnumbered.length) lines.push('', `- ${c.name || c.university}: 번호가 붙은 조문을 확인하지 못한 문서 ${unnumbered.length}건은 비교에서 제외했습니다. 항목형 본문·별표를 조문으로 바꾸지 않았으므로 원문을 확인하세요: ${unnumbered.map(f => `[${f.title}](${f.url})`).join(', ')}`);
     const unread = (c.failures || []).filter(f => f.code === 'ARTICLE_TEXT_UNAVAILABLE' && f.article);
     if (unread.length) lines.push('', `- ${c.name || c.university}: 본문을 읽지 못해 비교에서 뺀 조문 ${unread.length}건 — ${unread.map(f => `${f.article}(${f.reason === 'image_only' ? '본문이 그림뿐' : '본문 없음'})`).join(', ')}. 제목만으로 내용을 확인한 것이 아니므로 원문에서 확인하세요.`);
     const stale = (c.failures || []).filter(f => f.stage === 'revision_confirmation');
