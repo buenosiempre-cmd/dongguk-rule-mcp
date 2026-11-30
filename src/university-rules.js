@@ -73,7 +73,7 @@ const MAX_RULES = 5, MIN_TREE_RULES = 20, TOTAL_TIMEOUT_MS = 60000;
 const ruleLimit = spec => Number.isInteger(spec.maxRules) && spec.maxRules >= 1 && spec.maxRules <= MAX_RULES ? spec.maxRules : MAX_RULES;
 const TREE_QUERY = 'LAWGROUP=1&SEQ_TARGET=0&MODE=srvlist&TREE_SEARCH_BOOL=y';
 const FOLDER_PAGE_SIZE = 10, MAX_FOLDER_PAGES = 10;
-const PUBLIC_ONLY_NOTICE = '로그인 없이 공개된 규정만 목록에 나옵니다. 목록에 없는 규정은 비공개로 추정되며 조회할 수 없습니다.';
+const PUBLIC_ONLY_NOTICE = '로그인 없이 읽을 수 있는 공개 분류 목록에서 조회했습니다. 제목 미일치만으로 규정의 부존재·비공개 여부를 확정할 수 없으며, 제목에 주제어가 없는 본문은 빠질 수 있습니다.';
 const NOTICE = '주제어가 일치하는 조문 발췌를 나란히 제공합니다. 행 순서나 조문 번호는 대학 간 법적 대응·동등성을 뜻하지 않습니다. HTML 또는 PDF 텍스트 레이어의 조문만 조회합니다. 표·별표·부록·서식의 구조와 금액 대응은 비교하지 않으므로 원문을 확인하세요. 개정일은 시행일이 아닙니다. 시행일은 규정 목록의 시행일자 또는 마지막 부칙의 명시 시행일만 표시하며(조문별 시행일·경과조치는 미확인), 없으면 미확인입니다.';
 const FRAME_NOTICE = '등록된 사안 프레임으로 조문을 골랐습니다. 주체·행위·규율 요소의 문자열 대조이며, 같은 단어가 다른 뜻으로 쓰인 조문(교내 겸무 등)은 제외 건수로만 표시합니다. 규율 요소 표의 빈 칸은 조회 범위에서 찾지 못했다는 뜻이고 규정 부존재가 아닙니다. 주규정·보조규정 구분과 근거 법령 대조는 법적 동등성·적용 여부 판정이 아닙니다.';
 const error = code => Object.assign(new Error(code), { code });
@@ -252,6 +252,45 @@ function rankByTitle(items, topic, terms, hints) {
   return scored.map(x => x.it);
 }
 
+// Normalize only Sogang's explicit paragraph-boundary article sequence. The API
+// uses &nbsp;, sentence stops and revision-note endings as separators, fullwidth
+// digits and sometimes 【titles】.
+// Do not NFKC the body (circled paragraph numbers must remain intact), turn inline
+// references into headings, or normalize article-like text after addenda/annexes.
+function normalizeSogangHeadings(html) {
+  const raw = String(html || '');
+  if (!/제\s*[０-９]+\s*조|제\s*\d+\s*조\s*【/.test(raw)) return raw;
+  const boundary = String.raw`(?:^|[.。]|&gt;|&nbsp;|&#160;|\u00a0|\n|<br\s*\/?>|<\/(?:p|div)\s*>)`;
+  const tail = new RegExp(boundary + String.raw`\s*(?:부\s*칙|[〔\[【(（]?\s*(?:별표|부록|서식)\s*(?:[\d〔\]】)）〕]|$))`, 'i').exec(raw);
+  const end = tail ? tail.index : raw.length;
+  let previous = { n: 0, b: 0 };
+  const head = new RegExp(`(${boundary})([ \\t]*)(제\\s*([0-9０-９]+)\\s*조(?:\\s*의\\s*([0-9０-９]+))?)(?:[ \\t]*【([^】\\n]+)】)?`, 'gi');
+  const ascii = v => String(v || '').replace(/[０-９]/g, c => String(c.charCodeAt(0) - 0xff10));
+  const detached = (whole, offset) => {
+    const suffix = raw.slice(offset + whole.length, end);
+    const caption = /^[ \t]*[(（][^\n)）]*[)）]/.exec(suffix);
+    const rest = caption ? suffix.slice(caption[0].length) : suffix;
+    // Attached continuations are references, without a particle vocabulary.
+    return !rest || /^[ \t\r\n<]|^&nbsp;|^&#160;/.test(rest);
+  };
+  const candidates = [...raw.slice(0, end).matchAll(head)].filter(m => detached(m[0], m.index));
+  const counts = new Map();
+  const key = m => `${ascii(m[4])}_${ascii(m[5])}`;
+  for (const m of candidates) counts.set(key(m), (counts.get(key(m)) || 0) + 1);
+  // A repeated variant number may be a spaced reference or a true heading.
+  // Preserve the old parse instead of choosing which occurrence owns the body.
+  if (candidates.some(m => (/[０-９]/.test(m[3]) || m[6] !== undefined) && counts.get(key(m)) > 1)) return raw;
+  return raw.slice(0, end).replace(head, (whole, prefix, space, token, num, branch, title, offset) => {
+    const n = Number(ascii(num)), b = Number(ascii(branch));
+    if (!detached(whole, offset)) return whole;
+    const next = n === previous.n + 1 && b === 0 || n === previous.n && previous.n > 0 && (b === previous.b + 1 || previous.b === 0 && b === 2);
+    if (!next) return whole;
+    previous = { n, b };
+    if (!/[０-９]/.test(token) && title === undefined) return whole;
+    return `${prefix}\n제${n}조${b ? `의${b}` : ''}${title === undefined ? ' ' : `(${title})`}`;
+  }) + raw.slice(end);
+}
+
 // 서강대: 자체 REST JSON. searchRuleData가 매칭 규정의 content(조문 HTML)까지 돌려준다.
 // 전체(pageSize=1000)는 3MB라 한도를 넘으므로 주제어를 title로 질의해 매칭분만 받는다.
 async function loadSogang(source, topic, terms, client, signal, spec = {}) {
@@ -270,11 +309,15 @@ async function loadSogang(source, topic, terms, client, signal, spec = {}) {
     } catch (e) { firstErr = firstErr || e; if (['TOTAL_TIMEOUT'].includes(safeCode(e))) throw e; }
   }
   if (!anyOk) throw firstErr || error('UPSTREAM_FORMAT_CHANGED');
-  const ranked = rankByTitle([...byId.values()], topic, terms, hints).slice(0, maxRules);
+  const ranked = rankByTitle([...byId.values()], topic, terms, hints);
   const rules = [], failures = [];
-  for (const hit of ranked) {
-    const markdown = htmlToArticleMarkdown(hit.content || '');
-    if (!listArticleBlocks(markdown).length) { failures.push({ lawId: hit.pkid, code: 'UPSTREAM_FORMAT_CHANGED' }); continue; }
+  for (const hit of ranked.slice(0, maxRules)) {
+    const markdown = htmlToArticleMarkdown(normalizeSogangHeadings(hit.content));
+    if (!listArticleBlocks(markdown).length) {
+      failures.push({ lawId: hit.pkid, code: markdown.trim() ? 'ARTICLE_TEXT_UNAVAILABLE' : 'UPSTREAM_FORMAT_CHANGED',
+        ...(markdown.trim() ? { title: hit.title, reason: 'numbered_articles_unavailable', url: `${source.origin}/ko/regulation/home` } : {}) });
+      continue;
+    }
     const effectiveAt = latestAddendaEffective(markdown);
     rules.push({ title: String(hit.title).trim(), lawId: hit.pkid, historyId: 0, markdown,
       url: `${source.origin}/ko/regulation/home`, revisedAt: ruleRevisedAt(markdown), effectiveAt: effectiveAt || null, effectiveSource: effectiveAt ? 'addenda' : null });
@@ -517,6 +560,39 @@ function parseExternalContent(html) {
   return {title,markdown:lines.join('\n')};
 }
 
+// KHU sometimes leaves .lawname empty while serving the complete numbered body.
+// Accept the catalog title only when the document's own article-history links
+// identify exactly the requested law AND revision. No global missing-title bypass.
+function khuBodyIdentityMatches(html, lawId, historyId) {
+  const $ = cheerio.load(html);
+  if (!$('#lawcontent .lawname').length) return false;
+  const pairs = [...String(html).matchAll(/joHistory\.do\?SEQ=(\d+)&(?:amp;)?SEQ_HISTORY=(\d+)&(?:amp;)?SEQ_CONTENTS=\d+/g)];
+  return pairs.length > 0 && pairs.every(m => m[1] === String(lawId) && m[2] === String(historyId));
+}
+
+function validateExternalBody(html, source, hit = {}, { transport = false } = {}) {
+  const parsed = parseExternalContent(html);
+  const blocks = listArticleBlocks(parsed.markdown);
+  const verifiedMissingTitle = !parsed.title && source.key === 'khu' && blocks.length
+    && (transport || hit.catalogTitle?.trim()) && khuBodyIdentityMatches(html, hit.lawId, hit.historyId);
+  if (verifiedMissingTitle && hit.catalogTitle) {
+    parsed.title = hit.catalogTitle.trim();
+    parsed.titleSource = 'catalog_same_revision';
+  }
+  if (!parsed.title && !verifiedMissingTitle) throw error('UPSTREAM_FORMAT_CHANGED');
+  if (!blocks.length) {
+    // A recognized document with list paragraphs is not a broken website. Lists
+    // and attachment text are still outside numbered-article comparison scope.
+    if (source.key === 'khu' && parsed.markdown.trim()) {
+      const e = error('ARTICLE_TEXT_UNAVAILABLE');
+      e.documentTitle = parsed.title;
+      throw e;
+    }
+    throw error('UPSTREAM_FORMAT_CHANGED');
+  }
+  return parsed;
+}
+
 // 공개 규정 트리(var zNodes = [...])의 말단 노드: id=SEQ, hseq=SEQ_HISTORY.
 function parseTree(html) {
   const m = /var\s+zNodes\s*=\s*(\[[\s\S]*?\])\s*;/.exec(String(html || ''));
@@ -607,8 +683,10 @@ function createPublicClient({ fetchImpl = fetch, now = Date.now, ttlMs = 600000,
         if (path.includes('lawSerach.')) parseUniversitySearch(html);
         if (path.includes('searchEngineTotal.')) parseUniversitySearch(html, true);
         if (path.includes('lawFullContent.')) {
-          const parsed = parseExternalContent(html);
-          if (!parsed.title || !listArticleBlocks(parsed.markdown).length) throw error('UPSTREAM_FORMAT_CHANGED');
+          const ids = /[?&]SEQ=(\d+)&SEQ_HISTORY=(\d+)/.exec(path);
+          // The transport permits an identity-verified KHU empty title; the
+          // loader must still obtain a separate rule-name element in the catalog.
+          validateExternalBody(html, source, ids ? { lawId: ids[1], historyId: ids[2] } : {}, { transport: true });
         }
         if (cache.size >= maxEntries) cache.delete(cache.keys().next().value);
         // 한도를 넓힌 큰 목록(세종)은 원문을 캐시에 두지 않는다. 어댑터가 파싱한 목록만 보관한다.
@@ -696,8 +774,29 @@ async function loadExternal(source, topic, terms, client, signal, spec = {}, pdf
       new URLSearchParams({ PAGE: '1', PAGE_SHOW: '10', LAWGROUP: '0', SEARCH_TYPE: type, SEARCH_TEXT: q }).toString()));
     await searchAll(srv('CONTENTS'), 'full_text_search', srv('LAWNAME'));
   } else if (source.mode === 'search_do') {
-    const dot = type => async q => parseUniversitySearch(await request('/lmxsrv/search/searchEngineTotal.do',
-      new URLSearchParams({ currentYN: '1', search_keyword: q, search_type: type, search_page: '1' }).toString()), true);
+    const dot = type => async q => {
+      const html = await request('/lmxsrv/search/searchEngineTotal.do',
+        new URLSearchParams({ currentYN: '1', search_keyword: q, search_type: type, search_page: '1' }).toString());
+      const result = parseUniversitySearch(html, true);
+      if (source.key === 'khu') {
+        // Keep search/ranking titles unchanged. For the empty-body-title fallback
+        // use only the rule-name element, never a concatenated article snippet.
+        const $ = cheerio.load(html), names = new Map();
+        $('a').each(function () {
+          const link = $(this), href = link.attr('href') || '';
+          const ids = /thisReadLaw\(\s*['"]?(\d+)['"]?\s*,\s*['"]?(\d+)/.exec(href)
+            || /SEQ=(\d+)&(?:amp;)?SEQ_HISTORY=(\d+)/.exec(href);
+          const name = link.find('.sub_tit').first().text().trim()
+            || (link.closest('.subject_tit').length ? link.attr('title') : '');
+          if (ids && name?.trim()) names.set(`${ids[1]}_${ids[2]}`, name.replace(/\s+/g, ' ').trim());
+        });
+        for (const hit of result.hits) {
+          const name = names.get(`${hit.lawId}_${hit.historyId}`);
+          if (name) hit.catalogTitle = name;
+        }
+      }
+      return result;
+    };
     await searchAll(dot('lawContents'), 'full_text_search_first_page', dot('lawName'));
   } else if (source.mode === 'tree') {
     let nodes = [];
@@ -732,6 +831,14 @@ async function loadExternal(source, topic, terms, client, signal, spec = {}, pdf
     if (!formatChanged && listed.length) {
       hits = listed.filter(x => ruleTitleScore(x.title, terms, hints) > 0);
       coverage = { mode: 'public_folder_list', totalCandidates: listed.length, folders, titleMatches: hits.length, truncated: hits.length > maxRules, complete: false, publicOnly: true, notice: PUBLIC_ONLY_NOTICE };
+      if (!hits.length && source.key === 'korea' && !spec.titleOnly && /^(?:휴학|복학|재입학|전과|졸업|수료|학점|수강신청|제적|자퇴)$/.test(compact(topic))) {
+        hits = listed.filter(x => /^(?:고려대학교학칙|학사운영규정)$/.test(compact(x.title).replace(/^[\d-]+/, '')))
+          .slice(0, Math.min(2, maxRules)).map(x => ({ ...x, academicFallback: true, academicTopic: compact(topic) }));
+        coverage.academicFallbackRules = hits.length;
+        coverage.academicFallbackTitles = hits.map(x => x.title);
+        coverage.discoveryScope = hits.length ? 'titles_and_bounded_academic_rules' : 'titles_only';
+        coverage.notice = '공개 분류 목록의 제목에 일치 후보가 없어 학부 학칙·학사운영 규정을 최대 2개 추가 후보로 선정했습니다. 본문 조회·주제 일치 여부는 읽음 수와 반환 조문을 확인하세요. 대학원·다른 기관 규정과 비공개 규정은 검색한 결과가 아닙니다.';
+      }
     } else await loadRecent();
   } else await loadRecent();
   const rules = [], failures = [];
@@ -743,15 +850,20 @@ async function loadExternal(source, topic, terms, client, signal, spec = {}, pdf
   hits.sort((a,b)=>rank(b)-rank(a));
   for (const hit of hits.slice(0, maxRules)) {
     try {
-      const parsed = parseExternalContent(await request(`/lmxsrv/law/lawFullContent.${source.ext}?SEQ=${hit.lawId}&SEQ_HISTORY=${hit.historyId}`));
-      if (!parsed.title || !listArticleBlocks(parsed.markdown).length) throw error('UPSTREAM_FORMAT_CHANGED');
+      const html = await request(`/lmxsrv/law/lawFullContent.${source.ext}?SEQ=${hit.lawId}&SEQ_HISTORY=${hit.historyId}`);
+      const parsed = validateExternalBody(html, source, hit);
       const fromAddenda = hit.effectiveAt ? null : latestAddendaEffective(parsed.markdown);
       rules.push({ ...hit, ...parsed, url: sourceUrl(source, hit), revisedAt: hit.revisedAt || null,
         effectiveAt: hit.effectiveAt || fromAddenda || null, effectiveSource: hit.effectiveAt ? 'list' : fromAddenda ? 'addenda' : null });
     } catch (e) {
-      failures.push({ lawId: hit.lawId, historyId: hit.historyId, code: safeCode(e) });
+      failures.push({ lawId: hit.lawId, historyId: hit.historyId, code: safeCode(e),
+        ...(safeCode(e) === 'ARTICLE_TEXT_UNAVAILABLE' ? { title: e.documentTitle || hit.catalogTitle || hit.title, reason: 'numbered_articles_unavailable', url: sourceUrl(source, hit) } : {}) });
       if (['ACCESS_DENIED', 'SESSION_REQUIRED', 'UPSTREAM_UNAVAILABLE', 'REDIRECT_NOT_FOLLOWED', 'TOTAL_TIMEOUT'].includes(safeCode(e))) break;
     }
+  }
+  if (coverage.academicFallbackRules !== undefined) {
+    coverage.academicFallbackAttemptedRules = rules.length + failures.length;
+    coverage.academicFallbackReadRules = rules.length;
   }
   return { rules, failures, coverage: { ...coverage, scannedRules: rules.length, attemptedRules: rules.length + failures.length } };
 }
@@ -950,6 +1062,8 @@ function formatComparison(data) {
   // 본문을 읽지 못한 조문과 현행본을 확인하지 못한 규정은 건수만이 아니라 무엇인지 적는다.
   for (const c of data.columns) {
     if (c.coverage?.discoveryScope && c.coverage.notice) lines.push('', `- ${c.name || c.university}: ${c.coverage.notice}`);
+    const unnumbered = (c.failures || []).filter(f => f.reason === 'numbered_articles_unavailable');
+    if (unnumbered.length) lines.push('', `- ${c.name || c.university}: 번호가 붙은 조문을 확인하지 못한 문서 ${unnumbered.length}건은 비교에서 제외했습니다. 항목형 본문·별표를 조문으로 바꾸지 않았으므로 원문을 확인하세요: ${unnumbered.map(f => `[${f.title}](${f.url})`).join(', ')}`);
     const unread = (c.failures || []).filter(f => f.code === 'ARTICLE_TEXT_UNAVAILABLE' && f.article);
     if (unread.length) lines.push('', `- ${c.name || c.university}: 본문을 읽지 못해 비교에서 뺀 조문 ${unread.length}건 — ${unread.map(f => `${f.article}(${f.reason === 'image_only' ? '본문이 그림뿐' : '본문 없음'})`).join(', ')}. 제목만으로 내용을 확인한 것이 아니므로 원문에서 확인하세요.`);
     const stale = (c.failures || []).filter(f => f.stage === 'revision_confirmation');
