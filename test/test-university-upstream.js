@@ -19,7 +19,7 @@ const loadKhu = (html, search = fs.readFileSync(path.join(F, 'khu-search.html'),
   for (const r of require('./fixtures/university-upstream-20261130/sogang.json')) {
     await check(`서강 공개 원문 ${r.pkid}: 전각·괄호·미번호 제목 / 기존 ASCII 보존`, async () => {
       const result = await U.loadExternal(source('sogang'), r.title, [r.title], { request: async () => JSON.stringify({ data: { list: [r] } }) });
-      if (r.pkid === 204) { assert.equal(result.rules.length, 0); assert.equal(result.failures[0].code, 'ARTICLE_TEXT_UNAVAILABLE'); return; }
+      if ([20,121,204,214].includes(r.pkid)) { assert.equal(result.rules.length, 0); assert.equal(result.failures[0].code, 'ARTICLE_TEXT_UNAVAILABLE'); return; }
       assert.equal(result.failures.length, 0);
       const blocks = listArticleBlocks(result.rules[0].markdown).filter(x => !x.supplementary);
       assert.equal(blocks[0].canonical, '제1조');
@@ -30,7 +30,7 @@ const loadKhu = (html, search = fs.readFileSync(path.join(F, 'khu-search.html'),
     });
   }
   await check('전각 숫자는 조문 머리에서만 변환: 참조·원문 숫자·가지조문 보존', async () => {
-    const result = await sogang('제１조 (목적) ① 금액 １２３원, 제９조(일비)에 따른다.&nbsp;제２조 본문이다.&nbsp;제２조의２ (가지) 본문이다.&nbsp;제３조【마무리】 본문이다.');
+    const result = await sogang('제１조 (목적) ① 금액 １２３원, 제９조(일비)에 따른다.&nbsp;제２조(기준) 본문이다.&nbsp;제２조의２ (가지) 본문이다.&nbsp;제３조【마무리】 본문이다.');
     const blocks = listArticleBlocks(result.rules[0].markdown);
     assert.deepEqual(blocks.map(b => b.canonical), ['제1조','제2조','제2조의2','제3조']);
     assert.match(blocks[0].content, /① 금액 １２３원, 제９조\(일비\)에 따른다/);
@@ -38,9 +38,8 @@ const loadKhu = (html, search = fs.readFileSync(path.join(F, 'khu-search.html'),
   for (const reference of ['제２조에 따른다.', '제２조(참조)에서 정한다.']) {
     await check(`문단 시작 붙은 참조는 머리 아님: ${reference}`, async () => {
       const result = await sogang(`제１조(목적) 본문.&nbsp;${reference}&nbsp;제２조(실제) 본문.`);
-      const blocks = listArticleBlocks(result.rules[0].markdown);
-      assert.deepEqual(blocks.map(b => b.canonical), ['제1조','제2조']);
-      assert.match(blocks[1].content, /실제/); assert(blocks[0].content.includes(reference));
+      if (reference.includes('(참조)')) { assert.equal(result.rules.length, 0); assert.equal(result.failures[0].code, 'ARTICLE_TEXT_UNAVAILABLE'); }
+      else { const blocks = listArticleBlocks(result.rules[0].markdown); assert.deepEqual(blocks.map(b=>b.canonical), ['제1조','제2조']); assert.match(blocks[1].content,/실제/); assert(blocks[0].content.includes(reference)); }
     });
   }
   await check('띄어 쓴 참조와 실제 조문 번호 중복은 자동 귀속하지 않음', async () => {
@@ -85,6 +84,68 @@ const loadKhu = (html, search = fs.readFileSync(path.join(F, 'khu-search.html'),
     assert.equal(result.failures[0].title,'집행기준');
     const data = await U.compareUniversityRules({topic:'여비',universities:['khu']},{loadDongguk:async()=>({rules:[],failures:[],coverage:{}}),loadExternalImpl:async()=>result});
     assert.match(U.formatComparison(data),/항목형 본문·별표를 조문으로 바꾸지 않았/); assert.equal(data.columns[1].articles.length,0);
+  });
+  // Review I1/I2: exercise the public comparison response, not just the parser.
+  async function finalResponse(key, topic, html) {
+    const search = fs.readFileSync(path.join(F, 'khu-search.html'), 'utf8');
+    const client = U.createPublicClient({minIntervalMs:0, fetchImpl:async url=>response(key === 'sogang'
+      ? JSON.stringify({data:{list:[{pkid:1,title:'합성 여비 규정',content:html}]}})
+      : url.includes('searchEngineTotal') ? search : html)});
+    const data = await U.compareUniversityRules({topic,universities:[key],max_articles:5},{client,
+      loadDongguk:async()=>({rules:[],failures:[],coverage:{complete:false}})});
+    return { column:data.columns[1], text:U.formatComparison(data) };
+  }
+  for (const delimiter of ['&nbsp;', '. ', '<br>', '</p><p>']) {
+    for (const tail of ['에 따라 지급한다.', '의 지급 기준이다.', '에서조차 정한 기준이다.', '마저 적용한다.']) {
+      await check(`I1 최종 응답: ${delimiter} 뒤 참조 ${tail}`, async()=>{
+        const r=await finalResponse('sogang','여비',`제１조(목적) 여비를 정한다.${delimiter}제２조 (여비) ${tail}`);
+        assert(!r.column.articles.some(a=>a.article==='제2조'));
+        assert(!r.text.includes('### 제2조'));
+      });
+    }
+  }
+  for (const label of ['[별지 1]','〔별지〕','[별지 제1호 서식]','[서식]','[별표 １]']) {
+    await check(`I1 최종 응답: ${label}의 계약서 본문을 비교에서 제외`,async()=>{
+      const r=await finalResponse('sogang','여비',`제１조(목적) 여비를 정한다.&nbsp;${label}&nbsp;제２조(여비) 합성 계약서 문구.`);
+      assert(!r.column.articles.some(a=>a.article==='제2조'));
+      assert(!r.column.articles.some(a=>a.text.includes('합성 계약서 문구')));
+      assert(!r.text.includes('합성 계약서 문구'));
+      assert.deepEqual(r.column.coverage.annexExcludedRules,[1]);
+    });
+  }
+  await check('I1 정상 머리·지시어 본문과 별지 참조는 보존',async()=>{
+    const r=await finalResponse('sogang','여비','제１조(목적) 이 규정은 여비를 정한다.&nbsp;별지 1에 따른 서류를 제출한다.&nbsp;제２조(여비) 이 학교의 여비를 지급한다.');
+    assert.deepEqual(r.column.articles.map(a=>a.article).sort(),['제1조','제2조']);
+    assert(r.column.articles.some(a=>a.text.includes('별지 1에 따른')));
+    assert(r.column.articles.some(a=>a.text.includes('이 학교의')));
+  });
+  await check('I1 문장 중간의 정상 모양 제목도 문단으로 추정하지 않음',async()=>{
+    const r=await finalResponse('sogang','여비','제１조(목적) 여비를 정한다.제２조(여비) 여비를 지급한다.');
+    assert.equal(r.column.articles.length,0);
+  });
+  const identity='<a href="/lmxsrv/law/joHistory.do?SEQ=48&SEQ_HISTORY=2063&SEQ_CONTENTS=1">연혁</a>';
+  const alien='<div id="lawcontent"><div class="lawname"></div><div class="article">제1조(교원인사위원회)</div><div class="none">합성 다른 기관의 교원인사위원회는 999명으로 구성한다.</div></div>';
+  for (const [name, html] of [
+    ['외부 nav','<nav>'+identity+'</nav>'+alien],
+    ['HTML 주석','<!-- '+identity+' -->'+alien],
+    ['script 문자열','<script>const previous='+JSON.stringify(identity)+'</script>'+alien],
+    ['본문 nav',alien.replace('<div class="lawname">','<nav>'+identity+'</nav><div class="lawname">')],
+    ['본문 일반 링크',alien.replace('<div class="lawname">',identity+'<div class="lawname">')],
+    ['조문 ID 불일치',emptyTitle.replaceAll('SEQ_CONTENTS=117336','SEQ_CONTENTS=999')],
+    ['혼합 규정',emptyTitle.replace('SEQ=48&amp;SEQ_HISTORY=2063&amp;SEQ_CONTENTS=117337','SEQ=49&amp;SEQ_HISTORY=2063&amp;SEQ_CONTENTS=117337')],
+    ['혼합 연혁',emptyTitle.replace('SEQ_HISTORY=2063&amp;SEQ_CONTENTS=117337','SEQ_HISTORY=2064&amp;SEQ_CONTENTS=117337')],
+    ['중복 식별 인수',emptyTitle.replaceAll('SEQ=48&amp;','SEQ=48&amp;SEQ=49&amp;')],
+    ['식별 조문 밖 본문',emptyTitle.replace(/<\/div>\s*$/,'<div class="none">다른 기관 본문</div></div>')],
+  ]) await check(`I2 최종 응답: ${name}을 정관 식별로 쓰지 않음`,async()=>{
+    const r=await finalResponse('khu','교원인사위원회',html);
+    assert.equal(r.column.status,'unavailable');assert.equal(r.column.articles.length,0);
+    assert(!r.text.includes('999명'));assert(!r.text.includes('다른 기관 본문'));
+  });
+  await check('I2 정상 본문 링크만 신뢰하고 본문 밖 다른 규정·본문은 제외',async()=>{
+    const html='<nav>'+identity.replace('SEQ=48','SEQ=49')+'</nav>'+emptyTitle+'<div class="article">제99조(교원인사위원회)</div><div class="none">다른 기관 본문</div>';
+    const result=await loadKhu(html);assert.equal(result.rules.length,1);
+    assert.equal(result.rules[0].title,'학교법인경희학원정관');
+    assert(!result.rules[0].markdown.includes('다른 기관 본문'));assert(!result.rules[0].markdown.includes('제99조'));
   });
   const catalogs = [ [15,2502,'2-1-1 고려대학교 학칙'],[17,2731,'2-1-2 학사운영 규정'],[18,99,'대학원 학칙'] ];
   const koreaClient = (catalog, contents, calls) => ({ request: async (_source, url, bodyText) => {
