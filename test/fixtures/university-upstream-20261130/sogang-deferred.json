@@ -1,0 +1,58 @@
+[
+  {
+    "name": "sogang-reference-case",
+    "html": "제１조(목적) 여비 지급은 다음을 따른다.&nbsp;제２조 (출장) 에 따라 지급한다."
+  },
+  {
+    "name": "sogang-reference-possessive",
+    "html": "제１조(목적) 여비 지급은 다음을 따른다.&nbsp;제２조 (출장) 에서의 여비 지급 기준이다."
+  },
+  {
+    "name": "sogang-reference-subject",
+    "html": "제１조(목적) 여비 지급은 다음을 따른다.&nbsp;제２조 (출장) 이 정한 여비 기준을 따른다."
+  },
+  {
+    "name": "sogang-reference-conjunction",
+    "html": "제１조(목적) 여비 지급은 다음을 따른다.&nbsp;제２조 (출장) 및 제３조(교통비)에 따라 여비를 지급한다."
+  },
+  {
+    "name": "sogang-reference-alternative",
+    "html": "제１조(목적) 여비 지급은 다음을 따른다.&nbsp;제２조 (출장) 또는 제３조(교통비)에 따라 여비를 지급한다."
+  },
+  {
+    "name": "sogang-reference-nominal",
+    "html": "제１조(목적) 여비 지급은 다음을 따른다.&nbsp;제２조 (출장) 에 대한 여비 지급 기준이다."
+  },
+  {
+    "name": "sogang-reference-compound",
+    "html": "제１조(목적) 여비 지급은 다음을 따른다.&nbsp;제２조 (출장) 으로부터의 여비 지급 기준이다."
+  },
+  {
+    "name": "sogang-annex-[별지 1]",
+    "html": "제１조(목적) 여비를 정한다.&nbsp;[별지 1]&nbsp;제２조(여비) 합성 계약서 금액을 지급한다."
+  },
+  {
+    "name": "sogang-annex-[별지 제1호 서식]",
+    "html": "제１조(목적) 여비를 정한다.&nbsp;[별지 제1호 서식]&nbsp;제２조(여비) 합성 계약서 금액을 지급한다."
+  },
+  {
+    "name": "sogang-annex-<별지 1>",
+    "html": "제１조(목적) 여비를 정한다.&nbsp;<별지 1>&nbsp;제２조(여비) 합성 계약서 금액을 지급한다."
+  },
+  {
+    "name": "sogang-annex-&lt;별지 1&gt;",
+    "html": "제１조(목적) 여비를 정한다.&nbsp;&lt;별지 1&gt;&nbsp;제２조(여비) 합성 계약서 금액을 지급한다."
+  },
+  {
+    "name": "sogang-annex-〈별지 1〉",
+    "html": "제１조(목적) 여비를 정한다.&nbsp;〈별지 1〉&nbsp;제２조(여비) 합성 계약서 금액을 지급한다."
+  },
+  {
+    "name": "sogang-annex-별지 제1호서식",
+    "html": "제１조(목적) 여비를 정한다.&nbsp;별지 제1호서식&nbsp;제２조(여비) 합성 계약서 금액을 지급한다."
+  },
+  {
+    "name": "sogang-annex-[별지 제1호의2 서식]",
+    "html": "제１조(목적) 여비를 정한다.&nbsp;[별지 제1호의2 서식]&nbsp;제２조(여비) 합성 계약서 금액을 지급한다."
+  }
+]
