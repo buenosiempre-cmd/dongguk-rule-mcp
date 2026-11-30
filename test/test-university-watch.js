@@ -55,7 +55,7 @@ async function test() {
     assert.deepEqual(report.universities.map(r=>r.failureCodes[0]),['NO_MATCH_IN_SCOPE','UPSTREAM_FORMAT_CHANGED','PDF_REVISION_UNVERIFIED']);assert(report.universities.every(r=>!r.success));
     const missing=await runWatch({}, {sources:[source('snu')],clientFactory:()=>({}),loader:async()=>{throw {code:'LAWGO_OC_NOT_CONFIGURED'};}});assert.equal(missing.universities[0].failureCodes[0],'LAWGO_OC_NOT_CONFIGURED');
     const hidden=await runWatch({}, {sources:[source('korea')],clientFactory:()=>({}),loader:async()=>({rules:[],failures:[],coverage:{mode:'public_folder_list',publicOnly:true,titleMatches:0}})});
-    assert.equal(hidden.universities[0].failureCodes[0],'NOT_PUBLIC');assert.equal(hidden.universities[0].status,'not_public');assert(!hidden.universities[0].success);
+    assert.equal(hidden.universities[0].failureCodes[0],'NO_MATCH_IN_SCOPE');assert.equal(hidden.universities[0].status,'no_match_in_scope');assert(!hidden.universities[0].success);
   });
   await check('대표 제한은 실제 로더의 본문 요청을 1개로 제한; 일반 비교 기본값 유지', async () => {
     let bodies=0;const s=source('cau');const client={request:async(s,p)=>{

@@ -100,7 +100,7 @@ async function runWatch({ previous, totalTimeoutMs = 60000, universityTimeoutMs 
     const rules = (result?.rules || []).slice(0, 1).map(fingerprint).filter(Boolean);
     const failureCodes = [...new Set([failure, ...(result?.failures || []).map(f => safeCode(f))].filter(Boolean))];
     if (result?.coverage?.currentRevisionUnverified && !failureCodes.length) failureCodes.push('PDF_REVISION_UNVERIFIED');
-    if (!rules.length && !failureCodes.length) failureCodes.push(result?.coverage?.publicOnly ? 'NOT_PUBLIC' : 'NO_MATCH_IN_SCOPE');
+    if (!rules.length && !failureCodes.length) failureCodes.push('NO_MATCH_IN_SCOPE');
     const success = rules.length > 0 && failureCodes.length === 0;
     const row = { key: source.key, name: source.name, checkedAt: kst(at), topic: '여비', success,
       status: rules.length ? 'partial' : failureCodes.includes('NOT_PUBLIC') ? 'not_public' : failureCodes.includes('NO_MATCH_IN_SCOPE') ? 'no_match_in_scope' : 'unavailable',
