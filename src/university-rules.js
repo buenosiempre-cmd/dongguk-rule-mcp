@@ -261,7 +261,7 @@ function normalizeSogangHeadings(html) {
   const raw = String(html || '');
   if (!/제\s*[０-９]+\s*조|제\s*\d+\s*조\s*【/.test(raw)) return raw;
   const boundary = String.raw`(?:^|[.。]|&gt;|&nbsp;|&#160;|\u00a0|\n|<br\s*\/?>|<\/(?:p|div)\s*>)`;
-  const tail = new RegExp(boundary + String.raw`\s*(?:부\s*칙|[〔\[【(（]?\s*(?:별표|부록|서식)\s*(?:[\d〔\]】)）〕]|$))`, 'i').exec(raw);
+  const tail = new RegExp(boundary + String.raw`(?:\s|&nbsp;|&#160;)*(?:부(?:\s|&nbsp;|&#160;)*칙|[〔\[【(（]?\s*(?:별표|부록|서식)\s*(?:[\d〔\]】)）〕]|$))`, 'i').exec(raw);
   const end = tail ? tail.index : raw.length;
   let previous = { n: 0, b: 0 };
   const head = new RegExp(`(${boundary})([ \\t]*)(제\\s*([0-9０-９]+)\\s*조(?:\\s*의\\s*([0-9０-９]+))?)(?:[ \\t]*【([^】\\n]+)】)?`, 'gi');

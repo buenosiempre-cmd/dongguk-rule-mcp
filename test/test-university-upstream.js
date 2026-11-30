@@ -47,7 +47,7 @@ const loadKhu = (html, search = fs.readFileSync(path.join(F, 'khu-search.html'),
     const result = await sogang('제１조(목적) 본문.&nbsp;제２조(참조) 에서 정한다.&nbsp;제２조(실제) 본문.');
     assert.equal(result.rules.length, 0); assert.equal(result.failures[0].code, 'ARTICLE_TEXT_UNAVAILABLE');
   });
-  for (const marker of ['〔별표〕','〔부록〕','[서식]','[별표 1]','부칙']) {
+  for (const marker of ['〔별표〕','〔부록〕','[서식]','[별표 1]','부칙','부&nbsp;&nbsp;칙']) {
     await check(`서강 ${marker} 뒤 전각 조문은 본칙으로 승격하지 않음`, async () => {
       const result = await sogang(`제１조(목적) 본문.&nbsp;${marker}&nbsp;제２조(지급) 별표 금액.`);
       assert.deepEqual(listArticleBlocks(result.rules[0].markdown).map(b => b.canonical), ['제1조']);
