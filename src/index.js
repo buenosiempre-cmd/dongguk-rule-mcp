@@ -170,6 +170,7 @@ const { rankRules, rankingMethod, meaningElsewhere } = require('./fusion.js');
 const { createFacetSignal, placeRequest, placeOf, bodyCampus } = require('./ontology.js');
 const { labelsEnabled } = require('./aliases.js');
 const { semanticScores, semanticStatus, warmSemantic, sharedEmbedder, buildSemanticIndex, loadSemanticIndex, createEmbedder } = require('./semantic.js');
+const { assistMode, collectToc, buildAssist, LIMITS: ASSIST_LIMITS } = require('./query-only-assist.js');
 const { blocksOf, buildCorpus, saveCorpus, loadCorpus, corpusCoverage, matchBlocks, searchCorpus } = require('./corpus.js');
 const { normalizeName, createResolver, extractReferences, summarizeExternalLaws } = require('./references.js');
 const { createLegalCallBudget } = require('./legal-client.js');
@@ -1058,6 +1059,7 @@ async function hLookup(rawKeyword, {
   keywords=null,
   topicAsRuleKeyword=null,
   allowSentenceFallback=false,
+  queryOnlyAssistMode='off',
 }={}) {
   let keyword = validStr(rawKeyword) || (explicitLawId ? `LAW_ID ${explicitLawId}` : null);
   const keywordPhrases=parseKeywords(keywords);
@@ -1221,6 +1223,7 @@ async function hLookup(rawKeyword, {
     :'\n> 규정 후보의 미리보기입니다. 적용할 규정이 확정된 결과가 아닙니다. 제목과 적용범위를 확인하고 law_id로 다시 조회하세요.\n';
 
   const rules=[];
+  const assistSources=[];
   const delegated=[];
   const futureNotices=[];
 
@@ -1273,6 +1276,9 @@ async function hLookup(rawKeyword, {
       ...(indexMode&&noSelectors&&autoTerms&&!focus&&!sectionsSpecified?{wholeBodyChars:WHOLE_BODY_CHARS}:{}),
       ...(preferredArticles.length?{priorityArticles:preferredArticles}:{}),
     });
+    if ((queryOnlyAssistMode==='toc'||queryOnlyAssistMode==='both') && assistSources.length<ASSIST_LIMITS.rules) {
+      assistSources.push(collectToc(markdown,excerpt.text,lawId,historyId));
+    }
     let historyText='';
     let history=[];
     if(includeHistory){
@@ -1335,11 +1341,12 @@ async function hLookup(rawKeyword, {
     });
   }
   const summary = delegationSummary(delegated, {identityStatus,requestedArticles:articleSelectors(rawTerms || keyword)});
-  return success(formatFutureEditionNotices(futureNotices) + formatDelegationNotices(summary) + out,{
+  const assist=buildAssist(queryOnlyAssistMode,scopeQuery,assistSources,rules);
+  return success(formatFutureEditionNotices(futureNotices) + formatDelegationNotices(summary) + out + (assist?.text||''),{
     ...(futureNotices.length?{futureEditionNotices:futureNotices}:{}),
     ...(delegated.length ? { delegationNotices: delegated, delegationSummary: summary } : {}),
     query:{keyword,queryUsed,variants,terms:rawTerms,effectiveTerms,...(keywordInfo?{keywords:keywordPhrases.map(phrase=>phrase.join(' '))}:{}),...(topicAsRuleKeyword?{ruleKeywordUsedAsKeyword:topicAsRuleKeyword}:{}),campus,maxRules,maxSections,maxChars,includeHistory},
-    search:{mode:searchMode,rewrittenTerms,sourceTotal:result.total,...metrics,identityStatus,...(keywordInfo?{keywords:keywordInfo}:{}),
+    search:{...(assist?{queryOnlyAssist:assist.data}:{}),mode:searchMode,rewrittenTerms,sourceTotal:result.total,...metrics,identityStatus,...(keywordInfo?{keywords:keywordInfo}:{}),
       ...(titleFallback?{titleFallback}:{}),
       ...(focus?.semantic?{semantic:true}:{}),
       ...(indexMode?{semantic:!!result.semantic,...(result.ranking&&result.ranking!=='legacy'?{ranking:result.ranking}:{}),...(labelsEnabled()?{labels:true}:{}),selection:indexMulti?'multiple_candidates':'single_candidate',searchTerms:result.searchTerms,
@@ -1854,6 +1861,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
           terms:normalized.terms,autoTerms:normalized.autoTerms,scopeQuery:validStr(input.query)||normalized.keyword,campus:input.campus,maxRules:input.max_rules,maxSections:input.max_sections,
           maxChars:input.max_chars,includeHistory:input.include_history,explicitLawId:input.law_id||normalized.catalogRule?.lawId,catalogRule:normalized.catalogRule,
           keywords:input.keywords,topicAsRuleKeyword,allowSentenceFallback:sentenceTitleFallback(a,normalized.keyword),
+          queryOnlyAssistMode:assistMode(a),
         });
         break;
       }
