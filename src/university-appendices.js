@@ -15,10 +15,14 @@ const MARK_CHARS = '●○◎△▲□■◉◯〇•◻◼◇◆';
 const CIRCLES = new Set(['○', '◯', '〇', 'O', 'o', 'Ｏ']);
 const TEAM_HEADER = /^(?:실[·․・.])?팀(?:\([^)]{1,12}\))?장$/;
 const OTHER_ROLE = /^(?:담당자|과장|부서장|부처장|처장|실장|센터장|학장|원장|관장|부장|부총장|총장|전결권자|기안|협조)$/;
-// 역할 열 묶음의 상위 머리칸. 뜻을 판단하는 데 쓰지 않고, 어느 열이 역할 열인지와 원문 표기만 얻는다.
+// 역할 열 묶음의 상위 머리칸. 어느 열이 역할 열인지와 원문 표기를 얻는다.
 const GROUP_HEADER = /^(?:기안및)?(?:전결권자|결재권자|전결권)$/;
-const DECISION = new Set(['전결', '결재']);
-const MEANING = '(전결|결재|기안|협조|합의|사후보고|보고|통보|참조|확인|검토)(?!권)';
+// 머리칸이 정확히 '전결권자'일 때만 그 아래 팀장 열의 표시를 전결로 센다(대표 결정 2026-12-01). 결재권자·'기안 및 전결권자'는 원문 표기만 남긴다.
+const DECISION_HEADER = /^전결권자$/;
+const BASIS_LEGEND = 'legend';
+const BASIS_HEADER = 'headerGroup';
+const DECISION = new Set(['전결', '결재', '승인']);
+const MEANING = '(전결|결재|승인|기안|협조|협의|합의|사후보고|보고|통보|참조|확인|검토)(?!권)';
 const MAX_GRID = 400000;
 
 const APPENDIX_CATALOG = Object.freeze([
@@ -126,11 +130,11 @@ function legendFromTexts(texts) {
   const found = new Map();
   const conflict = new Set();
   const symbol = `[${MARK_CHARS}OoＯ]`;
-  const forward = new RegExp(`(?<![A-Za-z0-9가-힣])(${symbol})\\s*(표시)?\\s*([:：=\\-–—~]|은|는)?\\s*${MEANING}`, 'g');
+  const forward = new RegExp(`(?<![A-Za-z0-9가-힣])(${symbol})\\s*(표시)?\\s*([:：=\\-–—~(（]|은|는)?\\s*${MEANING}`, 'g');
   const backward = new RegExp(`${MEANING}\\s*(?:[:：=\\-–—]|[（(]|은|는)\\s*(${symbol})(?![A-Za-z0-9가-힣])`, 'g');
   for (const raw of texts || []) {
     const text = cellText(raw);
-    if (!text || text.length > 400 || !/전결|결재|기안|협조|합의|보고|통보|참조|확인|검토/.test(text)) continue;
+    if (!text || text.length > 400 || !/전결|결재|승인|기안|협조|협의|합의|보고|통보|참조|확인|검토/.test(text)) continue;
     const labelled = text.includes('범례');
     const pairs = [];
     for (const match of text.matchAll(forward)) pairs.push({ symbol: match[1], meaning: match[4], separated: Boolean(match[2] || match[3]) });
@@ -154,7 +158,7 @@ function legendFromTexts(texts) {
 function legendQuote(text) {
   const plain = text.replace(/\*+/g, '').trim();
   const at = plain.indexOf('범례');
-  return (at >= 0 ? plain.slice(at) : plain).slice(0, 160).trim();
+  return (at >= 0 ? plain.slice(at) : plain).slice(0, 160).replace(/^[\[［]\s*/, '').replace(/\s*[\]］]$/, '').trim();
 }
 
 function legendMap(cells) {
@@ -232,7 +236,7 @@ function analyzeTable(table) {
     if (!rowHeader && cell.row > headerEnd) continue;
     teams.push({ cell, group, rowHeader });
   }
-  return { grid, groups, roleCols, teams };
+  return { grid, groups, roleCols, teams, headerEnd };
 }
 
 function headersAbove(grid, firstRow, col) {
@@ -265,9 +269,22 @@ function delegationAmountsFromTables(tables, options = {}) {
   const found = [];
   const documentLegend = legendFromTexts(String(options.text || '').split(/\n/));
   const seen = new Set();
+  const analyses = (tables || []).map(table => analyzeTable(table));
+  // 머리칸 기준은 '전결권자' 아래 역할 열에 쓰인 기호가 범례에 없는 것 한 종류뿐일 때만 기호 표시에 적용한다.
+  // 범례 없이 두 종류가 섞여 있으면 어느 것이 전결인지 알 수 없다.
+  const openKinds = new Set();
+  for (const analysis of analyses) {
+    const tableLegend = legendFromTexts(analysis.grid.cells.filter(cell => cell.text.length <= 120).map(cell => cell.text));
+    const columns = new Set();
+    for (const group of analysis.groups) if (DECISION_HEADER.test(compactText(group.cell.text))) for (let c = group.from; c <= group.to; c++) columns.add(c);
+    for (const cell of analysis.grid.cells) {
+      const kind = columns.has(cell.col) && cell.row > analysis.headerEnd ? symbolMark(cell.text) : null;
+      if (kind && !tableLegend.has(kind) && !documentLegend.has(kind)) openKinds.add(kind);
+    }
+  }
   for (const [tableIndex, table] of (tables || []).entries()) {
     const page = Number.isInteger(table?.page) ? table.page : null;
-    const analysis = analyzeTable(table);
+    const analysis = analyses[tableIndex];
     const { grid, roleCols } = analysis;
     // 열이 어긋난 표(PDF에서 열을 맞추지 못한 표)는 팀장 열로 짝짓지 않는다. 사항 칸을 표시로 잘못 읽게 된다.
     const teams = table?.ragged ? [] : analysis.teams;
@@ -276,6 +293,7 @@ function delegationAmountsFromTables(tables, options = {}) {
     for (const team of teams) {
       const roleHeader = team.cell.text;
       const headerGroup = team.group ? team.group.cell.text : null;
+      const decisionHeader = Boolean(headerGroup && DECISION_HEADER.test(compactText(headerGroup)));
       if (team.rowHeader) {
         const firstData = team.group.cell.row + team.group.cell.rowSpan;
         for (let row = team.cell.row; row < team.cell.row + team.cell.rowSpan; row++) {
@@ -286,7 +304,8 @@ function delegationAmountsFromTables(tables, options = {}) {
             if (!amounts.length) continue;
             // 같은 행의 금액 아닌 칸(구분 이름)과 그 금액 칸 위의 머리칸을 문맥으로 남긴다.
             const context = [...inRow.filter(other => other !== cell && !amountTokens(other.text).length).map(other => other.text), ...headersAbove(grid, firstData, cell.col).filter(text => text !== headerGroup)];
-            push(found, seen, `${tableIndex}:${cell.row}:${cell.col}`, matrixRow(cell.text, amounts, cell.text, roleHeader, null, { headerGroup, context: context.join(' > '), page }));
+            // 전결권자 칸에 팀장이라고 적힌 행의 금액: 머리칸 기준으로 전결이다. 결재권자 표는 원문 표기만 남긴다.
+            push(found, seen, `${tableIndex}:${cell.row}:${cell.col}`, matrixRow(cell.text, amounts, cell.text, roleHeader, null, { headerGroup, context: context.join(' > '), page, byHeader: decisionHeader }));
           }
         }
         continue;
@@ -308,8 +327,11 @@ function delegationAmountsFromTables(tables, options = {}) {
         const legend = classifyMark(marked.text, legends);
         if (legend && !DECISION.has(legend.meaning)) continue;
         const context = others.filter(cell => cell !== matter).map(cell => cell.text);
+        // 범례가 있으면 범례가 먼저다. 범례가 없고 머리칸이 '전결권자'이면 머리칸 기준으로 전결이다.
+        const kind = symbolMark(marked.text);
+        const byHeader = !legend && decisionHeader && (kind ? openKinds.size === 1 && openKinds.has(kind) : selfAmounts.length > 0);
         push(found, seen, `${tableIndex}:${row}:${team.cell.col}`, matrixRow(matterText, amounts, marked.text, roleHeader, legend, {
-          headerGroup, context: context.join(' > '), matterMerged: Boolean(matter && matter.row !== row), page,
+          headerGroup, context: context.join(' > '), matterMerged: Boolean(matter && matter.row !== row), page, byHeader,
         }));
       }
     }
@@ -338,14 +360,17 @@ function push(found, seen, at, item) {
 function matrixRow(matter, amounts, mark, roleHeader, legend, extra) {
   const tokens = (amounts || []).filter(token => matter.includes(token));
   const conditions = amountConditions(matter).filter(token => tokens.some(amount => token.includes(amount)));
-  const meaning = legend && DECISION.has(legend.meaning) ? legend.meaning : null;
+  const fromLegend = legend && DECISION.has(legend.meaning) ? legend.meaning : null;
+  const meaning = fromLegend || (extra?.byHeader ? '전결' : null);
   return {
     matter,
     amountCondition: (conditions.length ? conditions : tokens).join(', '),
     mark,
     roleHeader,
     legend: meaning || LEGEND_UNKNOWN,
-    ...(meaning && legend.quote ? { legendQuote: legend.quote } : {}),
+    // 무엇으로 확인했는지: 범례 문구(legend) 또는 상위 머리칸 '전결권자'(headerGroup). 둘 다 아니면 적지 않는다.
+    ...(meaning ? { confirmBasis: fromLegend ? BASIS_LEGEND : BASIS_HEADER } : {}),
+    ...(fromLegend && legend.quote ? { legendQuote: legend.quote } : {}),
     ...(extra?.headerGroup ? { headerGroup: extra.headerGroup } : {}),
     ...(extra?.context ? { context: extra.context.slice(0, 400) } : {}),
     ...(extra?.matterMerged ? { matterMerged: true } : {}),
@@ -632,7 +657,7 @@ async function downloadHanyangAppendix(url) {
 }
 
 module.exports = {
-  OCR_NEEDED, LEGEND_UNKNOWN, APPENDIX_CATALOG, sniffAppendix, delegationAmountsFromTables, delegationAmountsFromLines, delegationAmountsFromPdf,
+  OCR_NEEDED, LEGEND_UNKNOWN, BASIS_LEGEND, BASIS_HEADER, APPENDIX_CATALOG, sniffAppendix, delegationAmountsFromTables, delegationAmountsFromLines, delegationAmountsFromPdf,
   legendMap, legendFromTexts, alignPdfTables, gridOf, readXlsxGrid, fileDownIds, parseAppendixBuffer, readLawmasterAppendices, hanyangAppendixFiles, hanyangAppendixPath, downloadHanyangAppendix,
   sourceByKey: key => SOURCES.find(source => source.key === key),
 };

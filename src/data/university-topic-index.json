@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "builtAt": "2026-12-01T07:21:23.762Z",
+  "builtAt": "2026-12-01T07:49:50.168Z",
   "notice": "인용문은 수집 시점의 공개 원문에서 그대로 잘라 저장한 문자열입니다. 금액은 계산하거나 바꾸지 않습니다. 자료 없음은 그 조회에서 규정을 찾지 못했다는 뜻입니다.",
   "topics": [
     {
@@ -36,7 +36,7 @@
             "2,000만원 이하",
             "300만원 미만"
           ],
-          "teamLeader": false,
+          "teamLeader": true,
           "revisedAt": "2026.11.12",
           "effectiveAt": "2026-12-01",
           "url": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=103&SEQ_HISTORY=3794",
@@ -47,17 +47,20 @@
               "hwp"
             ],
             "teamLeaderAmounts": 7,
-            "confirmed": 0,
-            "unconfirmed": 7
+            "confirmed": 7,
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 7
           },
-          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. legend 미확인",
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 머리칸 기준(전결권자) 7행",
           "delegationRows": [
             {
               "matter": "① 1천만원 이하",
               "amountCondition": "1천만원 이하",
               "mark": "●",
               "roleHeader": "실․팀장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전 결 권 자",
               "context": "책정예산내 사업시행",
               "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=103&SEQ_HISTORY=3794"
@@ -67,7 +70,8 @@
               "amountCondition": "2,000만원 이하, 300만원 미만",
               "mark": "●",
               "roleHeader": "실·팀장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전 결 권 자",
               "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=103&SEQ_HISTORY=3794"
             },
@@ -76,7 +80,8 @@
               "amountCondition": "2,000만원 이하",
               "mark": "●",
               "roleHeader": "실·팀장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전 결 권 자",
               "context": "구매, 입찰 및 계약체결",
               "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=103&SEQ_HISTORY=3794"
@@ -86,7 +91,8 @@
               "amountCondition": "1천만원 이하",
               "mark": "●",
               "roleHeader": "실·팀장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전 결 권 자",
               "context": "⑤ 교내장학금 지급",
               "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=103&SEQ_HISTORY=3794"
@@ -96,7 +102,8 @@
               "amountCondition": "1천만원 이하",
               "mark": "●",
               "roleHeader": "실·팀장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전 결 권 자",
               "context": "⑥ 교외장학금 지급",
               "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=103&SEQ_HISTORY=3794"
@@ -106,7 +113,8 @@
               "amountCondition": "1천만원 이하",
               "mark": "●",
               "roleHeader": "팀장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전 결 권 자",
               "context": "책정예산내 사업시행",
               "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=561&SEQ_HISTORY=3712"
@@ -116,7 +124,8 @@
               "amountCondition": "2,000만원 이하",
               "mark": "●",
               "roleHeader": "팀장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전결권자",
               "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=561&SEQ_HISTORY=3712"
             }
@@ -145,7 +154,9 @@
             "public": false,
             "teamLeaderAmounts": 0,
             "confirmed": 0,
-            "unconfirmed": 0
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
           }
         },
         "uos": {
@@ -173,7 +184,9 @@
             "public": true,
             "teamLeaderAmounts": 0,
             "confirmed": 0,
-            "unconfirmed": 0
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
           },
           "note": "별표를 읽었습니다. 팀장 열에 전결 표시와 같은 행의 금액 문장이 없습니다."
         },
@@ -206,7 +219,9 @@
             "public": true,
             "teamLeaderAmounts": 0,
             "confirmed": 0,
-            "unconfirmed": 0
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
           }
         },
         "kookmin": {
@@ -232,7 +247,7 @@
             "500만원 이하",
             "100만원 이하"
           ],
-          "teamLeader": false,
+          "teamLeader": true,
           "revisedAt": null,
           "effectiveAt": "2026-09-30",
           "url": "https://rule.kookmin.ac.kr/lmxsrv/fileDown.do",
@@ -245,10 +260,12 @@
             "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
             "public": true,
             "teamLeaderAmounts": 9,
-            "confirmed": 0,
-            "unconfirmed": 9
+            "confirmed": 8,
+            "unconfirmed": 1,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 8
           },
-          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. legend 미확인",
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 머리칸 기준(전결권자) 8행, legend 미확인 1행",
           "delegationRows": [
             {
               "matter": "~ 1,000,000원 이하",
@@ -265,7 +282,8 @@
               "amountCondition": "500만원 이하",
               "mark": "●",
               "roleHeader": "팀 장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전 결 권 자",
               "context": "물품구매",
               "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
@@ -275,7 +293,8 @@
               "amountCondition": "100만원 이하",
               "mark": "●",
               "roleHeader": "팀 장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전결권자",
               "context": "사업비 집행 및 관리",
               "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
@@ -285,7 +304,8 @@
               "amountCondition": "100만원 이하",
               "mark": "●",
               "roleHeader": "팀장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전 결 권 자",
               "context": "산학협력단 회계 내 일반예산운영",
               "occurrences": 2,
@@ -296,7 +316,8 @@
               "amountCondition": "100만원 이하",
               "mark": "●",
               "roleHeader": "팀장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전 결 권 자",
               "context": "산학협력단 회계 내 일반예산운영",
               "occurrences": 3,
@@ -307,7 +328,8 @@
               "amountCondition": "100만원 이하",
               "mark": "●",
               "roleHeader": "팀장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전 결 권 자",
               "context": "국가 R&D사업 등 외부 연구과제 계약 체결 및 관리",
               "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
@@ -317,7 +339,8 @@
               "amountCondition": "100만원 이하",
               "mark": "●",
               "roleHeader": "팀장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전 결 권 자",
               "context": "국가 R&D사업 등 외부 연구과제 계약 체결 및 관리",
               "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
@@ -327,7 +350,8 @@
               "amountCondition": "100만원 이하",
               "mark": "●",
               "roleHeader": "팀장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전 결 권 자",
               "context": "사업비 집행 및 관리",
               "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
@@ -337,7 +361,8 @@
               "amountCondition": "100만원 이하",
               "mark": "●",
               "roleHeader": "팀장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전 결 권 자",
               "context": "사업비 집행 및 관리",
               "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
@@ -359,7 +384,7 @@
           "amountQuotes": [
             "500,000원 미만"
           ],
-          "teamLeader": false,
+          "teamLeader": true,
           "revisedAt": null,
           "effectiveAt": null,
           "url": "http://rule.ssu.ac.kr/lmxsrv/fileDown.do",
@@ -372,17 +397,20 @@
             "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
             "public": true,
             "teamLeaderAmounts": 3,
-            "confirmed": 0,
-            "unconfirmed": 3
+            "confirmed": 3,
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 3
           },
-          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. legend 미확인",
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 머리칸 기준(전결권자) 3행",
           "delegationRows": [
             {
               "matter": "500,000원 미만",
               "amountCondition": "500,000원 미만",
               "mark": "500,000원 미만",
               "roleHeader": "팀 장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전결권자",
               "context": "지출결의 > 금 액",
               "citation": "별표 http://rule.ssu.ac.kr/lmxsrv/fileDown.do FILE_SEQ=15209"
@@ -392,7 +420,8 @@
               "amountCondition": "500,000원 미만",
               "mark": "500,000원 미만",
               "roleHeader": "팀 장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전결권자",
               "context": "수입결의 > 금 액",
               "citation": "별표 http://rule.ssu.ac.kr/lmxsrv/fileDown.do FILE_SEQ=15209"
@@ -402,7 +431,8 @@
               "amountCondition": "500,000원 미만",
               "mark": "500,000원 미만",
               "roleHeader": "팀 장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전결권자",
               "context": "물품구매요청 > 금 액",
               "citation": "별표 http://rule.ssu.ac.kr/lmxsrv/fileDown.do FILE_SEQ=15209"
@@ -422,7 +452,7 @@
           "amountQuotes": [
             "1억원 미만"
           ],
-          "teamLeader": false,
+          "teamLeader": true,
           "revisedAt": null,
           "effectiveAt": "2026-11-02",
           "url": "https://rule.khu.ac.kr/lmxsrv/fileDown.do",
@@ -435,17 +465,20 @@
             "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
             "public": true,
             "teamLeaderAmounts": 1,
-            "confirmed": 0,
-            "unconfirmed": 1
+            "confirmed": 1,
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 1
           },
-          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. legend 미확인",
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 머리칸 기준(전결권자) 1행",
           "delegationRows": [
             {
               "matter": "1억원 미만",
               "amountCondition": "1억원 미만",
               "mark": "○",
               "roleHeader": "팀(실)장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전결권자",
               "context": "수입, 지출의 집행 및 결산 > 수입·지출 원인행위 > 제세공과금, 4대보험 등 단순‧반복적 사안은 과(팀)장 전결",
               "citation": "별표 https://rule.khu.ac.kr/lmxsrv/fileDown.do FILE_SEQ=11275"
@@ -475,7 +508,9 @@
             "public": true,
             "teamLeaderAmounts": 0,
             "confirmed": 0,
-            "unconfirmed": 0
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
           },
           "note": "별표 파일 조회 실패 (UPSTREAM_UNAVAILABLE)"
         },
@@ -504,7 +539,9 @@
             "public": true,
             "teamLeaderAmounts": 0,
             "confirmed": 0,
-            "unconfirmed": 0
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
           },
           "note": "별표를 읽었습니다. 팀장 열에 전결 표시와 같은 행의 금액 문장이 없습니다."
         },
@@ -539,9 +576,11 @@
             "public": true,
             "teamLeaderAmounts": 4,
             "confirmed": 4,
-            "unconfirmed": 0
+            "unconfirmed": 0,
+            "confirmedByLegend": 4,
+            "confirmedByHeader": 0
           },
-          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 표시의 뜻은 원문 범례 문구를 따랐습니다.",
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 범례 확인 4행",
           "delegationRows": [
             {
               "matter": "300만원 이하",
@@ -549,6 +588,7 @@
               "mark": "○",
               "roleHeader": "팀장",
               "legend": "결재",
+              "confirmBasis": "legend",
               "legendQuote": "범례 : △ - 보고, ○ - 결재",
               "headerGroup": "전결권자",
               "context": "예산 > 공사 > 수의",
@@ -560,6 +600,7 @@
               "mark": "○",
               "roleHeader": "팀장",
               "legend": "결재",
+              "confirmBasis": "legend",
               "legendQuote": "범례 : △ - 보고, ○ - 결재",
               "headerGroup": "전결권자",
               "context": "예산 > 구매 및 유지보수(기계기구/집기비품,소모품,인쇄 등) > 수의",
@@ -571,6 +612,7 @@
               "mark": "○",
               "roleHeader": "팀장",
               "legend": "결재",
+              "confirmBasis": "legend",
               "legendQuote": "범례 : △ - 보고, ○ - 결재",
               "headerGroup": "전결권자",
               "context": "예산 > 제세공과금 등의 정액예산(**)",
@@ -582,6 +624,7 @@
               "mark": "○",
               "roleHeader": "팀장",
               "legend": "결재",
+              "confirmBasis": "legend",
               "legendQuote": "범례 : △ - 보고, ○ - 결재",
               "headerGroup": "전결권자",
               "context": "예산 > 실험실습비, 연구과제 관련 기자재 및 비품 > 구매집행",
@@ -612,7 +655,9 @@
             "public": true,
             "teamLeaderAmounts": 0,
             "confirmed": 0,
-            "unconfirmed": 0
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
           },
           "note": "별표 파일 조회 실패 (UPSTREAM_FORMAT_CHANGED)"
         },
@@ -641,7 +686,9 @@
             "public": true,
             "teamLeaderAmounts": 0,
             "confirmed": 0,
-            "unconfirmed": 0
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
           }
         },
         "snu": {
@@ -667,7 +714,9 @@
             "public": false,
             "teamLeaderAmounts": 0,
             "confirmed": 0,
-            "unconfirmed": 0
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
           },
           "note": "별표 파일 조회 실패 (LAWGO_OC_NOT_CONFIGURED)"
         },
@@ -696,7 +745,9 @@
             "public": true,
             "teamLeaderAmounts": 0,
             "confirmed": 0,
-            "unconfirmed": 0
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
           }
         },
         "cau": {
@@ -719,7 +770,7 @@
             "2천만 원 미만",
             "500 만원 미만"
           ],
-          "teamLeader": false,
+          "teamLeader": true,
           "revisedAt": "2026.08.20",
           "effectiveAt": null,
           "url": "https://www.cau.ac.kr/ajaxFile/FR_SVC/CampusRulePDFDownload2.do?FILE_PATH=%2FCAU%2F911%2F0011%2F20260820%2F&FILE_NM=3-4%20%EC%9C%84%EC%9E%84%EC%A0%84%EA%B2%B0%20%EA%B7%9C%EC%A0%95(20260820).pdf",
@@ -732,17 +783,21 @@
             "pattern": "GET /ajaxFile/FR_SVC/CampusRulePDFDownload2.do?FILE_PATH=&FILE_NM=",
             "public": true,
             "teamLeaderAmounts": 5,
-            "confirmed": 0,
-            "unconfirmed": 5
+            "confirmed": 5,
+            "unconfirmed": 0,
+            "confirmedByLegend": 5,
+            "confirmedByHeader": 0
           },
-          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. legend 미확인",
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 범례 확인 5행",
           "delegationRows": [
             {
               "matter": "- 3백만 원 미만",
               "amountCondition": "3백만 원 미만",
               "mark": "•",
               "roleHeader": "팀장",
-              "legend": "legend 미확인",
+              "legend": "승인",
+              "confirmBasis": "legend",
+              "legendQuote": "범례 : •(승인), ◻(협의)",
               "headerGroup": "전 결 권 자",
               "occurrences": 5,
               "pages": [
@@ -757,7 +812,9 @@
               "amountCondition": "3백만 원 미만",
               "mark": "•",
               "roleHeader": "팀장",
-              "legend": "legend 미확인",
+              "legend": "승인",
+              "confirmBasis": "legend",
+              "legendQuote": "범례 : •(승인), ◻(협의)",
               "headerGroup": "전 결 권 자",
               "pages": [
                 27
@@ -769,7 +826,9 @@
               "amountCondition": "1천만 원 미만",
               "mark": "•",
               "roleHeader": "팀장",
-              "legend": "legend 미확인",
+              "legend": "승인",
+              "confirmBasis": "legend",
+              "legendQuote": "범례 : •(승인), ◻(협의)",
               "headerGroup": "전 결 권 자",
               "pages": [
                 27
@@ -781,7 +840,9 @@
               "amountCondition": "2천만 원 미만",
               "mark": "•",
               "roleHeader": "팀장",
-              "legend": "legend 미확인",
+              "legend": "승인",
+              "confirmBasis": "legend",
+              "legendQuote": "범례 : •(승인), ◻(협의)",
               "headerGroup": "전 결 권 자",
               "pages": [
                 27
@@ -793,7 +854,9 @@
               "amountCondition": "500 만원 미만",
               "mark": "•",
               "roleHeader": "팀장",
-              "legend": "legend 미확인",
+              "legend": "승인",
+              "confirmBasis": "legend",
+              "legendQuote": "범례 : •(승인), ◻(협의)",
               "headerGroup": "전 결 권 자",
               "pages": [
                 35
@@ -828,7 +891,9 @@
             "public": true,
             "teamLeaderAmounts": 0,
             "confirmed": 0,
-            "unconfirmed": 0
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
           }
         },
         "hanyang": {
@@ -848,7 +913,7 @@
             "1,000만원 이하",
             "200만원 이하"
           ],
-          "teamLeader": false,
+          "teamLeader": true,
           "revisedAt": "2026.08.31",
           "effectiveAt": null,
           "url": "https://portal.hanyang.ac.kr/huas/iycy/findGyujeongFile.do?strFileMasterNo=67204024314812206061495922524342405520543026&strFileNo=1",
@@ -861,17 +926,20 @@
             "pattern": "GET /huas/iycy/findGyujeongFile.do?strFileMasterNo=&strFileNo=",
             "public": true,
             "teamLeaderAmounts": 3,
-            "confirmed": 0,
-            "unconfirmed": 3
+            "confirmed": 3,
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 3
           },
-          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. legend 미확인",
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 머리칸 기준(전결권자) 3행",
           "delegationRows": [
             {
               "matter": "나. 100만원 미만",
               "amountCondition": "100만원 미만",
               "mark": "○",
               "roleHeader": "팀(센터)장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전결권자",
               "citation": "[별표] 위임전결사항(제2조제1항 관련)(2026.8.31.).xlsx https://portal.hanyang.ac.kr/huas/iycy/findGyujeongFile.do?strFileMasterNo=67204024314812206061495922524342405520543026&strFileNo=1"
             },
@@ -880,7 +948,8 @@
               "amountCondition": "1,000만원 이하",
               "mark": "○",
               "roleHeader": "팀(센터)장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전결권자",
               "citation": "[별표] 위임전결사항(제2조제1항 관련)(2026.8.31.).xlsx https://portal.hanyang.ac.kr/huas/iycy/findGyujeongFile.do?strFileMasterNo=67204024314812206061495922524342405520543026&strFileNo=1"
             },
@@ -889,7 +958,8 @@
               "amountCondition": "200만원 이하",
               "mark": "○",
               "roleHeader": "팀(센터)장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전결권자",
               "citation": "[별표] 위임전결사항(제2조제1항 관련)(2026.8.31.).xlsx https://portal.hanyang.ac.kr/huas/iycy/findGyujeongFile.do?strFileMasterNo=67204024314812206061495922524342405520543026&strFileNo=1"
             }
@@ -920,7 +990,9 @@
             "public": true,
             "teamLeaderAmounts": 0,
             "confirmed": 0,
-            "unconfirmed": 0
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
           },
           "note": "별표를 읽었습니다. 팀장 열에 전결 표시와 같은 행의 금액 문장이 없습니다."
         },
@@ -949,7 +1021,9 @@
             "public": true,
             "teamLeaderAmounts": 0,
             "confirmed": 0,
-            "unconfirmed": 0
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
           },
           "note": "별표를 읽었습니다. 팀장 열에 전결 표시와 같은 행의 금액 문장이 없습니다."
         },
@@ -970,7 +1044,7 @@
             "100만원 이하",
             "2,000만원 이하"
           ],
-          "teamLeader": false,
+          "teamLeader": true,
           "revisedAt": null,
           "effectiveAt": null,
           "url": "https://www.gachon.ac.kr/regltn/kor/2/85/download",
@@ -984,17 +1058,20 @@
             "pattern": "GET /regltn/kor/2/{seq}/download",
             "public": true,
             "teamLeaderAmounts": 4,
-            "confirmed": 0,
-            "unconfirmed": 4
+            "confirmed": 4,
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 4
           },
-          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. legend 미확인",
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 머리칸 기준(전결권자) 4행",
           "delegationRows": [
             {
               "matter": "100만원 이하",
               "amountCondition": "100만원 이하",
               "mark": "○",
               "roleHeader": "팀장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전결권자",
               "citation": "별표 https://www.gachon.ac.kr/regltn/kor/2/85/download"
             },
@@ -1003,7 +1080,8 @@
               "amountCondition": "100만원 이하",
               "mark": "○",
               "roleHeader": "팀장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전결권자",
               "occurrences": 2,
               "citation": "별표 https://www.gachon.ac.kr/regltn/kor/2/85/download"
@@ -1013,7 +1091,8 @@
               "amountCondition": "2,000만원 이하",
               "mark": "○",
               "roleHeader": "팀장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전결권자",
               "citation": "별표 https://www.gachon.ac.kr/regltn/kor/2/85/download"
             },
@@ -1022,7 +1101,8 @@
               "amountCondition": "100만원 이하",
               "mark": "○",
               "roleHeader": "팀장",
-              "legend": "legend 미확인",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
               "headerGroup": "전결권자",
               "context": "장학금 접수",
               "citation": "별표 https://www.gachon.ac.kr/regltn/kor/2/85/download"

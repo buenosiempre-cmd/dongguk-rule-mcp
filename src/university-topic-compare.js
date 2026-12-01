@@ -5,6 +5,8 @@
 // whose original field contains the quote). Amounts are never rewritten.
 const { SOURCES, loadExternal, expandTopic, selectArticles, safeCode, publicClient } = require('./university-rules');
 const INDEX = require('./data/university-topic-index.json');
+// 표시의 뜻으로 팀장이 결정한다고 볼 수 있는 낱말. 원문 범례의 낱말을 그대로 쓴다(전결·결재·승인).
+const DECIDED = new Set(['전결', '결재', '승인']);
 
 const amountPattern = () => /[0-9０-９][0-9０-９,，]{0,14}\s*(?:만\s*|억\s*)?원/g;
 const compact = value => String(value ?? '').replace(/\s+/g, '');
@@ -161,7 +163,7 @@ function pickLiveRow(source, result, profile, topic, terms, spec) {
           url: file.url || rule.url,
           citation: item.citation && item.citation !== '별표' ? item.citation : appendixCitation(file, rule),
           at: 0,
-          teamLeader: item.legend === '전결' || item.legend === '결재' || (item.legend == null && item.teamLeader === true),
+          teamLeader: DECIDED.has(item.legend) || (item.legend == null && item.teamLeader === true),
         })))
         : [];
       const amounts = fromAppendix.length ? fromAppendix : bodiesOf(rule).flatMap(text => groundedQuotes(text, profile));
@@ -193,6 +195,7 @@ function pickLiveRow(source, result, profile, topic, terms, spec) {
       mark: item.mark,
       roleHeader: item.roleHeader,
       legend: item.legend,
+      ...(item.confirmBasis ? { confirmBasis: item.confirmBasis } : {}),
       ...(item.legendQuote ? { legendQuote: item.legendQuote } : {}),
       ...(item.headerGroup ? { headerGroup: item.headerGroup } : {}),
       ...(item.context ? { context: item.context } : {}),
@@ -204,7 +207,14 @@ function pickLiveRow(source, result, profile, topic, terms, spec) {
     const quotes = [...new Set((amounts.length ? amounts.map(item => item.quote) : [chosen.quote]).filter(Boolean))];
     const notes = [];
     if (best.rule.appendixFiles?.some(file => file.status === 'OCR needed')) notes.push('OCR needed');
-    if (delegationRows.length && delegationRows.every(item => item.legend === 'legend 미확인')) notes.push('팀장 열의 표시를 같은 행 금액과 짝지었습니다. legend 미확인');
+    if (delegationRows.length) {
+      // 무엇으로 확인한 행인지 나눠 적는다: 범례 문구 / 상위 머리칸 '전결권자' / 미확인.
+      const byLegend = delegationRows.filter(item => item.confirmBasis === 'legend').length;
+      const byHeader = delegationRows.filter(item => item.confirmBasis === 'headerGroup').length;
+      const unknown = delegationRows.filter(item => item.legend === 'legend 미확인').length;
+      const parts = [byLegend ? `범례 확인 ${byLegend}행` : '', byHeader ? `머리칸 기준(전결권자) ${byHeader}행` : '', unknown ? `legend 미확인 ${unknown}행` : ''].filter(Boolean);
+      notes.push(`팀장 열의 표시를 같은 행 금액과 짝지었습니다. ${parts.join(', ')}`);
+    }
     return {
       university: source.key, name, status: 'quoted',
       ruleName: best.rule.title || null,
@@ -214,7 +224,7 @@ function pickLiveRow(source, result, profile, topic, terms, spec) {
       amountQuote: chosen.amountQuote,
       amountQuotes,
       ...(delegationRows.length ? { delegationRows } : {}),
-      teamLeader: profile.id === 'delegation_amount' && (delegationRows.some(item => item.legend === '전결' || item.legend === '결재') || (!delegationRows.length && Boolean(chosen.teamLeader && chosen.amountQuote))),
+      teamLeader: profile.id === 'delegation_amount' && (delegationRows.some(item => DECIDED.has(item.legend)) || (!delegationRows.length && Boolean(chosen.teamLeader && chosen.amountQuote))),
       revisedAt: best.rule.revisedAt || null,
       effectiveAt: best.rule.effectiveAt || null,
       url: chosen.url || best.rule.url || null,
@@ -261,7 +271,10 @@ function indexRowIsGrounded(row) {
   if (Array.isArray(row.delegationRows)) {
     for (const item of row.delegationRows) {
       if (!item || typeof item.matter !== 'string' || typeof item.mark !== 'string' || typeof item.amountCondition !== 'string' || typeof item.citation !== 'string') return false;
-      if (item.legend !== '전결' && item.legend !== '결재' && item.legend !== 'legend 미확인') return false;
+      if (!DECIDED.has(item.legend) && item.legend !== 'legend 미확인') return false;
+      // 확인 근거는 뜻이 적힌 행에만 있고, 머리칸 기준은 전결로만 적는다.
+      if (DECIDED.has(item.legend) !== ['legend', 'headerGroup'].includes(item.confirmBasis)) return false;
+      if (item.confirmBasis === 'headerGroup' && (item.legend !== '전결' || String(item.headerGroup || '').replace(/\s/g, '') !== '전결권자')) return false;
       const tokens = item.amountCondition.split(', ').filter(Boolean);
       if (!tokens.length || tokens.some(token => !item.matter.includes(token))) return false;
       if (!haystack.includes(item.matter) || !haystack.includes(item.mark)) return false;
@@ -414,7 +427,8 @@ function formatTopicComparison(data) {
     lines.push(`| ${esc(row.name || row.university)} | ${esc(status)} | ${esc(row.ruleName)} | ${esc(row.article)} | ${esc(amountCell)} | ${esc(row.revisedAt)} | ${esc(row.effectiveAt)} | ${link} |`);
     for (const item of (row.delegationRows || []).slice(0, 12)) {
       const where = item.headerGroup ? `${esc(item.headerGroup)} > ${esc(item.roleHeader)}` : esc(item.roleHeader);
-      const legend = item.legendQuote ? `${esc(item.legend)} (범례 원문: ${esc(item.legendQuote)})` : esc(item.legend);
+      const legend = item.confirmBasis === 'headerGroup' ? `${esc(item.legend)} (머리칸 기준: ${esc(item.headerGroup)})`
+        : item.legendQuote ? `${esc(item.legend)} (범례 확인: ${esc(item.legendQuote)})` : esc(item.legend);
       lines.push(`- ${esc(row.name || row.university)} | 사항: ${esc(item.matter)}${item.context ? ` (같은 행: ${esc(item.context)})` : ''} | 금액 조건: ${esc(item.amountCondition)} | 표시: ${esc(item.mark)} (${where}) ${legend} | 별표: ${esc(item.citation)}${item.pages?.length ? ` (PDF ${item.pages.join('·')}쪽)` : ''}${item.occurrences > 1 ? ` · 같은 문장 ${item.occurrences}곳` : ''}`);
     }
     if ((row.delegationRows || []).length > 12) lines.push(`- ${esc(row.name || row.university)} | 외 ${row.delegationRows.length - 12}건`);

@@ -228,7 +228,7 @@ async function main() {
     const result = await loadExternal(source('gachon'), '여비', withAppendix.terms, net(), undefined, withAppendix, options);
     const files = Object.fromEntries(result.rules.map(rule => [rule.lawId, rule.appendixFiles?.[0]]));
     assert.deepEqual([files[191].status, files[191].format, files[191].tables, files[191].url], ['parsed', 'hwp', 1, 'https://rule.gachon.ac.kr/regltn/kor/2/191/download'.replace('https://rule.gachon.ac.kr', source('gachon').origin)]);
-    assert.deepEqual(files[191].amounts.map(item => [item.matter, item.mark, item.roleHeader, item.headerGroup, item.legend]), [['․예정가액 100만원 이하', '○', '팀장', '전결권자', 'legend 미확인']]);
+    assert.deepEqual(files[191].amounts.map(item => [item.matter, item.mark, item.roleHeader, item.headerGroup, item.legend]), [['․예정가액 100만원 이하', '○', '팀장', '전결권자', '전결']]);
     assert.deepEqual([files[192].format, files[192].tables], ['pdf', 1]);
     assert.deepEqual(files[192].amounts.map(item => [item.matter, item.mark, item.roleHeader]), [['출장비 30만원 이하', '•', '팀장']]);
     const plain = await loadExternal(source('gachon'), '여비', withAppendix.terms, net(), undefined, expandTopic('여비'), options);

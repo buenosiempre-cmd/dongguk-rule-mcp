@@ -78,7 +78,7 @@ async function main() {
     const quoted=await loadExternal(cau,'위임전결',t.terms,client({list}),undefined,{...t,retainAppendixText:true},{extractPdf});
     const file=quoted.rules[0].appendixFiles[0];
     assert.deepEqual([file.status,file.format,file.tables,file.url],['parsed','pdf',1,quoted.rules[0].originalPdfUrl]);
-    assert.deepEqual(file.amounts.map(x=>[x.matter,x.mark,x.roleHeader,x.headerGroup,x.legend]),[['- 3백만 원 미만','•','팀장','전 결 권 자','legend 미확인']]);
+    assert.deepEqual(file.amounts.map(x=>[x.matter,x.mark,x.roleHeader,x.headerGroup,x.legend]),[['- 3백만 원 미만','•','팀장','전 결 권 자','전결']]);assert.equal(file.amounts[0].confirmBasis,'headerGroup');
     const plain=await loadExternal(cau,'위임전결',t.terms,client({list}),undefined,t,{extractPdf});
     assert.equal(plain.rules[0].appendixFiles,undefined);assert.deepEqual(seen,[true,false]);
   });
