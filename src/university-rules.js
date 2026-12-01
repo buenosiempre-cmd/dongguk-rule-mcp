@@ -53,7 +53,7 @@ const SOURCES = Object.freeze([
   // maxTextBytes는 목록이 한 페이지에 전부 실리는 세종대(약 5MB)에만 둔 응답 한도다.
   { key: 'hongik', name: '홍익대학교', origin: 'https://www.hongik.ac.kr', mode: 'adapter', adapter: 'hongik_html', pathPrefixes: ['/kr/introduction/regulations-book.do'] },
   { key: 'hanyang', name: '한양대학교', origin: 'https://portal.hanyang.ac.kr', mode: 'adapter', adapter: 'hanyang_json', contentType: 'application/json+sua; charset=UTF-8',
-    pathPrefixes: ['/huas/iycy/findGyujeongSearch1HYU.do?searchStr=', '/huas/iycy/findGyujeongMView.do?strGyujeongCd='] },
+    pathPrefixes: ['/huas/iycy/findGyujeongSearch1HYU.do?searchStr=', '/huas/iycy/findGyujeongMView.do?strGyujeongCd=', '/huas/iycy/findGyujeongFile.do?strFileMasterNo='] },
   { key: 'skku', name: '성균관대학교', origin: 'https://www.skku.edu', mode: 'adapter', adapter: 'skku_pdf',
     pathPrefixes: ['/state/current/current_rulebook.do?mode=list&', '/state/current/current_rulebook.do?mode=download&'],
     documentPath: /^\/state\/current\/current_rulebook\.do\?mode=download&articleNo=\d+&attachNo=\d+$/ },
@@ -634,10 +634,14 @@ function createPublicClient({ fetchImpl = fetch, now = Date.now, ttlMs = 600000,
     if (signal?.aborted) throw error('TOTAL_TIMEOUT');
     const binary = opts.binary === true;
     // 소스별 허용 경로. LawMaster는 /lmxsrv/, 자체 시스템 대학은 pathPrefixes로 선언.
-    const okPath = source.pathPrefixes ? source.pathPrefixes.some(p => path.startsWith(p)) : /^\/lmxsrv\/(law|search)\//.test(path);
+    const fileDown = /^\/lmxsrv\/fileDown\.(srv|do)$/.test(path);
+    const fileParams = fileDown ? new URLSearchParams(body || '') : null;
+    const fileAllowed = fileDown && /^\d{1,12}$/.test(fileParams.get('FILE_SEQ') || '') && ['ori', 'attach', 'pdf', 'hwp'].includes(fileParams.get('FILE_TYPE'));
+    const okPath = fileAllowed || (source.pathPrefixes ? source.pathPrefixes.some(p => path.startsWith(p)) : /^\/lmxsrv\/(law|search)\//.test(path));
     if (!SOURCES.includes(source) || source.key === 'dongguk' || !okPath) throw error('SOURCE_NOT_ALLOWED');
     const documentAllowed = source.key === 'cau' ? path.startsWith('/ajaxFile/FR_SVC/CampusRulePDFDownload2.do?') : source.documentPath?.test(path) === true;
-    if (binary && !documentAllowed) throw error('SOURCE_NOT_ALLOWED');
+    const appendixAllowed = opts.formats?.includes('appendix') && (fileAllowed || path.startsWith('/huas/iycy/findGyujeongFile.do?strFileMasterNo='));
+    if (binary && !documentAllowed && !appendixAllowed) throw error('SOURCE_NOT_ALLOWED');
     const textLimit = source.maxTextBytes || 2 * 1024 * 1024;
     const key = (binary ? 'pdf:' : '') + source.key + ':' + path + ':' + (body || '');
     const hit = cache.get(key);
@@ -666,7 +670,12 @@ function createPublicClient({ fetchImpl = fetch, now = Date.now, ttlMs = 600000,
           if (/차단페이지|접근이 차단|Access Denied|Web Application Firewall/i.test(prefix)) throw error('ACCESS_DENIED');
           if (/type\s*=\s*["']password/i.test(prefix)) throw error('SESSION_REQUIRED');
           // 한글 파일은 그 형식을 받겠다고 한 어댑터(가천)에만 넘긴다. 그 밖에는 PDF만 통과한다.
-          if (opts.formats?.includes('hwp') && !isPdf(buffer)) { if (!isHwp(buffer)) throw error('DOCUMENT_FORMAT_UNSUPPORTED'); }
+          // 별표 첨부는 HWP·HWPX·PDF·스프레드시트·그림이다. 그림은 나중에 OCR needed로 남긴다.
+          if (opts.formats?.includes('appendix')) {
+            const { sniffAppendix } = require('./university-appendices');
+            const kind = sniffAppendix(buffer);
+            if (!['hwp', 'hwpx', 'pdf', 'xlsx', 'jpeg', 'png'].includes(kind)) throw error('DOCUMENT_FORMAT_UNSUPPORTED');
+          } else if (opts.formats?.includes('hwp') && !isPdf(buffer)) { if (!isHwp(buffer)) throw error('DOCUMENT_FORMAT_UNSUPPORTED'); }
           else validatePdf(buffer);
           // Large PDF bytes are not retained in the shared text cache.
           return buffer;
@@ -848,7 +857,18 @@ async function loadExternal(source, topic, terms, client, signal, spec = {}, pdf
       const html = await request(`/lmxsrv/law/lawFullContent.${source.ext}?SEQ=${hit.lawId}&SEQ_HISTORY=${hit.historyId}`);
       const parsed = validateExternalBody(html, source, hit);
       const fromAddenda = hit.effectiveAt ? null : latestAddendaEffective(parsed.markdown);
-      rules.push({ ...hit, ...parsed, url: sourceUrl(source, hit), revisedAt: hit.revisedAt || null,
+      const tableText = spec.retainAppendixText ? plainTableText(html) : '';
+      let appendixFiles = [];
+      if (spec.retainAppendixText && source.ext) {
+        try {
+          appendixFiles = await require('./university-appendices').readLawmasterAppendices(source, html, client, signal);
+        } catch (e) {
+          if (['TOTAL_TIMEOUT', 'ACCESS_DENIED', 'SESSION_REQUIRED', 'REDIRECT_NOT_FOLLOWED'].includes(safeCode(e))) throw e;
+          appendixFiles = [{ status: '조회 실패', code: safeCode(e), amounts: [] }];
+        }
+      }
+      const appendixText = appendixFiles.map(file => file.text).filter(Boolean).join('\n');
+      rules.push({ ...hit, ...parsed, ...(tableText || appendixText ? { sourceText: [tableText, appendixText].filter(Boolean).join('\n') } : {}), ...(appendixFiles.length ? { appendixFiles } : {}), url: sourceUrl(source, hit), revisedAt: hit.revisedAt || null,
         effectiveAt: hit.effectiveAt || fromAddenda || null, effectiveSource: hit.effectiveAt ? 'list' : fromAddenda ? 'addenda' : null });
     } catch (e) {
       failures.push({ lawId: hit.lawId, historyId: hit.historyId, code: safeCode(e),
@@ -970,6 +990,15 @@ const COLUMN_GUIDES = {
 };
 
 const publicClient = createPublicClient();
+function plainTableText(html) {
+  const $ = cheerio.load(`<div id="rule-tables">${html || ''}</div>`);
+  const chunks = [];
+  $('#rule-tables').find('table').each((_, table) => {
+    const text = $(table).text().replace(/\u00a0/g, ' ');
+    if (text.trim()) chunks.push(text);
+  });
+  return chunks.join('\n');
+}
 async function compareUniversityRules(a, { loadDongguk, client = publicClient, now = () => new Date(), totalTimeoutMs = TOTAL_TIMEOUT_MS, loadExternalImpl = loadExternal } = {}) {
   const invalid = validateArguments(a);
   if (invalid) throw Object.assign(new Error(invalid), { code: 'INVALID_ARGUMENT' });
@@ -1077,4 +1106,4 @@ function effectiveLabel(a) {
   return `시행일 ${a.effectiveAt} (${a.effectiveSource === 'list' ? '규정 목록 시행일자' : '마지막 부칙 명시 시행일'})`;
 }
 
-module.exports = { comparisonEnabled, SOURCES, TOPICS, FRAMES, MAX_RULES, TOTAL_TIMEOUT_MS, PUBLIC_ONLY_NOTICE, FRAME_NOTICE, parsePairs, parseFolderListing, parseTree, parseUniversitySearch, parseExternalContent, createPublicClient, validateArguments, selectArticles, compareUniversityRules, formatComparison, loadExternal, safeCode, expandTopic, cleanListTitle, latestAddendaEffective, ruleTitleScore, titleSpecificityBonus, titleMatchesTopic, htmlToArticleMarkdown, parseHtmlArticleContent, latestRevisionDate };
+module.exports = { comparisonEnabled, SOURCES, TOPICS, FRAMES, MAX_RULES, TOTAL_TIMEOUT_MS, PUBLIC_ONLY_NOTICE, FRAME_NOTICE, parsePairs, parseFolderListing, parseTree, parseUniversitySearch, parseExternalContent, createPublicClient, publicClient, validateArguments, selectArticles, compareUniversityRules, formatComparison, loadExternal, safeCode, expandTopic, cleanListTitle, latestAddendaEffective, ruleTitleScore, titleSpecificityBonus, titleMatchesTopic, htmlToArticleMarkdown, parseHtmlArticleContent, latestRevisionDate };

@@ -75,11 +75,12 @@ function loadCorpus(directory, { allowStaleParser = false } = {}) {
   try { stat = fs.statSync(filename); } catch { return null; }
   const memo = loaded.get(filename);
   const usable = corpus => allowStaleParser || corpus.contentVersion === CONTENT_PARSER_VERSION ? corpus : null;
-  if (memo && memo.mtimeMs === stat.mtimeMs) return usable(memo.corpus);
+  // A replacement written in the same millisecond keeps mtime. Size distinguishes it.
+  if (memo && memo.mtimeMs === stat.mtimeMs && memo.size === stat.size) return usable(memo.corpus);
   try {
     const corpus = JSON.parse(fs.readFileSync(filename, 'utf8'));
     if (corpus?.version !== CORPUS_VERSION || !Array.isArray(corpus.rules)) return null;
-    loaded.set(filename, { mtimeMs: stat.mtimeMs, corpus });
+    loaded.set(filename, { mtimeMs: stat.mtimeMs, size: stat.size, corpus });
     return usable(corpus);
   } catch { return null; }
 }

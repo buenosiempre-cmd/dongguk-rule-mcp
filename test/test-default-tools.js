@@ -27,7 +27,7 @@ let count=0;
   const server=createServer({profile}),client=new Client({name:'default-tools',version:'1'}),[a,b]=InMemoryTransport.createLinkedPair();await server.connect(a);await client.connect(b);
   try{
    const tools=(await client.listTools()).tools,info=(await client.callTool({name:'get_service_info',arguments:{}})).structuredContent.data;
-   assert.equal(tools.length,profile==='rules'?15:enabled?19:17);assert.equal(info.toolCount,tools.length);assert.equal(info.integrations.financeContext.enabled,enabled);assert.equal(info.integrations.financeContext.defaultEnabled,false);
+   assert.equal(tools.length,profile==='rules'?16:enabled?20:18);assert.equal(info.toolCount,tools.length);assert.equal(info.integrations.financeContext.enabled,enabled);assert.equal(info.integrations.financeContext.defaultEnabled,false);
    assert.equal(info.searchDefaults.ranking,'hybrid');assert.equal(info.searchDefaults.labels,true);count++;
    const lookupTools=tools.filter(t=>t.name!=='get_service_info');
    assert.deepEqual(Object.fromEntries(lookupTools.map(t=>[t.name,t.description])),Object.fromEntries(lookupTools.map(t=>[t.name,baselineDescriptions[t.name]])));count++;
@@ -45,6 +45,6 @@ let count=0;
    }
   }finally{await client.close();await server.close();}
  }
- for(const opt of ['0','1']){process.env.DONGGUK_FINANCE_CONTEXT_ENABLED=opt;const result=await doctor({createServer,version,profile:'finance'});assert.equal(result.ok,true);assert.equal(result.checks.find(c=>c.name==='tools').count,opt==='1'?19:17);count++;}
+ for(const opt of ['0','1']){process.env.DONGGUK_FINANCE_CONTEXT_ENABLED=opt;const result=await doctor({createServer,version,profile:'finance'});assert.equal(result.ok,true);assert.equal(result.checks.find(c=>c.name==='tools').count,opt==='1'?20:18);count++;}
  console.log(`Default tools: ${count} cases passed`);
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -216,6 +216,25 @@ async function main() {
     await assert.rejects(load('sejong', network([[/./, '<html>개편</html>']]).client), e => e.code === 'UPSTREAM_FORMAT_CHANGED');
   });
 
+  await check('가천: 별표 칸을 인용하는 주제에서는 규정 파일 속 표도 읽어 첨부와 같은 모양으로 남김', async () => {
+    const withAppendix = { ...expandTopic('여비'), retainAppendixText: true };
+    const cell = (row, col, text, rowSpan = 1, colSpan = 1) => ({ row, col, rowSpan, colSpan, text });
+    const tables = [{ cells: [cell(0, 0, '세부업무명', 2, 1), cell(0, 1, '전결권자', 1, 2), cell(1, 1, '부서장'), cell(1, 2, '팀장'), cell(2, 0, '․예정가액 100만원 이하'), cell(2, 2, '○'), cell(3, 0, '500만원 이하'), cell(3, 1, '○')] }];
+    const pdfTables = [{ page: 2, rows: [['세부업무명', '전결권자'], ['부서장', '팀장'], ['출장비 30만원 이하', '', '•'], ['출장비 30만원 초과', '•', '']] }];
+    const options = { now: NOW,
+      parseHwp: async () => ({ bodyMarkdown: HWP_BODY, markdown: HWP_BODY + '\n[별표] 위임전결사항', structure: { tables } }),
+      extractPdf: async (bytes, opts) => ({ text: PDF_TEXT, pages: 1, ...(opts.tables ? { tables: pdfTables } : {}) }) };
+    const net = () => network([[/\/191\/download$/, HWP], [/\/192\/download$/, PDF], [/\/193\/download$/, Buffer.from('PK\u0003\u0004 zip archive bytes')], ['/regltn/kor/2/5/listOperation', gachonList]]).client;
+    const result = await loadExternal(source('gachon'), '여비', withAppendix.terms, net(), undefined, withAppendix, options);
+    const files = Object.fromEntries(result.rules.map(rule => [rule.lawId, rule.appendixFiles?.[0]]));
+    assert.deepEqual([files[191].status, files[191].format, files[191].tables, files[191].url], ['parsed', 'hwp', 1, 'https://rule.gachon.ac.kr/regltn/kor/2/191/download'.replace('https://rule.gachon.ac.kr', source('gachon').origin)]);
+    assert.deepEqual(files[191].amounts.map(item => [item.matter, item.mark, item.roleHeader, item.headerGroup, item.legend]), [['․예정가액 100만원 이하', '○', '팀장', '전결권자', '전결']]);
+    assert.deepEqual([files[192].format, files[192].tables], ['pdf', 1]);
+    assert.deepEqual(files[192].amounts.map(item => [item.matter, item.mark, item.roleHeader]), [['출장비 30만원 이하', '•', '팀장']]);
+    const plain = await loadExternal(source('gachon'), '여비', withAppendix.terms, net(), undefined, expandTopic('여비'), options);
+    assert.ok(plain.rules.length && plain.rules.every(rule => rule.appendixFiles === undefined));
+  });
+
   await check('가천: PDF·한글 파일 첨부를 형식에 맞게 읽고 그 밖은 실패로 남김', async () => {
     const { client, calls } = network([[/\/191\/download$/, HWP], [/\/192\/download$/, PDF], [/\/193\/download$/, Buffer.from('PK\u0003\u0004 zip archive bytes')], ['/regltn/kor/2/5/listOperation', gachonList]]);
     const result = await load('gachon', client, { parseHwp: async buffer => { assert(buffer.equals(HWP)); return { bodyMarkdown: HWP_BODY, markdown: HWP_BODY + '\n[별지 제1호] 출장신청서' }; } });
