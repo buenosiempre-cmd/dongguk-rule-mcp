@@ -13,7 +13,14 @@ function summarize(source, result, error) {
   if (error) return { key: source.key, name: source.name, system: catalog.system, pattern: catalog.pattern, formats: catalog.formats, public: catalog.public, status: '조회 실패', code: error.code || 'UPSTREAM_UNAVAILABLE', teamLeaderAmounts: 0, note: catalog.note || null };
   const files = (result?.rules || []).flatMap(rule => rule.appendixFiles || []);
   const lineAmounts = (result?.rules || []).flatMap(rule => delegationAmountsFromLines([rule.sourceText, rule.markdown].filter(Boolean).join('\n')));
-  const amounts = [...files.flatMap(file => file.amounts || []), ...lineAmounts];
+  const fileAmounts = files.flatMap(file => (file.amounts || []).map(item => ({
+    ...item,
+    url: item.url || file.url || null,
+    citation: file.fileName && /별표|별지/.test(file.fileName)
+      ? `${file.fileName} ${file.url || ''}${file.fileSeq ? ` FILE_SEQ=${file.fileSeq}` : ''}`.trim()
+      : (file.url ? `별표 ${file.url}${file.fileSeq ? ` FILE_SEQ=${file.fileSeq}` : ''}` : (item.citation || '별표')),
+  })));
+  const amounts = fileAmounts.length ? fileAmounts : lineAmounts;
   const formats = [...new Set([...files.map(file => file.format), ...(result?.rules || []).map(rule => rule.sourceType)].filter(Boolean))];
   const failed = files.filter(file => file.status === '조회 실패');
   const ocr = files.some(file => file.status === 'OCR needed');
@@ -27,9 +34,52 @@ function summarize(source, result, error) {
     formats: formats.length ? formats : catalog.formats, public: catalog.public,
     status, code: failed[0]?.code || result?.failures?.[0]?.code || null,
     files: files.length, teamLeaderAmounts: amounts.length,
-    sample: amounts[0] ? { quote: amounts[0].quote, amountQuote: amounts[0].amountQuote, article: amounts[0].article, url: amounts[0].url || files[0]?.url || null } : null,
+    confirmed: amounts.filter(item => item.legend === '전결').length,
+    unconfirmed: amounts.filter(item => item.legend === 'legend 미확인').length,
+    rows: amounts.slice(0, 20).map(item => ({
+      matter: item.matter, amountCondition: item.amountCondition, mark: item.mark,
+      roleHeader: item.roleHeader, legend: item.legend, citation: item.citation || '별표',
+    })),
+    sample: amounts[0] ? {
+      matter: amounts[0].matter, quote: amounts[0].quote, amountQuote: amounts[0].amountQuote,
+      amountCondition: amounts[0].amountCondition, mark: amounts[0].mark, roleHeader: amounts[0].roleHeader,
+      legend: amounts[0].legend, citation: amounts[0].citation || '별표', article: amounts[0].article,
+      url: amounts[0].url || files[0]?.url || null,
+    } : null,
     note: catalog.note || null,
   };
+}
+
+function applyCoverageToIndex(coverage) {
+  const indexPath = path.join(__dirname, '../src/data/university-topic-index.json');
+  const index = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
+  const topic = index.topics.find(item => item.id === 'delegation_amount');
+  if (!topic) return;
+  for (const school of coverage.schools) {
+    const row = topic.schools[school.key];
+    if (!row) continue;
+    row.appendix = { ...(row.appendix || {}), status: school.status, teamLeaderAmounts: school.teamLeaderAmounts, confirmed: school.confirmed || 0, unconfirmed: school.unconfirmed || 0 };
+    if (school.rows?.length) {
+      row.delegationRows = school.rows;
+      row.quote = school.rows[0].matter;
+      row.quotes = school.rows.map(item => item.matter);
+      row.original = [...row.quotes, ...school.rows.map(item => item.mark)].join('\n');
+      row.amountQuote = school.rows[0].amountCondition.split(', ')[0];
+      row.amountQuotes = [...new Set(school.rows.flatMap(item => item.amountCondition.split(', ').filter(Boolean)))];
+      row.article = '별표';
+      row.status = 'quoted';
+      row.teamLeader = school.rows.some(item => item.legend === '전결');
+      row.note = school.rows.every(item => item.legend === 'legend 미확인')
+        ? '팀장 열의 표시를 같은 행 금액과 짝지었습니다. legend 미확인'
+        : '팀장 열의 전결 표시를 같은 행 금액과 짝지었습니다.';
+      const url = String(school.rows[0].citation || '').split(' ').find(part => part.startsWith('http'));
+      if (url) row.url = url;
+    } else if (typeof row.note === 'string' && row.note.includes('팀장 칸에는 금액이 없습니다')) {
+      row.note = '별표를 읽었습니다. 팀장 열에 전결 표시와 같은 행의 금액 문장이 없습니다.';
+    }
+  }
+  index.builtAt = new Date().toISOString();
+  fs.writeFileSync(indexPath, JSON.stringify(index, null, 2) + '\n');
 }
 
 (async () => {
@@ -56,10 +106,11 @@ function summarize(source, result, error) {
   const document = {
     builtAt: new Date().toISOString(),
     topic: '위임전결',
-    teamLeaderRule: '금액 칸이 팀장 열이거나 그 칸 안에 팀장과 금액이 함께 있을 때만 팀장 금액이다. 옆 칸 금액을 옮기지 않는다.',
+    teamLeaderRule: '팀장·실·팀장·팀(센터)장 열의 칸이 그 표의 전결 표시일 때, 같은 행 사항 칸의 금액 문장과 짝짓는다. 범례가 없으면 표시를 그대로 적고 legend 미확인으로 둔다. 기안·협조이거나 범례가 기안이라고 한 표시는 전결로 세지 않는다.',
     schools,
     teamLeaderSchools: schools.filter(row => row.teamLeaderAmounts > 0).length,
   };
   fs.writeFileSync(OUT, JSON.stringify(document, null, 2) + '\n');
+  applyCoverageToIndex(document);
   console.log(OUT);
 })().catch(error => { console.error(error); process.exit(1); });

@@ -156,7 +156,13 @@ function pickLiveRow(source, result, profile, topic, terms, spec) {
   if (profile) {
     const ranked = result.rules.map(rule => {
       const fromAppendix = profile.id === 'delegation_amount'
-        ? (rule.appendixFiles || []).flatMap(file => (file.amounts || []).map(item => ({ ...item, url: file.url || rule.url, at: 0, teamLeader: true })))
+        ? (rule.appendixFiles || []).flatMap(file => (file.amounts || []).map(item => ({
+          ...item,
+          url: file.url || rule.url,
+          citation: item.citation && item.citation !== '별표' ? item.citation : appendixCitation(file, rule),
+          at: 0,
+          teamLeader: item.legend === '전결' || (item.legend == null && item.teamLeader === true),
+        })))
         : [];
       const amounts = fromAppendix.length ? fromAppendix : bodiesOf(rule).flatMap(text => groundedQuotes(text, profile));
       const sentence = amounts.length ? null : bodiesOf(rule).map(text => sentenceQuote(text, profile)).find(Boolean) || null;
@@ -170,30 +176,45 @@ function pickLiveRow(source, result, profile, topic, terms, spec) {
     ranked.sort((a, b) => b.score - a.score);
     const best = ranked[0];
     if (!best) return emptyRow(source.key, name, '자료 없음');
+    const sorted = [...best.amounts].sort((a, b) => Number(b.teamLeader) - Number(a.teamLeader) || a.at - b.at);
+    const matrix = sorted.filter(item => item.matter && item.mark && item.amountCondition);
     const amounts = [];
-    for (const quote of [...best.amounts].sort((a, b) => Number(b.teamLeader) - Number(a.teamLeader) || a.at - b.at)) {
-      if (amounts.some(item => item.amountQuote === quote.amountQuote && Math.abs(item.at - quote.at) < 40)) continue;
+    for (const quote of (matrix.length ? matrix : sorted)) {
+      if (amounts.some(item => item.amountQuote === quote.amountQuote && item.matter === quote.matter && Math.abs(item.at - quote.at) < 40)) continue;
       amounts.push(quote);
-      if (amounts.length >= 2) break;
+      if (!matrix.length && amounts.length >= 2) break;
+      if (matrix.length && amounts.length >= 20) break;
     }
     const chosen = amounts[0] || best.sentence || (best.titleHit && best.rule.title ? { quote: best.rule.title, amountQuote: null, teamLeader: false } : null);
     if (!chosen?.quote) return emptyRow(source.key, name, '자료 없음');
-    const amountQuotes = amounts.length ? amounts.map(item => item.amountQuote).filter(Boolean) : (chosen.amountQuote ? [chosen.amountQuote] : []);
+    const delegationRows = matrix.slice(0, 20).map(item => ({
+      matter: item.matter,
+      amountCondition: item.amountCondition,
+      mark: item.mark,
+      roleHeader: item.roleHeader,
+      legend: item.legend,
+      citation: item.citation || '별표',
+    }));
+    const amountQuotes = amounts.length ? [...new Set(amounts.flatMap(item => item.amountQuotes || (item.amountQuote ? [item.amountQuote] : [])))] : (chosen.amountQuote ? [chosen.amountQuote] : []);
     const quotes = [...new Set((amounts.length ? amounts.map(item => item.quote) : [chosen.quote]).filter(Boolean))];
+    const notes = [];
+    if (best.rule.appendixFiles?.some(file => file.status === 'OCR needed')) notes.push('OCR needed');
+    if (delegationRows.length && delegationRows.every(item => item.legend === 'legend 미확인')) notes.push('팀장 열의 표시를 같은 행 금액과 짝지었습니다. legend 미확인');
     return {
       university: source.key, name, status: 'quoted',
       ruleName: best.rule.title || null,
-      article: articleLabel(best.rule, chosen.quote),
+      article: delegationRows.length ? '별표' : articleLabel(best.rule, chosen.quote),
       quote: chosen.quote,
       quotes,
       amountQuote: chosen.amountQuote,
       amountQuotes,
-      teamLeader: profile.id === 'delegation_amount' && Boolean(chosen.teamLeader && chosen.amountQuote),
+      ...(delegationRows.length ? { delegationRows } : {}),
+      teamLeader: profile.id === 'delegation_amount' && (delegationRows.some(item => item.legend === '전결') || (!delegationRows.length && Boolean(chosen.teamLeader && chosen.amountQuote))),
       revisedAt: best.rule.revisedAt || null,
       effectiveAt: best.rule.effectiveAt || null,
       url: chosen.url || best.rule.url || null,
-      original: quotes.join('\n'),
-      ...(best.rule.appendixFiles?.some(file => file.status === 'OCR needed') ? { note: 'OCR needed' } : {}),
+      original: [...quotes, ...delegationRows.map(item => item.mark)].join('\n'),
+      ...(notes.length ? { note: notes.join(' ') } : {}),
     };
   }
   const selected = selectArticles(result.rules, terms, 2, spec.titleHints, spec.frame, topic);
@@ -232,7 +253,22 @@ function indexRowIsGrounded(row) {
   if (Array.isArray(row.quotes) && typeof row.original === 'string' && row.quotes.some(item => typeof item !== 'string' || !row.original.includes(item))) return false;
   const haystack = `${row.quote}\n${typeof row.original === 'string' ? row.original : ''}`;
   if (Array.isArray(row.amountQuotes) && row.amountQuotes.some(item => typeof item !== 'string' || !haystack.includes(item))) return false;
+  if (Array.isArray(row.delegationRows)) {
+    for (const item of row.delegationRows) {
+      if (!item || typeof item.matter !== 'string' || typeof item.mark !== 'string' || typeof item.amountCondition !== 'string' || typeof item.citation !== 'string') return false;
+      if (item.legend !== '전결' && item.legend !== 'legend 미확인') return false;
+      const tokens = item.amountCondition.split(', ').filter(Boolean);
+      if (!tokens.length || tokens.some(token => !item.matter.includes(token))) return false;
+      if (!haystack.includes(item.matter) || !haystack.includes(item.mark)) return false;
+    }
+  }
   return true;
+}
+
+function appendixCitation(file, rule) {
+  const label = file?.fileName && /별표|별지/.test(file.fileName) ? file.fileName : '별표';
+  const url = file?.url || rule?.url || '';
+  return url ? `${label} ${url}` : label;
 }
 
 function publicIndexRow(row) {
@@ -371,8 +407,12 @@ function formatTopicComparison(data) {
     const link = row.url ? `[원문](${row.url})` : '—';
     const status = row.status === 'quoted' ? (row.teamLeader ? '인용(팀장 문장)' : '인용') : row.status === 'unavailable' ? `조회 실패${row.code ? ` (${row.code})` : ''}` : row.status;
     lines.push(`| ${esc(row.name || row.university)} | ${esc(status)} | ${esc(row.ruleName)} | ${esc(row.article)} | ${esc(amountCell)} | ${esc(row.revisedAt)} | ${esc(row.effectiveAt)} | ${link} |`);
+    for (const item of (row.delegationRows || []).slice(0, 12)) {
+      lines.push(`- ${esc(row.name || row.university)} | 사항: ${esc(item.matter)} | 금액 조건: ${esc(item.amountCondition)} | 표시: ${esc(item.mark)} (${esc(item.roleHeader)}) ${esc(item.legend)} | 별표: ${esc(item.citation)}`);
+    }
+    if ((row.delegationRows || []).length > 12) lines.push(`- ${esc(row.name || row.university)} | 외 ${row.delegationRows.length - 12}건`);
   }
-  if (data.rows.some(row => row.status === 'quoted' && row.amountQuote && !row.teamLeader && data.profile?.id === 'delegation_amount')) {
+  if (data.rows.some(row => row.status === 'quoted' && row.amountQuote && !row.teamLeader && !row.delegationRows?.length && data.profile?.id === 'delegation_amount')) {
     lines.push('', '팀장 문장이 없는 금액 원문은 원문에 적힌 다른 전결 금액입니다. 팀장 기준으로 바꿔 적지 않았습니다.');
   }
   const notes = data.rows.filter(row => row.note);

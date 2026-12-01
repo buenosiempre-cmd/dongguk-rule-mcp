@@ -6,8 +6,11 @@ const { SOURCES } = require('./university-rules');
 const { extractAppendices } = require('./appendices');
 
 const OCR_NEEDED = 'OCR needed';
-const TEAM_CELL = /^팀(?:\([^)]{0,12}\))?장$/;
-const AMOUNT = /[0-9０-９][0-9０-９,，]{0,14}\s*(?:만\s*|억\s*)?원/;
+const LEGEND_UNKNOWN = 'legend 미확인';
+const AMOUNT_SOURCE = '[0-9０-９][0-9０-９,，]{0,14}\\s*(?:만\\s*|억\\s*)?원';
+const MARK_SYMBOL = /[●○◎△▲□■◉]/;
+const TEAM_HEADER = /^(?:실[·․・.])?팀(?:\([^)]{1,12}\))?장$/;
+const OTHER_ROLE = /^(?:담당자|과장|부서장|부처장|처장|실장|센터장|학장|원장|관장|부장|부총장|총장|전결권자|기안|협조)$/;
 
 const APPENDIX_CATALOG = Object.freeze([
   { key: 'korea', name: '고려대학교', system: 'lawmaster', pattern: 'POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori', formats: ['hwp'], public: false, note: '로그인 없이 열리는 분류 목록에는 위임전결 원문 첨부가 없다.' },
@@ -46,48 +49,160 @@ function sniffAppendix(buffer) {
   return 'unknown';
 }
 
-function amountIn(text) {
-  const match = AMOUNT.exec(String(text || ''));
-  AMOUNT.lastIndex = 0;
-  return match ? match[0] : null;
+function cellText(value) {
+  return String(value || '').replace(/\s+/g, ' ').trim();
 }
 
-function isTeamLabel(text) {
-  return TEAM_CELL.test(String(text || '').replace(/\s+/g, ''));
+function compactText(value) {
+  return cellText(value).replace(/ /g, '');
 }
 
-// 팀장 금액은 그 칸에 금액이 있거나, 팀장 열의 칸 자체가 금액일 때만. 옆 칸의 금액을 팀장 금액으로 옮기지 않는다.
+function amountTokens(text) {
+  const compact = cellText(text);
+  return [...compact.matchAll(new RegExp(AMOUNT_SOURCE, 'g'))].map(match => match[0]).filter(token => compact.includes(token));
+}
+
+function amountConditions(text) {
+  const compact = cellText(text);
+  return [...compact.matchAll(new RegExp(`${AMOUNT_SOURCE}(?:\\s*(?:이하|이상|초과|미만|부터|까지))?`, 'g'))]
+    .map(match => match[0]).filter(token => compact.includes(token));
+}
+
+function isTeamHeader(text) {
+  const compact = compactText(text);
+  return compact.length > 0 && compact.length <= 16 && TEAM_HEADER.test(compact) && !new RegExp(AMOUNT_SOURCE).test(compact);
+}
+
+function isRoleHeader(text) {
+  const compact = compactText(text);
+  if (!compact || compact.length > 16 || new RegExp(AMOUNT_SOURCE).test(compact)) return false;
+  return isTeamHeader(text) || OTHER_ROLE.test(compact);
+}
+
+function namesOtherRole(text) {
+  const compact = compactText(text);
+  return /^(?:담당자|과장|부서장|부처장|처장|실장|센터장|학장|원장|관장|부장|부총장|총장|기안|협조)/.test(compact) && !compact.includes('팀장');
+}
+
+function isApprovalMark(text) {
+  const compact = compactText(text);
+  if (!compact || isTeamHeader(text) || isRoleHeader(text) || namesOtherRole(text)) return false;
+  if (compact.length <= 4 && /^[●○◎△▲□■◉]+$/.test(compact)) return true;
+  if (/^(?:전결|기안|협조)$/.test(compact)) return true;
+  const amounts = amountTokens(text);
+  if (!amounts.length || compact.length > 30) return false;
+  const residue = compact.replace(new RegExp(AMOUNT_SOURCE, 'g'), '').replace(/이하|이상|초과|미만|부터|까지|원/g, '');
+  return residue.length <= 4;
+}
+
+function classifyMark(mark, legend) {
+  const compact = compactText(mark);
+  if (compact === '기안' || compact === '협조') return '기안';
+  if (compact === '전결') return '전결';
+  return legend.get(compact) || legend.get(cellText(mark)) || null;
+}
+
+// 표 안 짧은 칸에서만 기호와 전결·기안·협조를 대응시킨다. 대응이 없으면 기호를 전결로 단정하지 않는다.
+function legendMap(cells) {
+  const map = new Map();
+  const symbol = '[●○◎△▲□■◉]';
+  const meaning = '(전결|기안|협조)(?!권)';
+  for (const cell of cells || []) {
+    const text = cellText(cell.text);
+    if (!text || text.length > 120) continue;
+    const patterns = [
+      new RegExp(`(${symbol})\\s*[:：은는]\\s*${meaning}`),
+      new RegExp(`${meaning}\\s*[:：]\\s*(${symbol})`),
+      new RegExp(`${meaning}\\s*[（(]\\s*(${symbol})\\s*[)）]`),
+    ];
+    for (const pattern of patterns) {
+      const match = pattern.exec(text);
+      if (!match) continue;
+      if (MARK_SYMBOL.test(match[1])) map.set(match[1], match[2]);
+      else map.set(match[2], match[1]);
+    }
+  }
+  return map;
+}
+
+function rowsOf(table) {
+  const by = new Map();
+  for (const cell of table?.cells || []) {
+    const text = cellText(cell.text);
+    if (!text || !Number.isInteger(cell.row) || !Number.isInteger(cell.col)) continue;
+    const list = by.get(cell.row) || [];
+    list.push({ row: cell.row, col: cell.col, text });
+    by.set(cell.row, list);
+  }
+  return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([, cells]) => cells.sort((a, b) => a.col - b.col));
+}
+
+// 위임전결 매트릭스: 팀장 열의 칸이 그 표의 전결 표시일 때, 같은 행 사항 칸의 금액 문장을 짝짓는다.
 function delegationAmountsFromTables(tables) {
   const found = [];
   for (const table of tables || []) {
-    const headerByCol = new Map();
-    for (const cell of table.cells || []) {
-      const label = String(cell.text || '').replace(/\s+/g, ' ').trim();
-      if (isTeamLabel(label)) headerByCol.set(cell.col, label);
+    const rows = rowsOf(table);
+    const legend = legendMap(table.cells);
+    const teamHeader = new Map();
+    const roleCols = new Set();
+    for (const cells of rows) {
+      for (const cell of cells) {
+        if (isTeamHeader(cell.text)) teamHeader.set(cell.col, cell.text);
+        if (isRoleHeader(cell.text)) roleCols.add(cell.col);
+      }
     }
-    for (const cell of table.cells || []) {
-      const text = String(cell.text || '').replace(/\s+/g, ' ').trim();
-      const amount = amountIn(text);
-      if (!amount || !text.includes(amount)) continue;
-      const header = headerByCol.get(cell.col);
-      const sameCell = isTeamLabel(text) || (/팀장/.test(text) && text.length <= 80);
-      if (!sameCell && !header) continue;
-      if (header && header === text) continue;
-      const quote = sameCell ? text : `${header} | ${text}`;
-      if (!quote.includes(amount) || (header && !quote.includes(header))) continue;
-      found.push({ quote, amountQuote: amount, teamLeader: true, article: '별표' });
+    for (const cells of rows) {
+      for (const [col, roleHeader] of teamHeader) {
+        const marked = cells.find(cell => cell.col === col && cell.text !== roleHeader && isApprovalMark(cell.text));
+        if (!marked) continue;
+        const matter = cells
+          .filter(cell => cell.col !== col && !roleCols.has(cell.col) && !namesOtherRole(cell.text) && amountTokens(cell.text).length)
+          .sort((a, b) => b.text.length - a.text.length)[0];
+        const selfAmounts = amountTokens(marked.text);
+        const amounts = matter ? amountTokens(matter.text) : selfAmounts;
+        const matterText = matter ? matter.text : (selfAmounts.length ? marked.text : '');
+        if (!amounts.length || !matterText || !amounts.every(token => matterText.includes(token))) continue;
+        const meaning = classifyMark(marked.text, legend);
+        if (meaning === '기안' || meaning === '협조') continue;
+        if (found.some(item => item.matter === matterText && item.mark === marked.text && item.roleHeader === roleHeader)) continue;
+        found.push(matrixRow(matterText, amounts, marked.text, roleHeader, meaning));
+      }
+      for (const cell of cells) {
+        const amounts = amountTokens(cell.text);
+        if (!amounts.length || !cell.text.includes('팀장') || isTeamHeader(cell.text) || isRoleHeader(cell.text)) continue;
+        if (found.some(item => item.matter === cell.text || item.mark === cell.text)) continue;
+        found.push(matrixRow(cell.text, amounts, cell.text, '팀장', null));
+      }
     }
   }
-  return found;
+  return found.filter((item, index) => found.findIndex(other => other.matter === item.matter && other.mark === item.mark && other.roleHeader === item.roleHeader && other.amountCondition === item.amountCondition) === index);
+}
+
+function matrixRow(matter, amounts, mark, roleHeader, meaning) {
+  const tokens = (amounts || []).filter(token => matter.includes(token));
+  const conditions = amountConditions(matter).filter(token => tokens.some(amount => token.includes(amount)));
+  return {
+    matter,
+    amountCondition: (conditions.length ? conditions : tokens).join(', '),
+    mark,
+    roleHeader,
+    legend: meaning === '전결' ? '전결' : LEGEND_UNKNOWN,
+    amountQuote: tokens[0],
+    amountQuotes: tokens,
+    quote: matter,
+    citation: '별표',
+    teamLeader: meaning === '전결',
+    article: '별표',
+  };
 }
 
 function delegationAmountsFromLines(text) {
   const lines = String(text || '').split(/\n/).map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
   const found = [];
   for (const line of lines) {
-    const amount = amountIn(line);
-    if (!amount || !/팀장/.test(line) || !line.includes(amount)) continue;
-    found.push({ quote: line, amountQuote: amount, teamLeader: true, article: '별표' });
+    const amounts = amountTokens(line);
+    if (!amounts.length || !line.includes('팀장') || !amounts.every(token => line.includes(token))) continue;
+    found.push(matrixRow(line, amounts, line, '팀장', null));
   }
   return found;
 }
@@ -247,7 +362,7 @@ async function downloadHanyangAppendix(url) {
 }
 
 module.exports = {
-  OCR_NEEDED, APPENDIX_CATALOG, sniffAppendix, delegationAmountsFromTables, delegationAmountsFromLines,
+  OCR_NEEDED, LEGEND_UNKNOWN, APPENDIX_CATALOG, sniffAppendix, delegationAmountsFromTables, delegationAmountsFromLines, legendMap,
   readXlsxGrid, fileDownIds, parseAppendixBuffer, readLawmasterAppendices, hanyangAppendixFiles, hanyangAppendixPath, downloadHanyangAppendix,
   sourceByKey: key => SOURCES.find(source => source.key === key),
 };

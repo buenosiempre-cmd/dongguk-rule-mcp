@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "builtAt": "2026-12-01T06:08:11.338Z",
+  "builtAt": "2026-12-01T06:47:38.042Z",
   "notice": "인용문은 수집 시점의 공개 원문에서 그대로 잘라 저장한 문자열입니다. 금액은 계산하거나 바꾸지 않습니다. 자료 없음은 그 조회에서 규정을 찾지 못했다는 뜻입니다.",
   "topics": [
     {
@@ -19,26 +19,59 @@
           "status": "quoted",
           "name": "동국대학교",
           "ruleName": "위임전결규정",
-          "article": "제1조",
-          "quote": "위임전결규정\n\n### 제1조(목적)이 규정은 동국대학교(이하 “본교”라 한다) 「사무분장규정」 제4조에 따라 직위별로 위임되는 문서결재의 종류와 범위를 규정함을 목적으로 한다.(2007.3.28., 2026.3.18.. 개정)\n\n### 제2조(WISE캠퍼스)",
+          "article": "별표",
+          "quote": "② 예산 협의․조정(2,000만원 이하) ※ 다만, 300만원 미만인 경우 기획예산실 예산 협의 생략(부서 자체 집행)",
           "quotes": [
-            "위임전결규정\n\n### 제1조(목적)이 규정은 동국대학교(이하 “본교”라 한다) 「사무분장규정」 제4조에 따라 직위별로 위임되는 문서결재의 종류와 범위를 규정함을 목적으로 한다.(2007.3.28., 2026.3.18.. 개정)\n\n### 제2조(WISE캠퍼스)"
+            "② 예산 협의․조정(2,000만원 이하) ※ 다만, 300만원 미만인 경우 기획예산실 예산 협의 생략(부서 자체 집행)",
+            "① 추정금액 2,000만원 이하",
+            "- 예산 조정(2,000만원 이하)"
           ],
-          "amountQuote": null,
-          "amountQuotes": [],
+          "amountQuote": "2,000만원",
+          "amountQuotes": [
+            "2,000만원",
+            "300만원"
+          ],
           "teamLeader": false,
           "revisedAt": "2026.11.12",
           "effectiveAt": "2026-12-01",
           "url": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=103&SEQ_HISTORY=3794",
-          "original": "위임전결규정\n\n### 제1조(목적)이 규정은 동국대학교(이하 “본교”라 한다) 「사무분장규정」 제4조에 따라 직위별로 위임되는 문서결재의 종류와 범위를 규정함을 목적으로 한다.(2007.3.28., 2026.3.18.. 개정)\n\n### 제2조(WISE캠퍼스)",
+          "original": "② 예산 협의․조정(2,000만원 이하) ※ 다만, 300만원 미만인 경우 기획예산실 예산 협의 생략(부서 자체 집행)\n① 추정금액 2,000만원 이하\n- 예산 조정(2,000만원 이하)\n●\n●\n●",
           "appendix": {
             "status": "parsed",
             "formats": [
               "hwp"
             ],
-            "teamLeaderAmounts": 0
+            "teamLeaderAmounts": 3,
+            "confirmed": 0,
+            "unconfirmed": 3
           },
-          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. legend 미확인",
+          "delegationRows": [
+            {
+              "matter": "② 예산 협의․조정(2,000만원 이하) ※ 다만, 300만원 미만인 경우 기획예산실 예산 협의 생략(부서 자체 집행)",
+              "amountCondition": "2,000만원 이하, 300만원 미만",
+              "mark": "●",
+              "roleHeader": "실·팀장",
+              "legend": "legend 미확인",
+              "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=103&SEQ_HISTORY=3794"
+            },
+            {
+              "matter": "① 추정금액 2,000만원 이하",
+              "amountCondition": "2,000만원 이하",
+              "mark": "●",
+              "roleHeader": "실·팀장",
+              "legend": "legend 미확인",
+              "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=103&SEQ_HISTORY=3794"
+            },
+            {
+              "matter": "- 예산 조정(2,000만원 이하)",
+              "amountCondition": "2,000만원 이하",
+              "mark": "●",
+              "roleHeader": "팀장",
+              "legend": "legend 미확인",
+              "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=561&SEQ_HISTORY=3712"
+            }
+          ]
         },
         "korea": {
           "status": "자료 없음",
@@ -61,7 +94,9 @@
             ],
             "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
             "public": false,
-            "teamLeaderAmounts": 0
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0
           }
         },
         "uos": {
@@ -87,9 +122,11 @@
             ],
             "pattern": "POST /lmxsrv/fileDown.srv FILE_SEQ FILE_TYPE=attach|ori",
             "public": true,
-            "teamLeaderAmounts": 0
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0
           },
-          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
+          "note": "별표를 읽었습니다. 팀장 열에 전결 표시와 같은 행의 금액 문장이 없습니다."
         },
         "konkuk": {
           "status": "quoted",
@@ -118,25 +155,37 @@
             ],
             "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
             "public": true,
-            "teamLeaderAmounts": 0
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0
           }
         },
         "kookmin": {
           "status": "quoted",
           "name": "국민대학교",
           "ruleName": "위임전결규정",
-          "article": "제2조",
-          "quote": "능률을 도모하고 업무처리의 신속을 기함을 목적으로 한다.\n### 제2조(결재권자의 내부위임)\n결재문서는 그 중요도에 따라 이를 각급 보조기관에 결재권을 내부 위임한다.\n### 제3조(책임)\n전결권자는 그 집행권한을 위임한 총장에 대하여 전결사항에 대한 책임을 진다.\n### 제4조(중요사항)\n전결권자는 전결사항이라 할지라도 특히",
+          "article": "별표",
+          "quote": "② 500만원 이하 구매승인",
           "quotes": [
-            "능률을 도모하고 업무처리의 신속을 기함을 목적으로 한다.\n### 제2조(결재권자의 내부위임)\n결재문서는 그 중요도에 따라 이를 각급 보조기관에 결재권을 내부 위임한다.\n### 제3조(책임)\n전결권자는 그 집행권한을 위임한 총장에 대하여 전결사항에 대한 책임을 진다.\n### 제4조(중요사항)\n전결권자는 전결사항이라 할지라도 특히"
+            "② 500만원 이하 구매승인",
+            "② 국고보조금(산학협력단 회계) 및 교비예산(교비회계)의 사용 승인 (100만원 이하)",
+            "③ 업무추진비, 복리후생비, 회의비 등 일반예산 집행 (100만원 이하)",
+            "③ 업무추진비, 복리후생비, 회의비 등 일반예산 집행(100만원 이하)",
+            "⑪ 연구과제 간접비 집행 승인(100만원 이하)",
+            "⑬ 교비 대응자금 집행 승인(100만원 이하)",
+            "② 국고보조금(산학협력단 회계)의 사용 승인 (100만원 이하)",
+            "⑤ 교비예산(교비회계)의 사용 승인 (100만원 이하)"
           ],
-          "amountQuote": null,
-          "amountQuotes": [],
+          "amountQuote": "500만원",
+          "amountQuotes": [
+            "500만원",
+            "100만원"
+          ],
           "teamLeader": false,
           "revisedAt": null,
           "effectiveAt": "2026-09-30",
-          "url": "https://rule.kookmin.ac.kr/lmxsrv/law/lawFullView.do?SEQ=272&SEQ_HISTORY=2676",
-          "original": "능률을 도모하고 업무처리의 신속을 기함을 목적으로 한다.\n### 제2조(결재권자의 내부위임)\n결재문서는 그 중요도에 따라 이를 각급 보조기관에 결재권을 내부 위임한다.\n### 제3조(책임)\n전결권자는 그 집행권한을 위임한 총장에 대하여 전결사항에 대한 책임을 진다.\n### 제4조(중요사항)\n전결권자는 전결사항이라 할지라도 특히",
+          "url": "https://rule.kookmin.ac.kr/lmxsrv/fileDown.do",
+          "original": "② 500만원 이하 구매승인\n② 국고보조금(산학협력단 회계) 및 교비예산(교비회계)의 사용 승인 (100만원 이하)\n③ 업무추진비, 복리후생비, 회의비 등 일반예산 집행 (100만원 이하)\n③ 업무추진비, 복리후생비, 회의비 등 일반예산 집행(100만원 이하)\n⑪ 연구과제 간접비 집행 승인(100만원 이하)\n⑬ 교비 대응자금 집행 승인(100만원 이하)\n② 국고보조금(산학협력단 회계)의 사용 승인 (100만원 이하)\n⑤ 교비예산(교비회계)의 사용 승인 (100만원 이하)\n●\n●\n●\n●\n●\n●\n●\n●",
           "appendix": {
             "status": "parsed",
             "formats": [
@@ -144,26 +193,97 @@
             ],
             "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
             "public": true,
-            "teamLeaderAmounts": 0
+            "teamLeaderAmounts": 8,
+            "confirmed": 0,
+            "unconfirmed": 8
           },
-          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. legend 미확인",
+          "delegationRows": [
+            {
+              "matter": "② 500만원 이하 구매승인",
+              "amountCondition": "500만원 이하",
+              "mark": "●",
+              "roleHeader": "팀 장",
+              "legend": "legend 미확인",
+              "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
+            },
+            {
+              "matter": "② 국고보조금(산학협력단 회계) 및 교비예산(교비회계)의 사용 승인 (100만원 이하)",
+              "amountCondition": "100만원 이하",
+              "mark": "●",
+              "roleHeader": "팀 장",
+              "legend": "legend 미확인",
+              "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
+            },
+            {
+              "matter": "③ 업무추진비, 복리후생비, 회의비 등 일반예산 집행 (100만원 이하)",
+              "amountCondition": "100만원 이하",
+              "mark": "●",
+              "roleHeader": "팀장",
+              "legend": "legend 미확인",
+              "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
+            },
+            {
+              "matter": "③ 업무추진비, 복리후생비, 회의비 등 일반예산 집행(100만원 이하)",
+              "amountCondition": "100만원 이하",
+              "mark": "●",
+              "roleHeader": "팀장",
+              "legend": "legend 미확인",
+              "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
+            },
+            {
+              "matter": "⑪ 연구과제 간접비 집행 승인(100만원 이하)",
+              "amountCondition": "100만원 이하",
+              "mark": "●",
+              "roleHeader": "팀장",
+              "legend": "legend 미확인",
+              "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
+            },
+            {
+              "matter": "⑬ 교비 대응자금 집행 승인(100만원 이하)",
+              "amountCondition": "100만원 이하",
+              "mark": "●",
+              "roleHeader": "팀장",
+              "legend": "legend 미확인",
+              "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
+            },
+            {
+              "matter": "② 국고보조금(산학협력단 회계)의 사용 승인 (100만원 이하)",
+              "amountCondition": "100만원 이하",
+              "mark": "●",
+              "roleHeader": "팀장",
+              "legend": "legend 미확인",
+              "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
+            },
+            {
+              "matter": "⑤ 교비예산(교비회계)의 사용 승인 (100만원 이하)",
+              "amountCondition": "100만원 이하",
+              "mark": "●",
+              "roleHeader": "팀장",
+              "legend": "legend 미확인",
+              "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
+            }
+          ]
         },
         "ssu": {
           "status": "quoted",
           "name": "숭실대학교",
           "ruleName": "산학협력단 위임전결규정",
-          "article": "별표 2",
-          "quote": "지서식다운로드\n\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t[별표 2] 팀 담당업무별 위임전결사항.hwp \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t  \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n",
+          "article": "별표",
+          "quote": "1,000만원 이상",
           "quotes": [
-            "지서식다운로드\n\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t[별표 2] 팀 담당업무별 위임전결사항.hwp \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t  \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n"
+            "1,000만원 이상",
+            "1,000만원 이상"
           ],
-          "amountQuote": null,
-          "amountQuotes": [],
+          "amountQuote": "1,000만원",
+          "amountQuotes": [
+            "1,000만원"
+          ],
           "teamLeader": false,
           "revisedAt": null,
           "effectiveAt": null,
-          "url": "http://rule.ssu.ac.kr/lmxsrv/law/lawFullView.do?SEQ=62&SEQ_HISTORY=2522",
-          "original": "지서식다운로드\n\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t[별표 2] 팀 담당업무별 위임전결사항.hwp \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t  \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n",
+          "url": "http://rule.ssu.ac.kr/lmxsrv/fileDown.do",
+          "original": "1,000만원 이상\n1,000만원 이상\n단 장\n단 장",
           "appendix": {
             "status": "parsed",
             "formats": [
@@ -171,26 +291,48 @@
             ],
             "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
             "public": true,
-            "teamLeaderAmounts": 0
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0
           },
-          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. legend 미확인",
+          "delegationRows": [
+            {
+              "matter": "1,000만원 이상",
+              "amountCondition": "1,000만원",
+              "mark": "단 장",
+              "roleHeader": "팀 장",
+              "legend": "legend 미확인",
+              "citation": "별표 http://rule.ssu.ac.kr/lmxsrv/fileDown.do"
+            },
+            {
+              "matter": "1,000만원 이상",
+              "amountCondition": "1,000만원",
+              "mark": "단 장",
+              "roleHeader": "팀 장",
+              "legend": "legend 미확인",
+              "citation": "별표 http://rule.ssu.ac.kr/lmxsrv/fileDown.do"
+            }
+          ]
         },
         "khu": {
           "status": "quoted",
           "name": "경희대학교",
           "ruleName": "위임전결규정",
-          "article": "제5조",
-          "quote": "\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t 제5조(전결권한의 대행)\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\n\n\t\t\t\t\t\t\t조항\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t ",
+          "article": "별표",
+          "quote": "1억원 미만",
           "quotes": [
-            "\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t 제5조(전결권한의 대행)\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\n\n\t\t\t\t\t\t\t조항\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t "
+            "1억원 미만"
           ],
-          "amountQuote": null,
-          "amountQuotes": [],
+          "amountQuote": "1억원",
+          "amountQuotes": [
+            "1억원"
+          ],
           "teamLeader": false,
           "revisedAt": null,
           "effectiveAt": "2026-11-02",
-          "url": "https://rule.khu.ac.kr/lmxsrv/law/lawFullView.do?SEQ=78&SEQ_HISTORY=2141",
-          "original": "\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t 제5조(전결권한의 대행)\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\n\n\t\t\t\t\t\t\t조항\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t ",
+          "url": "https://rule.khu.ac.kr/lmxsrv/fileDown.do",
+          "original": "1억원 미만\n○",
           "appendix": {
             "status": "parsed",
             "formats": [
@@ -198,9 +340,21 @@
             ],
             "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
             "public": true,
-            "teamLeaderAmounts": 0
+            "teamLeaderAmounts": 1,
+            "confirmed": 0,
+            "unconfirmed": 1
           },
-          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. legend 미확인",
+          "delegationRows": [
+            {
+              "matter": "1억원 미만",
+              "amountCondition": "1억원 미만",
+              "mark": "○",
+              "roleHeader": "팀(실)장",
+              "legend": "legend 미확인",
+              "citation": "별표 https://rule.khu.ac.kr/lmxsrv/fileDown.do FILE_SEQ=11275"
+            }
+          ]
         },
         "sookmyung": {
           "status": "unavailable",
@@ -223,7 +377,9 @@
             ],
             "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
             "public": true,
-            "teamLeaderAmounts": 0
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0
           },
           "note": "별표 파일 조회 실패 (UPSTREAM_UNAVAILABLE)"
         },
@@ -250,26 +406,32 @@
             ],
             "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
             "public": true,
-            "teamLeaderAmounts": 0
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0
           },
-          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
+          "note": "별표를 읽었습니다. 팀장 열에 전결 표시와 같은 행의 금액 문장이 없습니다."
         },
         "mju": {
           "status": "quoted",
           "name": "명지대학교",
           "ruleName": "위임 전결 규정",
-          "article": "제 2 조",
-          "quote": "(원) 및 부속기관, 부설교육기관의 제반 문서 결재에 관한 직무권한 및 위임전결 사항과 그 절차를 정하여 행정의 능률을 도모하고 업무처리의 신속을 규정함을 목적으로 한다.\n### 제 2 조 (적용)\n본부와 각 대학(원) 및 부속기관, 부설교육기관은 별도 규정이 없는 한 이 규정이 정하는 바에 의한다.\n### 제 3 조 (책임)\n",
+          "article": "별표",
+          "quote": "300만원 이하",
           "quotes": [
-            "(원) 및 부속기관, 부설교육기관의 제반 문서 결재에 관한 직무권한 및 위임전결 사항과 그 절차를 정하여 행정의 능률을 도모하고 업무처리의 신속을 규정함을 목적으로 한다.\n### 제 2 조 (적용)\n본부와 각 대학(원) 및 부속기관, 부설교육기관은 별도 규정이 없는 한 이 규정이 정하는 바에 의한다.\n### 제 3 조 (책임)\n"
+            "300만원 이하",
+            "500만원 이하"
           ],
-          "amountQuote": null,
-          "amountQuotes": [],
+          "amountQuote": "300만원",
+          "amountQuotes": [
+            "300만원",
+            "500만원"
+          ],
           "teamLeader": false,
           "revisedAt": null,
           "effectiveAt": "2026-10-01",
-          "url": "https://law.mju.ac.kr/lmxsrv/law/lawFullView.do?SEQ=107&SEQ_HISTORY=2471",
-          "original": "(원) 및 부속기관, 부설교육기관의 제반 문서 결재에 관한 직무권한 및 위임전결 사항과 그 절차를 정하여 행정의 능률을 도모하고 업무처리의 신속을 규정함을 목적으로 한다.\n### 제 2 조 (적용)\n본부와 각 대학(원) 및 부속기관, 부설교육기관은 별도 규정이 없는 한 이 규정이 정하는 바에 의한다.\n### 제 3 조 (책임)\n",
+          "url": "https://law.mju.ac.kr/lmxsrv/fileDown.do",
+          "original": "300만원 이하\n500만원 이하\n○\n○",
           "appendix": {
             "status": "parsed",
             "formats": [
@@ -277,9 +439,29 @@
             ],
             "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
             "public": true,
-            "teamLeaderAmounts": 0
+            "teamLeaderAmounts": 2,
+            "confirmed": 0,
+            "unconfirmed": 2
           },
-          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. legend 미확인",
+          "delegationRows": [
+            {
+              "matter": "300만원 이하",
+              "amountCondition": "300만원 이하",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "legend 미확인",
+              "citation": "별표 https://law.mju.ac.kr/lmxsrv/fileDown.do FILE_SEQ=22328"
+            },
+            {
+              "matter": "500만원 이하",
+              "amountCondition": "500만원 이하",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "legend 미확인",
+              "citation": "별표 https://law.mju.ac.kr/lmxsrv/fileDown.do FILE_SEQ=22328"
+            }
+          ]
         },
         "sogang": {
           "status": "unavailable",
@@ -302,7 +484,9 @@
             ],
             "pattern": "GET /api/api/v1/mainEn/rule/searchRuleData title=",
             "public": true,
-            "teamLeaderAmounts": 0
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0
           },
           "note": "별표 파일 조회 실패 (UPSTREAM_FORMAT_CHANGED)"
         },
@@ -329,7 +513,9 @@
             ],
             "pattern": "GET /ewha/intro/rules.do",
             "public": true,
-            "teamLeaderAmounts": 0
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0
           }
         },
         "snu": {
@@ -353,7 +539,9 @@
             ],
             "pattern": "GET https://www.law.go.kr/DRF/",
             "public": false,
-            "teamLeaderAmounts": 0
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0
           },
           "note": "별표 파일 조회 실패 (LAWGO_OC_NOT_CONFIGURED)"
         },
@@ -380,7 +568,9 @@
             ],
             "pattern": "GET /regulations",
             "public": true,
-            "teamLeaderAmounts": 0
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0
           }
         },
         "cau": {
@@ -406,9 +596,11 @@
             ],
             "pattern": "GET /ajaxFile/FR_SVC/CampusRulePDFDownload2.do?FILE_PATH=&FILE_NM=",
             "public": true,
-            "teamLeaderAmounts": 0
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0
           },
-          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
+          "note": "별표를 읽었습니다. 팀장 열에 전결 표시와 같은 행의 금액 문장이 없습니다."
         },
         "hongik": {
           "status": "quoted",
@@ -434,7 +626,9 @@
             ],
             "pattern": "GET /kr/introduction/regulations-book.do?mode=list&srCategoryId=",
             "public": true,
-            "teamLeaderAmounts": 0
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0
           }
         },
         "hanyang": {
@@ -460,9 +654,11 @@
             ],
             "pattern": "GET /huas/iycy/findGyujeongFile.do?strFileMasterNo=&strFileNo=",
             "public": true,
-            "teamLeaderAmounts": 0
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0
           },
-          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
+          "note": "별표를 읽었습니다. 팀장 열에 전결 표시와 같은 행의 금액 문장이 없습니다."
         },
         "skku": {
           "status": "quoted",
@@ -487,9 +683,11 @@
             ],
             "pattern": "GET /state/current/current_rulebook.do?mode=download&articleNo=&attachNo=",
             "public": true,
-            "teamLeaderAmounts": 0
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0
           },
-          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
+          "note": "별표를 읽었습니다. 팀장 열에 전결 표시와 같은 행의 금액 문장이 없습니다."
         },
         "sejong": {
           "status": "quoted",
@@ -514,9 +712,11 @@
             ],
             "pattern": "GET /app/board/regulations/pdf/{id}_M.do",
             "public": true,
-            "teamLeaderAmounts": 0
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0
           },
-          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
+          "note": "별표를 읽었습니다. 팀장 열에 전결 표시와 같은 행의 금액 문장이 없습니다."
         },
         "gachon": {
           "status": "unavailable",
@@ -540,7 +740,9 @@
             ],
             "pattern": "GET /regltn/kor/2/{seq}/download",
             "public": true,
-            "teamLeaderAmounts": 0
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0
           },
           "note": "별표 파일 조회 실패 (UPSTREAM_FORMAT_CHANGED)"
         }

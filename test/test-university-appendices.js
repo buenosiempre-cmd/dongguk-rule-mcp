@@ -31,9 +31,51 @@ function storedZip(name, text) {
       { row: 3, col: 0, text: '팀장 300만원' },
     ] }];
     const found = delegationAmountsFromTables(tables);
-    assert.deepEqual(found.map(item => item.amountQuote), ['500만원 이하'.match(/[0-9,]+만원/)[0], '300만원']);
-    assert.ok(found.every(item => item.teamLeader && item.quote.includes(item.amountQuote) && item.quote.includes('팀장')));
+    assert.deepEqual(found.map(item => item.amountQuote), ['500만원', '300만원']);
+    assert.equal(found[0].roleHeader, '팀장');
+    assert.equal(found[0].mark, '500만원 이하');
+    assert.equal(found[0].legend, 'legend 미확인');
+    assert.equal(found[1].matter, '팀장 300만원');
+    assert.ok(found.every(item => item.quote.includes(item.amountQuote)));
     assert.ok(found.every(item => !item.quote.includes('2,000만원')));
+  });
+
+  await check('동국대 별표는 실·팀장 칸의 표시와 같은 행 금액만 짝짓고 범례가 없으면 단정하지 않음', async () => {
+    const cells = require('./fixtures/delegation-matrix-cells.json').dongguk;
+    const found = delegationAmountsFromTables([{ cells }]);
+    assert.equal(found.length, 1);
+    assert.equal(found[0].matter, '② 예산 협의․조정(2,000만원 이하) ※ 다만, 300만원 미만인 경우 기획예산실 예산 협의 생략(부서 자체 집행)');
+    assert.equal(found[0].amountCondition, '2,000만원 이하, 300만원 미만');
+    assert.equal(found[0].mark, '●');
+    assert.equal(found[0].roleHeader, '실·팀장');
+    assert.equal(found[0].legend, 'legend 미확인');
+    assert.equal(found[0].citation, '별표');
+    assert.equal(found[0].quote.includes('2,000만원 초과'), false);
+    const confirmed = delegationAmountsFromTables([{ cells: [...cells, { row: 2, col: 0, text: '● : 전결' }] }]);
+    assert.equal(confirmed[0].legend, '전결');
+    assert.equal(confirmed[0].matter, found[0].matter);
+  });
+
+  await check('한양대 별표는 팀(센터)장 열의 전결 표시만 금액과 짝지음', async () => {
+    const cells = require('./fixtures/delegation-matrix-cells.json').hanyang;
+    assert.deepEqual(delegationAmountsFromTables([{ cells }]), []);
+    const teamRow = cells.concat([
+      { row: 3, col: 2, text: '나. 100만원 미만' },
+      { row: 3, col: 7, text: '○' },
+    ]);
+    const unknown = delegationAmountsFromTables([{ cells: teamRow }]);
+    assert.equal(unknown.length, 1);
+    assert.equal(unknown[0].matter, '나. 100만원 미만');
+    assert.equal(unknown[0].amountCondition, '100만원 미만');
+    assert.equal(unknown[0].mark, '○');
+    assert.equal(unknown[0].roleHeader, '팀(센터)장');
+    assert.equal(unknown[0].legend, 'legend 미확인');
+    const drafted = delegationAmountsFromTables([{ cells: [...teamRow, { row: 4, col: 2, text: '○ : 기안' }] }]);
+    assert.deepEqual(drafted, []);
+    const decided = delegationAmountsFromTables([{ cells: [...teamRow, { row: 4, col: 2, text: '○ : 전결' }] }]);
+    assert.equal(decided.length, 1);
+    assert.equal(decided[0].legend, '전결');
+    assert.equal(decided[0].mark, '○');
   });
 
   await check('같은 줄에 팀장이 없으면 금액만으로 팀장 금액을 만들지 않음', async () => {
@@ -86,10 +128,17 @@ function storedZip(name, text) {
     const coverage = require('../src/data/university-appendix-coverage.json');
     assert.equal(coverage.schools.length, 20);
     assert.equal(coverage.teamLeaderSchools, coverage.schools.filter(school => school.teamLeaderAmounts > 0).length);
+    assert.match(coverage.teamLeaderRule, /legend 미확인/);
     for (const school of coverage.schools) {
       if (!school.sample) continue;
-      assert.equal(school.sample.quote.includes(school.sample.amountQuote), true);
-      assert.equal(school.sample.quote.includes('팀장'), true);
+      const text = school.sample.matter || school.sample.quote;
+      const role = (school.sample.roleHeader || '').replace(/ /g, '');
+      const mark = (school.sample.mark || '').replace(/ /g, '');
+      assert.equal(text.includes(school.sample.amountQuote), true);
+      assert.match(role, /^(?:실[·․・.])?팀(?:\([^)]{1,12}\))?장$/);
+      assert.ok(/^[●○◎△▲□■◉]+$/.test(mark) || /^(?:전결|기안|협조)$/.test(mark) || mark.includes(String(school.sample.amountQuote).replace(/ /g, '')));
+      assert.ok(school.sample.legend === '전결' || school.sample.legend === 'legend 미확인');
+      assert.equal(String(school.sample.citation || '').includes('별표'), true);
     }
   });
 
