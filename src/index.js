@@ -306,7 +306,7 @@ async function loadDonggukTopic(topic, terms, options = {}) {
     try {
       const original = await getOriginalContent(rule.historyId);
       if (typeof original?.markdown === 'string' && original.markdown.trim()) rule.sourceText = original.markdown;
-      const amounts = require('./university-appendices').delegationAmountsFromTables(original?.structure?.tables);
+      const amounts = require('./university-appendices').delegationAmountsFromTables(original?.structure?.tables, { text: original?.markdown || '' });
       if (original?.markdown || amounts.length) rule.appendixFiles = [{ status: 'parsed', format: 'hwp', url: rule.url, amounts }];
     } catch { /* HTML 본문만으로 인용한다. 별표 금액을 추정하지 않는다. */ }
   }

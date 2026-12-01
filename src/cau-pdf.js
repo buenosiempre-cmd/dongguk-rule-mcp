@@ -96,14 +96,17 @@ async function loadCau(source, topic, terms, client, signal, spec, { rankByTitle
       const file = selectPdf(detail, hit.no, hit.maxDt);
       const pdfPath = `/ajaxFile/FR_SVC/CampusRulePDFDownload2.do?FILE_PATH=${encodeURIComponent(file.path)}&FILE_NM=${encodeURIComponent(file.file)}`;
       const buffer = await client.request(source, pdfPath, undefined, 20000, signal, { binary: true });
-      const extracted = await extractPdf(buffer, { signal });
+      const extracted = await extractPdf(buffer, spec.retainAppendixText ? { signal, tables: true } : { signal });
       const markdown = articleMarkdown(extracted.text);
       if (!listArticleBlocks(markdown).length) throw error('PDF_NO_ARTICLES');
       // An appendix boundary removes the tail from article comparison; a later
       // addendum could be there. Never label an earlier date as the latest one.
       const tailExcluded = extracted.text.split(/\r?\n/).some(line => isAppendixHeading(line));
       const effectiveAt = tailExcluded ? null : latestAddendaEffective(markdown);
+      // 별표의 표는 조문 비교 범위 밖이다. 위임전결 금액처럼 별표 칸을 인용할 때만 표를 따로 읽는다.
+      const appendix = spec.retainAppendixText ? require('./university-appendices').delegationAmountsFromPdf(extracted) : null;
       rules.push({ title: hit.title, lawId: hit.no, historyId: file.date, markdown, ...(spec.retainAppendixText && extracted.text ? { sourceText: extracted.text } : {}),
+        ...(appendix && (appendix.tables.length || appendix.amounts.length) ? { appendixFiles: [{ status: 'parsed', format: 'pdf', url: source.origin + pdfPath, amounts: appendix.amounts, tables: appendix.tables.length }] } : {}),
         url: source.origin + detailPath, originalPdfUrl: source.origin + pdfPath, sourceType: 'PDF 텍스트 레이어',
         revisedAt: hit.maxDt.replace(/-/g, '.'), effectiveAt, effectiveSource: effectiveAt ? 'addenda' : null });
     } catch (e) {

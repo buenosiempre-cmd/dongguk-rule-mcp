@@ -161,7 +161,7 @@ function pickLiveRow(source, result, profile, topic, terms, spec) {
           url: file.url || rule.url,
           citation: item.citation && item.citation !== '별표' ? item.citation : appendixCitation(file, rule),
           at: 0,
-          teamLeader: item.legend === '전결' || (item.legend == null && item.teamLeader === true),
+          teamLeader: item.legend === '전결' || item.legend === '결재' || (item.legend == null && item.teamLeader === true),
         })))
         : [];
       const amounts = fromAppendix.length ? fromAppendix : bodiesOf(rule).flatMap(text => groundedQuotes(text, profile));
@@ -193,6 +193,11 @@ function pickLiveRow(source, result, profile, topic, terms, spec) {
       mark: item.mark,
       roleHeader: item.roleHeader,
       legend: item.legend,
+      ...(item.legendQuote ? { legendQuote: item.legendQuote } : {}),
+      ...(item.headerGroup ? { headerGroup: item.headerGroup } : {}),
+      ...(item.context ? { context: item.context } : {}),
+      ...(item.occurrences > 1 ? { occurrences: item.occurrences } : {}),
+      ...(item.pages?.length ? { pages: item.pages } : {}),
       citation: item.citation || '별표',
     }));
     const amountQuotes = amounts.length ? [...new Set(amounts.flatMap(item => item.amountQuotes || (item.amountQuote ? [item.amountQuote] : [])))] : (chosen.amountQuote ? [chosen.amountQuote] : []);
@@ -209,7 +214,7 @@ function pickLiveRow(source, result, profile, topic, terms, spec) {
       amountQuote: chosen.amountQuote,
       amountQuotes,
       ...(delegationRows.length ? { delegationRows } : {}),
-      teamLeader: profile.id === 'delegation_amount' && (delegationRows.some(item => item.legend === '전결') || (!delegationRows.length && Boolean(chosen.teamLeader && chosen.amountQuote))),
+      teamLeader: profile.id === 'delegation_amount' && (delegationRows.some(item => item.legend === '전결' || item.legend === '결재') || (!delegationRows.length && Boolean(chosen.teamLeader && chosen.amountQuote))),
       revisedAt: best.rule.revisedAt || null,
       effectiveAt: best.rule.effectiveAt || null,
       url: chosen.url || best.rule.url || null,
@@ -256,7 +261,7 @@ function indexRowIsGrounded(row) {
   if (Array.isArray(row.delegationRows)) {
     for (const item of row.delegationRows) {
       if (!item || typeof item.matter !== 'string' || typeof item.mark !== 'string' || typeof item.amountCondition !== 'string' || typeof item.citation !== 'string') return false;
-      if (item.legend !== '전결' && item.legend !== 'legend 미확인') return false;
+      if (item.legend !== '전결' && item.legend !== '결재' && item.legend !== 'legend 미확인') return false;
       const tokens = item.amountCondition.split(', ').filter(Boolean);
       if (!tokens.length || tokens.some(token => !item.matter.includes(token))) return false;
       if (!haystack.includes(item.matter) || !haystack.includes(item.mark)) return false;
@@ -408,7 +413,9 @@ function formatTopicComparison(data) {
     const status = row.status === 'quoted' ? (row.teamLeader ? '인용(팀장 문장)' : '인용') : row.status === 'unavailable' ? `조회 실패${row.code ? ` (${row.code})` : ''}` : row.status;
     lines.push(`| ${esc(row.name || row.university)} | ${esc(status)} | ${esc(row.ruleName)} | ${esc(row.article)} | ${esc(amountCell)} | ${esc(row.revisedAt)} | ${esc(row.effectiveAt)} | ${link} |`);
     for (const item of (row.delegationRows || []).slice(0, 12)) {
-      lines.push(`- ${esc(row.name || row.university)} | 사항: ${esc(item.matter)} | 금액 조건: ${esc(item.amountCondition)} | 표시: ${esc(item.mark)} (${esc(item.roleHeader)}) ${esc(item.legend)} | 별표: ${esc(item.citation)}`);
+      const where = item.headerGroup ? `${esc(item.headerGroup)} > ${esc(item.roleHeader)}` : esc(item.roleHeader);
+      const legend = item.legendQuote ? `${esc(item.legend)} (범례 원문: ${esc(item.legendQuote)})` : esc(item.legend);
+      lines.push(`- ${esc(row.name || row.university)} | 사항: ${esc(item.matter)}${item.context ? ` (같은 행: ${esc(item.context)})` : ''} | 금액 조건: ${esc(item.amountCondition)} | 표시: ${esc(item.mark)} (${where}) ${legend} | 별표: ${esc(item.citation)}${item.pages?.length ? ` (PDF ${item.pages.join('·')}쪽)` : ''}${item.occurrences > 1 ? ` · 같은 문장 ${item.occurrences}곳` : ''}`);
     }
     if ((row.delegationRows || []).length > 12) lines.push(`- ${esc(row.name || row.university)} | 외 ${row.delegationRows.length - 12}건`);
   }

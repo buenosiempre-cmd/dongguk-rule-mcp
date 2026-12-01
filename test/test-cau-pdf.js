@@ -19,6 +19,18 @@ function pdf(pages = 1, text = 'Hello PDF fixture') {
   const xref=Buffer.byteLength(body);body+=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n`+offsets.slice(1).map(x=>`${String(x).padStart(10,'0')} 00000 n \n`).join('')+`trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(body);
 }
+// 선으로 그린 3행 3열 표와 칸 안 글자. 표 추출이 글자층과 선만으로 칸을 나누는지 본다.
+function gridPdf() {
+  const xs=[50,200,350,500],ys=[700,670,640,610];let stream='0.5 w\n';
+  for(const y of ys)stream+=`${xs[0]} ${y} m ${xs[3]} ${y} l S\n`;
+  for(const x of xs)stream+=`${x} ${ys[0]} m ${x} ${ys[3]} l S\n`;
+  [['ITEM','TEAM','DEAN'],['Under 100','O',''],['Over 100','','O']].forEach((row,r)=>row.forEach((w,c)=>{if(w)stream+=`BT /F1 10 Tf ${xs[c]+6} ${ys[r]-20} Td (${w}) Tj ET\n`;}));
+  const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Count 1 /Kids [4 0 R] >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>',`<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`];
+  let body='%PDF-1.4\n';const offsets=[0];
+  objects.forEach((o,i)=>{offsets.push(Buffer.byteLength(body));body+=`${i+1} 0 obj\n${o}\nendobj\n`;});
+  const xref=Buffer.byteLength(body);body+=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n`+offsets.slice(1).map(x=>`${String(x).padStart(10,'0')} 00000 n \n`).join('')+`trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(body);
+}
 const link=(date='20251027',file='travel.pdf',no='0026')=>`<a onclick="fileDown('/CAU/911/${no}/${date}/','${file}')">download</a>`;
 const catalog=(count=1)=>JSON.stringify({data:Array.from({length:count},(_,i)=>({RULES_NO:String(26+i).padStart(4,'0'),RULES:`여비 규정 ${i}`,MAX_DT:'2025-10-27'}))});
 const text='여비 규정\n제1조(목적) 출장 여비를 정한다. <개정 2025.10.27.>\n제2조(일비) 출장 일비와 숙박비를 지급한다. 제9조(감액)에 따른다.\n부칙\n2025년 10월 27일부터 시행한다.\n[별표 1]\n제99조(여비) 별표고유금액 999원';
@@ -52,6 +64,24 @@ let passed=0;
 async function check(name,fn) { await fn();passed++;console.log('  ✅ '+name); }
 async function main() {
   await check('실제 PDF 텍스트 추출기: 유효 PDF의 텍스트와 페이지',async()=>{const r=await extractPdfText(pdf());assert.match(r.text,/Hello PDF fixture/);assert.equal(r.pages,1);});
+  await check('tables 옵션: 선으로 그린 표의 칸 글자를 행·칸 배열로 함께 돌려주고, 옵션이 없으면 글자만',async()=>{
+    const r=await extractPdfText(gridPdf(),{tables:true});
+    assert.deepEqual(r.tables,[{page:1,rows:[['ITEM','TEAM','DEAN'],['Under 100','O',''],['Over 100','','O']]}]);assert.match(r.text,/Under 100/);
+    assert.deepEqual(Object.keys(await extractPdfText(gridPdf())),['text','pages']);
+    assert.deepEqual((await extractPdfText(pdf(),{tables:true})).tables,[]);
+  });
+  await check('별표 칸을 인용하는 주제에서만 PDF 표를 읽어 팀장 열의 금액 행을 첨부 형식으로 남김',async()=>{
+    const t=expandTopic('위임전결'),list=JSON.stringify({data:[{RULES_NO:'0026',RULES:'위임전결 규정',MAX_DT:'2025-10-27'}]});
+    const body='위임전결 규정\n제1조(목적) 전결 사항을 정한다.\n부칙\n2025년 10월 27일부터 시행한다.\n[별표]\n위임전결사항';
+    const tables=[{page:3,rows:[['업무범위','위 임 전 결 사 항','전 결 권 자','총장'],['팀장','부서장'],['예산','- 3백만 원 미만','•','',''],['- 3백만 원 이상','','•','']]}];
+    const seen=[];const extractPdf=async(bytes,options)=>{seen.push(options.tables===true);return {text:body,pages:1,...(options.tables?{tables}:{})};};
+    const quoted=await loadExternal(cau,'위임전결',t.terms,client({list}),undefined,{...t,retainAppendixText:true},{extractPdf});
+    const file=quoted.rules[0].appendixFiles[0];
+    assert.deepEqual([file.status,file.format,file.tables,file.url],['parsed','pdf',1,quoted.rules[0].originalPdfUrl]);
+    assert.deepEqual(file.amounts.map(x=>[x.matter,x.mark,x.roleHeader,x.headerGroup,x.legend]),[['- 3백만 원 미만','•','팀장','전 결 권 자','legend 미확인']]);
+    const plain=await loadExternal(cau,'위임전결',t.terms,client({list}),undefined,t,{extractPdf});
+    assert.equal(plain.rules[0].appendixFiles,undefined);assert.deepEqual(seen,[true,false]);
+  });
   await check('스캔형 빈 PDF·손상 PDF를 원문 없음으로 숨기지 않음',async()=>{await assert.rejects(extractPdfText(pdf(1,'')),e=>e.code==='PDF_NO_TEXT');await assert.rejects(extractPdfText(Buffer.from('%PDF-1.4 damaged')),e=>e.code==='PDF_PARSE_FAILED');});
   await check('PDF 바이트·페이지 상한',async()=>{const b=Buffer.alloc(LIMITS.maxBytes+1);b.write('%PDF-1.4');await assert.rejects(extractPdfText(b),e=>e.code==='PDF_TOO_LARGE');await assert.rejects(extractPdfText(pdf(201)),e=>e.code==='PDF_TOO_MANY_PAGES');});
   await check('PDF 파서 시간 제한 후 정상 재사용',async()=>{await assert.rejects(extractPdfText(pdf(),{timeoutMs:1}),e=>e.code==='PDF_PARSE_TIMEOUT');assert.match((await extractPdfText(pdf())).text,/Hello/);});

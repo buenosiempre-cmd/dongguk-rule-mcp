@@ -33,12 +33,21 @@ function summarize(source, result, error) {
     key: source.key, name: source.name, system: catalog.system, pattern: catalog.pattern,
     formats: formats.length ? formats : catalog.formats, public: catalog.public,
     status, code: failed[0]?.code || result?.failures?.[0]?.code || null,
-    files: files.length, teamLeaderAmounts: amounts.length,
-    confirmed: amounts.filter(item => item.legend === '전결').length,
+    // teamLeaderAmounts는 서로 다른 행(사항·문맥·표시가 같은 것은 한 줄), tableRows는 표에서 센 행 수(되풀이 포함).
+    files: files.length, teamLeaderAmounts: amounts.length, tableRows: amounts.reduce((n, item) => n + (item.occurrences || 1), 0),
+    confirmed: amounts.filter(item => item.legend === '전결' || item.legend === '결재').length,
     unconfirmed: amounts.filter(item => item.legend === 'legend 미확인').length,
+    // 범례 문구는 없지만 팀장 열의 상위 머리칸이 전결권자·결재권자라고 적힌 행 수(뜻을 단정하지 않고 원문 표기만 남긴 것).
+    underDecisionHeader: amounts.filter(item => item.legend === 'legend 미확인' && /전결권자|결재권자|전결권/.test(String(item.headerGroup || '').replace(/\s/g, ''))).length,
     rows: amounts.slice(0, 20).map(item => ({
       matter: item.matter, amountCondition: item.amountCondition, mark: item.mark,
-      roleHeader: item.roleHeader, legend: item.legend, citation: item.citation || '별표',
+      roleHeader: item.roleHeader, legend: item.legend,
+      ...(item.legendQuote ? { legendQuote: item.legendQuote } : {}),
+      ...(item.headerGroup ? { headerGroup: item.headerGroup } : {}),
+      ...(item.context ? { context: item.context } : {}),
+      ...(item.occurrences > 1 ? { occurrences: item.occurrences } : {}),
+      ...(item.pages?.length ? { pages: item.pages } : {}),
+      citation: item.citation || '별표',
     })),
     sample: amounts[0] ? {
       matter: amounts[0].matter, quote: amounts[0].quote, amountQuote: amounts[0].amountQuote,
@@ -68,10 +77,10 @@ function applyCoverageToIndex(coverage) {
       row.amountQuotes = [...new Set(school.rows.flatMap(item => item.amountCondition.split(', ').filter(Boolean)))];
       row.article = '별표';
       row.status = 'quoted';
-      row.teamLeader = school.rows.some(item => item.legend === '전결');
+      row.teamLeader = school.rows.some(item => item.legend === '전결' || item.legend === '결재');
       row.note = school.rows.every(item => item.legend === 'legend 미확인')
         ? '팀장 열의 표시를 같은 행 금액과 짝지었습니다. legend 미확인'
-        : '팀장 열의 전결 표시를 같은 행 금액과 짝지었습니다.';
+        : '팀장 열의 표시를 같은 행 금액과 짝지었습니다. 표시의 뜻은 원문 범례 문구를 따랐습니다.';
       const url = String(school.rows[0].citation || '').split(' ').find(part => part.startsWith('http'));
       if (url) row.url = url;
     } else if (typeof row.note === 'string' && row.note.includes('팀장 칸에는 금액이 없습니다')) {
@@ -106,7 +115,7 @@ function applyCoverageToIndex(coverage) {
   const document = {
     builtAt: new Date().toISOString(),
     topic: '위임전결',
-    teamLeaderRule: '팀장·실·팀장·팀(센터)장 열의 칸이 그 표의 전결 표시일 때, 같은 행 사항 칸의 금액 문장과 짝짓는다. 범례가 없으면 표시를 그대로 적고 legend 미확인으로 둔다. 기안·협조이거나 범례가 기안이라고 한 표시는 전결로 세지 않는다.',
+    teamLeaderRule: '팀장·실·팀장·팀(센터)장 열의 칸이 표시일 때, 같은 행 사항 칸의 금액 문장과 짝짓는다. 금액이 병합된 위 칸에만 있으면 그 칸을 그대로 인용한다. 표시의 뜻은 표 칸이나 표 주변 본문의 범례 문구(예: ○ - 결재)가 있을 때만 적고, 없으면 표시를 그대로 적어 legend 미확인으로 둔다. 상위 머리칸(전결권자)은 원문 표기만 headerGroup에 남기고 뜻을 단정하지 않는다. 범례가 기안·협조·보고 등이라고 한 표시는 세지 않는다.',
     schools,
     teamLeaderSchools: schools.filter(row => row.teamLeaderAmounts > 0).length,
   };

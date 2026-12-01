@@ -31,11 +31,16 @@ function plainTableText(html) {
   return chunks.join('\n');
 }
 async function pdfArticles(buffer, signal, extractPdf, options = {}) {
-  const extracted = await extractPdf(buffer, { signal });
+  const extracted = await extractPdf(buffer, options.retainAppendixText ? { signal, tables: true } : { signal });
   const markdown = articleMarkdown(extracted.text);
   if (!listArticleBlocks(markdown).length) throw error('PDF_NO_ARTICLES');
-  return { markdown, tailExcluded: extracted.text.split(/\r?\n/).some(line => isAppendixHeading(line.replace(/[\t ]+/g, ' ').trim())), ...(options.retainAppendixText && extracted.text ? { sourceText: extracted.text } : {}) };
+  // 별표의 표는 조문 비교 범위 밖이다. 별표 칸을 인용하는 주제에서만 표를 따로 읽어 넘긴다.
+  const appendix = options.retainAppendixText ? require('./university-appendices').delegationAmountsFromPdf(extracted) : null;
+  return { markdown, tailExcluded: extracted.text.split(/\r?\n/).some(line => isAppendixHeading(line.replace(/[\t ]+/g, ' ').trim())), ...(options.retainAppendixText && extracted.text ? { sourceText: extracted.text } : {}),
+    ...(appendix && (appendix.tables.length || appendix.amounts.length) ? { appendix: { format: 'pdf', amounts: appendix.amounts, tables: appendix.tables.length } } : {}) };
 }
+// 규정 파일 자체에 별표가 들어 있는 학교(성균관·세종·가천): 그 파일에서 읽은 별표 칸을 첨부와 같은 모양으로 남긴다.
+const appendixEntry = (appendix, url) => (appendix ? { appendixFiles: [{ status: 'parsed', format: appendix.format, url, amounts: appendix.amounts, tables: appendix.tables }] } : {});
 
 // HTML 조각 → 줄 단위 텍스트. 표는 조문 비교 범위 밖이라 통째로 버린다(표 셀의 "제99조(…)" 같은
 // 문자열이 조문으로 읽히지 않게). 그림은 표식 줄로 남겨, 글자 없이 그림뿐인 조문을 가려낸다.
@@ -315,9 +320,9 @@ async function loadSkku(source, topic, terms, client, signal, spec, { rankByTitl
       if (signal?.aborted) throw error('TOTAL_TIMEOUT');
       if (confirmCurrent) { hit = await confirm(hit.title); confirmed++; stage = 'document'; }
       const path = `${SKKU_PATH}?mode=download&articleNo=${hit.articleNo}&attachNo=${hit.attachNo}`;
-      const { markdown, tailExcluded, sourceText } = await pdfArticles(await client.request(source, path, undefined, 20000, signal, { binary: true }), signal, extractPdf, spec.retainAppendixText ? { retainAppendixText: true } : {});
+      const { markdown, tailExcluded, sourceText, appendix } = await pdfArticles(await client.request(source, path, undefined, 20000, signal, { binary: true }), signal, extractPdf, spec.retainAppendixText ? { retainAppendixText: true } : {});
       const effectiveAt = tailExcluded ? null : latestAddendaEffective(markdown);
-      rules.push({ title: hit.title, lawId: Number(hit.articleNo), historyId: Number(hit.date.replace(/-/g, '')), markdown, ...(sourceText ? { sourceText } : {}),
+      rules.push({ title: hit.title, lawId: Number(hit.articleNo), historyId: Number(hit.date.replace(/-/g, '')), markdown, ...(sourceText ? { sourceText } : {}), ...appendixEntry(appendix, source.origin + path),
         url: `${source.origin}${SKKU_PATH}?mode=view&articleNo=${hit.articleNo}`, originalPdfUrl: source.origin + path, sourceType: 'PDF 텍스트 레이어',
         revisedAt: hit.date.replace(/-/g, '.'), effectiveAt, effectiveSource: effectiveAt ? 'addenda' : null, ...(hit.upcomingAt ? { upcomingRevisionAt: hit.upcomingAt } : {}) });
     } catch (e) {
@@ -371,9 +376,9 @@ async function loadSejong(source, topic, terms, client, signal, spec, { rankByTi
     const path = `/app/board/regulations/pdf/${hit.id}_M.do`;
     try {
       if (signal?.aborted) throw error('TOTAL_TIMEOUT');
-      const { markdown, sourceText } = await pdfArticles(await client.request(source, path, undefined, 20000, signal, { binary: true }), signal, extractPdf, spec.retainAppendixText ? { retainAppendixText: true } : {});
+      const { markdown, sourceText, appendix } = await pdfArticles(await client.request(source, path, undefined, 20000, signal, { binary: true }), signal, extractPdf, spec.retainAppendixText ? { retainAppendixText: true } : {});
       // 목록에 적힌 시행일을 쓴다. 목록에 제정·개정 날짜만 있는 규정은 시행일 미확인이다.
-      rules.push({ title: hit.title, lawId: Number(hit.id), historyId: hit.effectiveAt ? Number(hit.effectiveAt.replace(/-/g, '')) : 0, markdown, ...(sourceText ? { sourceText } : {}),
+      rules.push({ title: hit.title, lawId: Number(hit.id), historyId: hit.effectiveAt ? Number(hit.effectiveAt.replace(/-/g, '')) : 0, markdown, ...(sourceText ? { sourceText } : {}), ...appendixEntry(appendix, source.origin + path),
         url: source.origin + SEJONG_LIST, originalPdfUrl: source.origin + path, sourceType: 'PDF 텍스트 레이어',
         revisedAt: hit.revisedAt, effectiveAt: hit.effectiveAt, effectiveSource: hit.effectiveAt ? 'list' : null });
     } catch (e) { const code = safeCode(e); failures.push({ lawId: Number(hit.id), code }); if (STOP.includes(code)) break; }
@@ -391,7 +396,10 @@ async function hwpArticles(buffer, parseHwp, options = {}) {
   // bodyMarkdown은 별표·서식을 뺀 본문이다(조문 비교 범위).
   const markdown = [parsed?.bodyMarkdown, parsed?.markdown].find(text => text && listArticleBlocks(text).length);
   if (!markdown) throw error('HWP_NO_ARTICLES');
-  return { markdown, tailExcluded: markdown !== parsed.markdown && parsed.markdown.length > markdown.length, ...(options.retainAppendixText && parsed?.markdown ? { sourceText: parsed.markdown } : {}) };
+  const tables = options.retainAppendixText ? parsed?.structure?.tables || [] : [];
+  const amounts = tables.length ? require('./university-appendices').delegationAmountsFromTables(tables, { text: parsed?.markdown || '' }) : [];
+  return { markdown, tailExcluded: markdown !== parsed.markdown && parsed.markdown.length > markdown.length, ...(options.retainAppendixText && parsed?.markdown ? { sourceText: parsed.markdown } : {}),
+    ...(tables.length ? { appendix: { format: 'hwp', amounts, tables: tables.length } } : {}) };
 }
 async function loadGachon(source, topic, terms, client, signal, spec, { rankByTitle, maxRules, latestAddendaEffective, ruleRevisedAt, safeCode, extractPdf = extractPdfText, parseHwp = buffer => require('./hwp-evidence.js').parseOriginalEvidence(buffer) }) {
   let list;
@@ -406,9 +414,9 @@ async function loadGachon(source, topic, terms, client, signal, spec, { rankByTi
       const buffer = await client.request(source, path, undefined, 20000, signal, { binary: true, formats: ['pdf', 'hwp'] });
       const pdf = isPdf(buffer);
       if (!pdf && !isHwp(buffer)) throw error('DOCUMENT_FORMAT_UNSUPPORTED');
-      const { markdown, tailExcluded, sourceText } = pdf ? await pdfArticles(buffer, signal, extractPdf, spec.retainAppendixText ? { retainAppendixText: true } : {}) : await hwpArticles(buffer, parseHwp, spec.retainAppendixText ? { retainAppendixText: true } : {});
+      const { markdown, tailExcluded, sourceText, appendix } = pdf ? await pdfArticles(buffer, signal, extractPdf, spec.retainAppendixText ? { retainAppendixText: true } : {}) : await hwpArticles(buffer, parseHwp, spec.retainAppendixText ? { retainAppendixText: true } : {});
       const effectiveAt = tailExcluded ? null : latestAddendaEffective(markdown);
-      rules.push({ title: hit.title, lawId: hit.seq, historyId: 0, markdown, ...(sourceText ? { sourceText } : {}), url: `${source.origin}/kor/796/subview.do`, originalPdfUrl: source.origin + path,
+      rules.push({ title: hit.title, lawId: hit.seq, historyId: 0, markdown, ...(sourceText ? { sourceText } : {}), ...appendixEntry(appendix, source.origin + path), url: `${source.origin}/kor/796/subview.do`, originalPdfUrl: source.origin + path,
         sourceType: pdf ? 'PDF 텍스트 레이어' : '한글 파일 본문', revisedAt: ruleRevisedAt(markdown), effectiveAt, effectiveSource: effectiveAt ? 'addenda' : null });
     } catch (e) { const code = safeCode(e); failures.push({ lawId: hit.seq, code }); if (STOP.includes(code)) break; }
   }
