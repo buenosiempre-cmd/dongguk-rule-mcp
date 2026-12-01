@@ -5,7 +5,8 @@ const pack = require('../faq.json');
 const { validate, matchFaq } = require('../lib/faq');
 const { extractAppendices } = require('../../../src/appendices');
 const sources = require('../../../test/fixtures/law-tool-scoring/sources.json');
-const AMOUNT = /\d{1,3}(?:,\d{3})+\s*원|\d+\s*원|\d+(?:\.\d+)?%/g;
+const snapshot = require('../../../test/fixtures/dongguk-hwp-appendix-20261201.json');
+const AMOUNT = /\d{1,3}(?:,\d{3})+\s*원|\d+\s*만원|\d+\s*원|\d+(?:\.\d+)?%/g;
 
 let passed = 0;
 function check(label, fn) {
@@ -14,11 +15,21 @@ function check(label, fn) {
   console.log('  ok ' + label);
 }
 
+function snapshotRule(lawId, historyId) {
+  return snapshot.rules.find(item => item.lawId === lawId && item.historyId === historyId);
+}
+
+function snapshotText(rule) {
+  return [rule?.appendixMarkdown, rule?.contentMarkdown].filter(Boolean).join('\n');
+}
+
 function storedText(entry) {
-  return sources
+  const live = snapshotText(snapshotRule(entry.source.lawId, entry.source.historyId));
+  const earlier = sources
     .filter(item => item.lawId === entry.source.lawId && item.historyId === entry.source.historyId)
     .map(item => item.markdown || '')
     .join('\n');
+  return `${live}\n${earlier}`;
 }
 
 check('faq file is a versioned pack the panel can read', () => {
@@ -41,17 +52,48 @@ check('every excerpt is in the stored rule text and no won amount is invented', 
   }
 });
 
-check('별표 금액은 저장 원문에서 파싱된 표 본문에 있을 때만 적는다', () => {
-  const unresolved = ['domestic-lodging', 'trip-purpose', 'meeting-fee', 'contract-principle'];
-  for (const id of unresolved) {
-    const entry = pack.entries.find(item => item.id === id);
-    const appendices = extractAppendices(storedText(entry));
-    assert.equal(entry.status, 'needs_check', id);
-    assert.match(entry.answer, /확인 필요/, id);
-    assert.deepEqual(`${entry.answer}\n${entry.source.excerpt}`.match(AMOUNT), null, id);
-    assert.equal(appendices.some(item => /원/.test(item.text)), false, id);
+check('국내 출장 금액은 HWP 별표 1 칸과 병합이 스냅샷과 같다', () => {
+  const entry = pack.entries.find(item => item.id === 'domestic-lodging');
+  const rule = snapshotRule(184, 3856);
+  const cell = (row, col) => rule.cells.find(item => item.row === row && item.col === col);
+  assert.equal(entry.status, 'quoted');
+  assert.equal(rule.appendixHeading, '[별표 1] 국내 여비지급 구분표');
+  for (const amount of ['20,000원', '120,000원', '36,000원', '12,000원', '실비']) {
+    assert.ok(entry.answer.includes(amount), amount);
+    assert.ok(rule.appendixMarkdown.includes(amount), amount);
   }
-  assert.deepEqual(extractAppendices(storedText(pack.entries.find(item => item.id === 'domestic-lodging'))), []);
+  assert.equal(cell(3, 6).text, '20,000원');
+  assert.equal(cell(3, 6).rowSpan, 4);
+  assert.equal(cell(3, 7).text, '실비');
+  assert.equal(cell(3, 7).rowSpan, 2);
+  assert.equal(cell(3, 1).text, '총장, 부총장');
+  assert.match(cell(4, 1).text, /교무위원/);
+  assert.match(cell(4, 1).text, /부서장/);
+  assert.equal(cell(5, 7).text, '120,000원');
+  assert.equal(cell(5, 7).rowSpan, 2);
+  assert.match(cell(5, 1).text, /교원\(교수,부교수\)/);
+  assert.match(cell(5, 1).text, /팀장\(센터,실,부 등의 장을 포함\)/);
+  assert.match(cell(6, 1).text, /교원\(조교수 이하\)/);
+  assert.match(cell(6, 1).text, /팀원\(일반직, 기술직, 학사운영직\)/);
+  assert.equal(cell(3, 8).rowSpan, 4);
+  assert.match(cell(3, 8).text, /36,000원/);
+  assert.match(cell(3, 8).text, /12,000원\(1식\)|12,000원<br><br>\(1식\)/);
+  assert.match(extractAppendices(rule.appendixMarkdown).map(item => item.key).join(','), /별표 1/);
+});
+
+check('회의비와 계약 기준 금액은 전문에도 없으면 확인 필요', () => {
+  const meeting = snapshotRule(543, 3760);
+  const contract = snapshotRule(180, 3758);
+  assert.equal(meeting.contentMarkdown.includes('회의비 지급 기준은 예산편성지침으로 따로 정한다.'), true);
+  assert.deepEqual(meeting.contentMarkdown.match(AMOUNT), null);
+  assert.equal(pack.entries.find(item => item.id === 'meeting-fee').status, 'needs_check');
+  const article = contract.contentMarkdown.split('### 제45조')[1].split('### 제46조')[0];
+  assert.deepEqual(article.match(AMOUNT), null);
+  assert.match(contract.contentMarkdown, /200만원 이하의 지불준비금/);
+  const contractEntry = pack.entries.find(item => item.id === 'contract-principle');
+  assert.equal(contractEntry.status, 'needs_check');
+  assert.match(contractEntry.answer, /200만원 이하의 지불준비금/);
+  assert.match(contractEntry.answer, /계약 기준 금액이 아닙니다/);
 });
 
 check('typed questions hit FAQ before a live search would be needed', () => {
