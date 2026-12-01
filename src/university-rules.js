@@ -43,17 +43,21 @@ const SOURCES = Object.freeze([
   { key: 'kw', name: '광운대학교', origin: 'https://rule.kw.ac.kr', ext: 'do', mode: 'tree' },
   { key: 'mju', name: '명지대학교', origin: 'https://law.mju.ac.kr', ext: 'do', mode: 'tree' },
   // LawMaster가 아닌 자체 시스템(2026-11-24 확인). 전용 어댑터로 조문을 읽는다.
-  { key: 'sogang', name: '서강대학교', origin: 'https://www.sogang.ac.kr', mode: 'adapter', adapter: 'sogang_json', pathPrefixes: ['/api/api/v1/mainEn/rule/'] },
+  // 서강: 검색 JSON의 본문과, 같은 응답의 fileValue에 적힌 규정 전문 파일(/file-en/ruledata/{번호}_{순번}.hwp|pdf).
+  { key: 'sogang', name: '서강대학교', origin: 'https://www.sogang.ac.kr', mode: 'adapter', adapter: 'sogang_json', pathPrefixes: ['/api/api/v1/mainEn/rule/', '/file-en/ruledata/'],
+    documentPath: /^\/file-en\/ruledata\/\d{1,9}_[1-5]\.(?:hwp|pdf)$/ },
   { key: 'ewha', name: '이화여자대학교', origin: 'https://www.ewha.ac.kr', mode: 'adapter', adapter: 'ewha_html', pathPrefixes: ['/ewha/intro/rules.do'] },
   // 서울대(국립): 국가법령정보센터 DRF 학칙 채널. 운영자 OC 키(DONGGUK_LAWGO_OC) 필요.
-  { key: 'snu', name: '서울대학교', origin: 'https://www.law.go.kr', mode: 'adapter', adapter: 'lawgo_school', institution: '서울대학교', pathPrefixes: ['/DRF/'] },
+  // 별표 파일은 본문 응답의 별표서식파일링크(/LSW/flDownload.do?flSeq=숫자)로만 받는다. 이 경로에는 키를 붙이지 않는다.
+  { key: 'snu', name: '서울대학교', origin: 'https://www.law.go.kr', mode: 'adapter', adapter: 'lawgo_school', institution: '서울대학교', pathPrefixes: ['/DRF/', '/LSW/flDownload.do?flSeq='],
+    documentPath: /^\/LSW\/flDownload\.do\?flSeq=\d{1,12}$/ },
   { key: 'yonsei', name: '연세대학교', origin: 'https://rules.yonsei.ac.kr', mode: 'adapter', adapter: 'nextjs_rsc', pathPrefixes: ['/regulations'] },
   { key: 'cau', name: '중앙대학교', origin: 'https://www.cau.ac.kr', mode: 'adapter', adapter: 'cau_pdf', pathPrefixes: ['/ajax/FR_SVC/', '/cms/FR_CON/', '/ajaxFile/FR_SVC/'] },
   // 아래 5곳은 2026-11-25 공개 접근 확인(로그인·쿠키 없음). documentPath는 내려받을 수 있는 문서 경로,
   // maxTextBytes는 목록이 한 페이지에 전부 실리는 세종대(약 5MB)에만 둔 응답 한도다.
   { key: 'hongik', name: '홍익대학교', origin: 'https://www.hongik.ac.kr', mode: 'adapter', adapter: 'hongik_html', pathPrefixes: ['/kr/introduction/regulations-book.do'] },
   { key: 'hanyang', name: '한양대학교', origin: 'https://portal.hanyang.ac.kr', mode: 'adapter', adapter: 'hanyang_json', contentType: 'application/json+sua; charset=UTF-8',
-    pathPrefixes: ['/huas/iycy/findGyujeongSearch1HYU.do?searchStr=', '/huas/iycy/findGyujeongMView.do?strGyujeongCd='] },
+    pathPrefixes: ['/huas/iycy/findGyujeongSearch1HYU.do?searchStr=', '/huas/iycy/findGyujeongMView.do?strGyujeongCd=', '/huas/iycy/findGyujeongFile.do?strFileMasterNo='] },
   { key: 'skku', name: '성균관대학교', origin: 'https://www.skku.edu', mode: 'adapter', adapter: 'skku_pdf',
     pathPrefixes: ['/state/current/current_rulebook.do?mode=list&', '/state/current/current_rulebook.do?mode=download&'],
     documentPath: /^\/state\/current\/current_rulebook\.do\?mode=download&articleNo=\d+&attachNo=\d+$/ },
@@ -73,7 +77,7 @@ const MAX_RULES = 5, MIN_TREE_RULES = 20, TOTAL_TIMEOUT_MS = 60000;
 const ruleLimit = spec => Number.isInteger(spec.maxRules) && spec.maxRules >= 1 && spec.maxRules <= MAX_RULES ? spec.maxRules : MAX_RULES;
 const TREE_QUERY = 'LAWGROUP=1&SEQ_TARGET=0&MODE=srvlist&TREE_SEARCH_BOOL=y';
 const FOLDER_PAGE_SIZE = 10, MAX_FOLDER_PAGES = 10;
-const PUBLIC_ONLY_NOTICE = '로그인 없이 공개된 규정만 목록에 나옵니다. 목록에 없는 규정은 비공개로 추정되며 조회할 수 없습니다.';
+const PUBLIC_ONLY_NOTICE = '로그인 없이 읽을 수 있는 공개 분류 목록에서 조회했습니다. 제목 미일치만으로 규정의 부존재·비공개 여부를 확정할 수 없으며, 제목에 주제어가 없는 본문은 빠질 수 있습니다.';
 const NOTICE = '주제어가 일치하는 조문 발췌를 나란히 제공합니다. 행 순서나 조문 번호는 대학 간 법적 대응·동등성을 뜻하지 않습니다. HTML 또는 PDF 텍스트 레이어의 조문만 조회합니다. 표·별표·부록·서식의 구조와 금액 대응은 비교하지 않으므로 원문을 확인하세요. 개정일은 시행일이 아닙니다. 시행일은 규정 목록의 시행일자 또는 마지막 부칙의 명시 시행일만 표시하며(조문별 시행일·경과조치는 미확인), 없으면 미확인입니다.';
 const FRAME_NOTICE = '등록된 사안 프레임으로 조문을 골랐습니다. 주체·행위·규율 요소의 문자열 대조이며, 같은 단어가 다른 뜻으로 쓰인 조문(교내 겸무 등)은 제외 건수로만 표시합니다. 규율 요소 표의 빈 칸은 조회 범위에서 찾지 못했다는 뜻이고 규정 부존재가 아닙니다. 주규정·보조규정 구분과 근거 법령 대조는 법적 동등성·적용 여부 판정이 아닙니다.';
 const error = code => Object.assign(new Error(code), { code });
@@ -254,7 +258,19 @@ function rankByTitle(items, topic, terms, hints) {
 
 // 서강대: 자체 REST JSON. searchRuleData가 매칭 규정의 content(조문 HTML)까지 돌려준다.
 // 전체(pageSize=1000)는 3MB라 한도를 넘으므로 주제어를 title로 질의해 매칭분만 받는다.
-async function loadSogang(source, topic, terms, client, signal, spec = {}) {
+// 서강 검색 응답의 fileValue1~5 가운데 그 규정 번호로 된 전문 파일 경로. 같은 사이트의 정해진 꼴만 받는다.
+function sogangRuleFile(source, hit) {
+  for (const key of ['fileValue1', 'fileValue2', 'fileValue3', 'fileValue4', 'fileValue5']) {
+    let url;
+    try { url = new URL(String(hit?.[key] || '')); } catch { continue; }
+    if (url.origin !== source.origin) continue;
+    const match = /^\/file-en\/ruledata\/(\d{1,9})_[1-5]\.(?:hwp|pdf)$/.exec(url.pathname);
+    if (match && match[1] === String(hit.pkid)) return url.pathname;
+  }
+  return null;
+}
+
+async function loadSogang(source, topic, terms, client, signal, spec = {}, deps = {}) {
   const maxRules = ruleLimit(spec);
   const hints = spec.titleHints || terms;
   const queries = uniq([...(spec.searchTerms || []), ...hints, ...terms]).slice(0, 4);
@@ -273,10 +289,36 @@ async function loadSogang(source, topic, terms, client, signal, spec = {}) {
   const ranked = rankByTitle([...byId.values()], topic, terms, hints).slice(0, maxRules);
   const rules = [], failures = [];
   for (const hit of ranked) {
-    const markdown = htmlToArticleMarkdown(hit.content || '');
-    if (!listArticleBlocks(markdown).length) { failures.push({ lawId: hit.pkid, code: 'UPSTREAM_FORMAT_CHANGED' }); continue; }
-    const effectiveAt = latestAddendaEffective(markdown);
+    let markdown = htmlToArticleMarkdown(hit.content || '');
+    let fromFile = null;
+    const filePath = sogangRuleFile(source, hit);
+    // 본문이 문단 표시 없이 한 덩어리로 오고 조문 번호가 전각 숫자(제１조)인 규정은 본문만으로 조문을 나눌 수 없다.
+    // 문장 속 "제３조"를 조문 제목으로 추측해 자르지 않고, 같은 응답에 적힌 규정 전문 파일을 읽는다.
+    // 별표 칸을 인용하는 주제에서도 그 파일의 표를 읽는다.
+    if (filePath && (!listArticleBlocks(markdown).length || spec.retainAppendixText)) {
+      try {
+        if (signal?.aborted) throw error('TOTAL_TIMEOUT');
+        const buffer = await client.request(source, filePath, undefined, 20000, signal, { binary: true, formats: ['pdf', 'hwp'] });
+        const adapters = require('./university-adapters');
+        const options = { fullWidthHeadings: true, ...(spec.retainAppendixText ? { retainAppendixText: true } : {}) };
+        fromFile = adapters.isPdf(buffer)
+          ? { ...(await adapters.pdfArticles(buffer, signal, deps.extractPdf || require('./pdf-text').extractPdfText, options)), sourceType: 'PDF 텍스트 레이어' }
+          : { ...(await adapters.hwpArticles(buffer, deps.parseHwp || (bytes => require('./hwp-evidence.js').parseOriginalEvidence(bytes)), options)), sourceType: '한글 파일 본문' };
+      } catch (e) {
+        const code = safeCode(e);
+        if (['TOTAL_TIMEOUT', 'ACCESS_DENIED', 'SESSION_REQUIRED'].includes(code)) throw e;
+        if (!listArticleBlocks(markdown).length) { failures.push({ lawId: hit.pkid, code }); continue; }
+      }
+    }
+    const htmlHasArticles = listArticleBlocks(markdown).length > 0;
+    if (!htmlHasArticles && !fromFile) { failures.push({ lawId: hit.pkid, code: 'UPSTREAM_FORMAT_CHANGED' }); continue; }
+    if (!htmlHasArticles) markdown = fromFile.markdown;
+    const effectiveAt = !htmlHasArticles && fromFile.tailExcluded ? null : latestAddendaEffective(markdown);
+    const fileUrl = fromFile ? source.origin + filePath : null;
     rules.push({ title: String(hit.title).trim(), lawId: hit.pkid, historyId: 0, markdown,
+      ...(fromFile?.sourceText ? { sourceText: fromFile.sourceText } : {}),
+      ...(fromFile?.appendix ? { appendixFiles: [{ status: 'parsed', format: fromFile.appendix.format, url: fileUrl, amounts: fromFile.appendix.amounts, tables: fromFile.appendix.tables }] } : {}),
+      ...(!htmlHasArticles ? { originalPdfUrl: fileUrl, sourceType: fromFile.sourceType } : {}),
       url: `${source.origin}/ko/regulation/home`, revisedAt: ruleRevisedAt(markdown), effectiveAt: effectiveAt || null, effectiveSource: effectiveAt ? 'addenda' : null });
   }
   return { rules, failures, coverage: { mode: 'rest_json', queries, totalCandidates: byId.size, titleMatches: ranked.length, truncated: ranked.length > maxRules, complete: false } };
@@ -360,7 +402,22 @@ function xmlField(block, tag) {
 const ymdDot = v => /^\d{8}$/.test(v) ? `${v.slice(0, 4)}.${v.slice(4, 6)}.${v.slice(6, 8)}` : (v || null);
 const ymdIso = v => /^\d{8}$/.test(v) ? `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}` : null;
 
-async function loadLawgoSchool(source, topic, terms, client, signal, spec = {}) {
+// 법령정보 본문 응답의 <별표단위>: 별표 번호·제목과 파일 링크. 링크는 같은 사이트의 정해진 꼴만 받는다.
+function lawgoAppendixFiles(xml) {
+  const files = [];
+  for (const unit of String(xml || '').matchAll(/<별표단위(?=[\s>])[^>]*>([\s\S]*?)<\/별표단위>/g)) {
+    const link = xmlField(unit[1], '별표서식파일링크') || xmlField(unit[1], '별표서식PDF파일링크');
+    if (!/^\/LSW\/flDownload\.do\?flSeq=\d{1,12}$/.test(link)) continue;
+    const kind = xmlField(unit[1], '별표구분') || '별표';
+    const number = Number(xmlField(unit[1], '별표번호')) || 0, branch = Number(xmlField(unit[1], '별표가지번호')) || 0;
+    const label = `[${kind}${number ? ' ' + number : ''}${branch ? '의' + branch : ''}]`;
+    if (files.some(file => file.path === link)) continue;
+    files.push({ path: link, name: `${label} ${xmlField(unit[1], '별표제목')}`.trim().slice(0, 200) });
+  }
+  return files.slice(0, 4);
+}
+
+async function loadLawgoSchool(source, topic, terms, client, signal, spec = {}, deps = {}) {
   const maxRules = ruleLimit(spec);
   const oc = String(process.env.DONGGUK_LAWGO_OC || source.oc || '').trim();
   if (!oc) throw error('LAWGO_OC_NOT_CONFIGURED');
@@ -401,7 +458,29 @@ async function loadLawgoSchool(source, topic, terms, client, signal, spec = {}) 
       if (!listArticleBlocks(markdown).length) throw error('UPSTREAM_FORMAT_CHANGED');
       const nm = hit.title.replace(/\s+/g, '');
       const promul = xmlField(xml, '발령일자') || hit.promulgated, num = xmlField(xml, '발령번호');
+      // 별표는 본문 응답에 파일 링크로만 온다. 별표 칸을 인용하는 주제에서 그 파일을 받아 같은 별표 판독기로 읽는다.
+      const appendixFiles = [];
+      if (spec.retainAppendixText) {
+        for (const file of lawgoAppendixFiles(xml)) {
+          const url = source.origin + file.path;
+          try {
+            if (signal?.aborted) throw error('TOTAL_TIMEOUT');
+            const buffer = await client.request(source, file.path, undefined, 20000, signal, { binary: true, formats: ['appendix'] });
+            const parsed = await require('./university-appendices').parseAppendixBuffer(buffer, {
+              parseHwp: deps.parseHwp || (bytes => require('./hwp-evidence.js').parseOriginalEvidence(bytes)),
+              extractPdf: deps.extractPdf || ((bytes, opts) => require('./pdf-text.js').extractPdfText(bytes, { ...(opts || {}), signal })),
+            });
+            appendixFiles.push({ ...parsed, url, fileName: file.name });
+          } catch (e) {
+            const code = safeCode(e);
+            if (['TOTAL_TIMEOUT', 'ACCESS_DENIED', 'SESSION_REQUIRED'].includes(code)) throw e;
+            appendixFiles.push({ status: '조회 실패', code, amounts: [], url, fileName: file.name });
+          }
+        }
+      }
+      const appendixText = appendixFiles.map(file => file.text).filter(Boolean).join('\n');
       rules.push({ title: hit.title, lawId: Number(hit.id) || hit.id, historyId: 0, markdown,
+        ...(appendixText ? { sourceText: appendixText } : {}), ...(appendixFiles.length ? { appendixFiles } : {}),
         url: num && promul ? `${source.origin}/행정규칙/${encodeURIComponent(nm)}/(${num},${promul})` : `${source.origin}/행정규칙/${encodeURIComponent(nm)}`,
         revisedAt: ymdDot(hit.promulgated), effectiveAt: ymdIso(hit.enforced), effectiveSource: hit.enforced ? 'lawgo_list' : null });
     } catch (e) {
@@ -517,6 +596,77 @@ function parseExternalContent(html) {
   return {title,markdown:lines.join('\n')};
 }
 
+// KHU sometimes leaves .lawname empty while serving the complete numbered body.
+// Accept the catalog title only when the document's own article-history links
+// identify exactly the requested law AND revision. No global missing-title bypass.
+function khuIdentifiedBody(html, lawId, historyId) {
+  const $ = cheerio.load(html);
+  if ($('#lawcontent').length !== 1) return null;
+  const root = $('#lawcontent').clone();
+  root.find('nav, header, footer, aside, script, style, template, iframe').remove();
+  if (root.find('.lawname').length !== 1) return null;
+  const articles = root.find('.article, .article2').filter(function () {
+    const heading = $(this).clone(); heading.find('.doc_btn, caption').remove();
+    return /^제\s*\d+\s*조/.test(heading.text().trim());
+  });
+  if (!articles.length) return null;
+  const verifiedOwners = new Set(), verifiedIds = new Set();
+  for (const article of articles.toArray()) {
+    const node = $(article), owner = node.closest('.JO');
+    const contentId = owner.attr('id');
+    if (!/^\d+$/.test(contentId || '') || owner.find('.article, .article2').length !== 1) return null;
+    // A content identity cannot certify two distinct article containers.
+    const identity = BigInt(contentId).toString();
+    if (verifiedIds.has(identity)) return null;
+    verifiedIds.add(identity);
+    const links = node.find('.doc_btn a[href]').toArray().map(a => $(a).attr('href'))
+      .filter(href => href.includes('/lmxsrv/law/joHistory.do?'));
+    if (!links.length) return null;
+    for (const href of links) {
+      const m = /^(?:javascript:showPopup\(['"])?(\/lmxsrv\/law\/joHistory\.do\?[^'"\s)]+)(?:['"],|$)/.exec(href);
+      if (!m) return null;
+      const url = new URL(m[1], 'https://rule.khu.ac.kr');
+      if (['SEQ', 'SEQ_HISTORY', 'SEQ_CONTENTS'].some(k => url.searchParams.getAll(k).length !== 1)) return null;
+      if (url.searchParams.get('SEQ') !== String(lawId) || url.searchParams.get('SEQ_HISTORY') !== String(historyId)
+          || url.searchParams.get('SEQ_CONTENTS') !== contentId) return null;
+    }
+    verifiedOwners.add(owner[0]);
+  }
+  let supplementary = false, orphan = false;
+  root.find('div, span').each(function () {
+    const node = $(this), classes = (node.attr('class') || '').split(/\s+/);
+    if (classes.some(c => ['addenda', 'addenda2'].includes(c))) supplementary = true;
+    if (!supplementary && classes.some(c => ['none','article_none','hang','hang_none','ho','ho_none','mok','mok_none','dann','dann_none'].includes(c))
+        && !verifiedOwners.has(node.closest('.JO')[0])) orphan = true;
+  });
+  return orphan ? null : $.html(root);
+}
+
+function validateExternalBody(html, source, hit = {}, { transport = false } = {}) {
+  let parsed = parseExternalContent(html);
+  const blocks = listArticleBlocks(parsed.markdown);
+  const identifiedBody = !parsed.title && source.key === 'khu' ? khuIdentifiedBody(html, hit.lawId, hit.historyId) : null;
+  const verifiedMissingTitle = !parsed.title && source.key === 'khu' && blocks.length
+    && (transport || hit.catalogTitle?.trim()) && identifiedBody;
+  if (verifiedMissingTitle) parsed = parseExternalContent(identifiedBody);
+  if (verifiedMissingTitle && hit.catalogTitle) {
+    parsed.title = hit.catalogTitle.trim();
+    parsed.titleSource = 'catalog_same_revision';
+  }
+  if (!parsed.title && !verifiedMissingTitle) throw error('UPSTREAM_FORMAT_CHANGED');
+  if (!blocks.length) {
+    // A recognized document with list paragraphs is not a broken website. Lists
+    // and attachment text are still outside numbered-article comparison scope.
+    if (source.key === 'khu' && parsed.markdown.trim()) {
+      const e = error('ARTICLE_TEXT_UNAVAILABLE');
+      e.documentTitle = parsed.title;
+      throw e;
+    }
+    throw error('UPSTREAM_FORMAT_CHANGED');
+  }
+  return parsed;
+}
+
 // 공개 규정 트리(var zNodes = [...])의 말단 노드: id=SEQ, hseq=SEQ_HISTORY.
 function parseTree(html) {
   const m = /var\s+zNodes\s*=\s*(\[[\s\S]*?\])\s*;/.exec(String(html || ''));
@@ -563,10 +713,14 @@ function createPublicClient({ fetchImpl = fetch, now = Date.now, ttlMs = 600000,
     if (signal?.aborted) throw error('TOTAL_TIMEOUT');
     const binary = opts.binary === true;
     // 소스별 허용 경로. LawMaster는 /lmxsrv/, 자체 시스템 대학은 pathPrefixes로 선언.
-    const okPath = source.pathPrefixes ? source.pathPrefixes.some(p => path.startsWith(p)) : /^\/lmxsrv\/(law|search)\//.test(path);
+    const fileDown = /^\/lmxsrv\/fileDown\.(srv|do)$/.test(path);
+    const fileParams = fileDown ? new URLSearchParams(body || '') : null;
+    const fileAllowed = fileDown && /^\d{1,12}$/.test(fileParams.get('FILE_SEQ') || '') && ['ori', 'attach', 'pdf', 'hwp'].includes(fileParams.get('FILE_TYPE'));
+    const okPath = fileAllowed || (source.pathPrefixes ? source.pathPrefixes.some(p => path.startsWith(p)) : /^\/lmxsrv\/(law|search)\//.test(path));
     if (!SOURCES.includes(source) || source.key === 'dongguk' || !okPath) throw error('SOURCE_NOT_ALLOWED');
     const documentAllowed = source.key === 'cau' ? path.startsWith('/ajaxFile/FR_SVC/CampusRulePDFDownload2.do?') : source.documentPath?.test(path) === true;
-    if (binary && !documentAllowed) throw error('SOURCE_NOT_ALLOWED');
+    const appendixAllowed = opts.formats?.includes('appendix') && (fileAllowed || path.startsWith('/huas/iycy/findGyujeongFile.do?strFileMasterNo='));
+    if (binary && !documentAllowed && !appendixAllowed) throw error('SOURCE_NOT_ALLOWED');
     const textLimit = source.maxTextBytes || 2 * 1024 * 1024;
     const key = (binary ? 'pdf:' : '') + source.key + ':' + path + ':' + (body || '');
     const hit = cache.get(key);
@@ -595,7 +749,12 @@ function createPublicClient({ fetchImpl = fetch, now = Date.now, ttlMs = 600000,
           if (/차단페이지|접근이 차단|Access Denied|Web Application Firewall/i.test(prefix)) throw error('ACCESS_DENIED');
           if (/type\s*=\s*["']password/i.test(prefix)) throw error('SESSION_REQUIRED');
           // 한글 파일은 그 형식을 받겠다고 한 어댑터(가천)에만 넘긴다. 그 밖에는 PDF만 통과한다.
-          if (opts.formats?.includes('hwp') && !isPdf(buffer)) { if (!isHwp(buffer)) throw error('DOCUMENT_FORMAT_UNSUPPORTED'); }
+          // 별표 첨부는 HWP·HWPX·PDF·스프레드시트·그림이다. 그림은 나중에 OCR needed로 남긴다.
+          if (opts.formats?.includes('appendix')) {
+            const { sniffAppendix } = require('./university-appendices');
+            const kind = sniffAppendix(buffer);
+            if (!['hwp', 'hwpx', 'pdf', 'xlsx', 'jpeg', 'png'].includes(kind)) throw error('DOCUMENT_FORMAT_UNSUPPORTED');
+          } else if (opts.formats?.includes('hwp') && !isPdf(buffer)) { if (!isHwp(buffer)) throw error('DOCUMENT_FORMAT_UNSUPPORTED'); }
           else validatePdf(buffer);
           // Large PDF bytes are not retained in the shared text cache.
           return buffer;
@@ -607,8 +766,10 @@ function createPublicClient({ fetchImpl = fetch, now = Date.now, ttlMs = 600000,
         if (path.includes('lawSerach.')) parseUniversitySearch(html);
         if (path.includes('searchEngineTotal.')) parseUniversitySearch(html, true);
         if (path.includes('lawFullContent.')) {
-          const parsed = parseExternalContent(html);
-          if (!parsed.title || !listArticleBlocks(parsed.markdown).length) throw error('UPSTREAM_FORMAT_CHANGED');
+          const ids = /[?&]SEQ=(\d+)&SEQ_HISTORY=(\d+)/.exec(path);
+          // The transport permits an identity-verified KHU empty title; the
+          // loader must still obtain a separate rule-name element in the catalog.
+          validateExternalBody(html, source, ids ? { lawId: ids[1], historyId: ids[2] } : {}, { transport: true });
         }
         if (cache.size >= maxEntries) cache.delete(cache.keys().next().value);
         // 한도를 넓힌 큰 목록(세종)은 원문을 캐시에 두지 않는다. 어댑터가 파싱한 목록만 보관한다.
@@ -640,7 +801,7 @@ async function loadExternal(source, topic, terms, client, signal, spec = {}, pdf
     return {...result,coverage:{...result.coverage,scannedRules:result.rules.length,attemptedRules:result.rules.length+result.failures.length}};
   }
   if (source.adapter && ADAPTERS[source.adapter]) {
-    const result = await ADAPTERS[source.adapter](source, topic, terms, client, signal, spec);
+    const result = await ADAPTERS[source.adapter](source, topic, terms, client, signal, spec, pdfOptions);
     const reviewRules = [];
     for (const rule of result.rules) {
       const review = inspectArticleStructure(rule.markdown);
@@ -696,8 +857,29 @@ async function loadExternal(source, topic, terms, client, signal, spec = {}, pdf
       new URLSearchParams({ PAGE: '1', PAGE_SHOW: '10', LAWGROUP: '0', SEARCH_TYPE: type, SEARCH_TEXT: q }).toString()));
     await searchAll(srv('CONTENTS'), 'full_text_search', srv('LAWNAME'));
   } else if (source.mode === 'search_do') {
-    const dot = type => async q => parseUniversitySearch(await request('/lmxsrv/search/searchEngineTotal.do',
-      new URLSearchParams({ currentYN: '1', search_keyword: q, search_type: type, search_page: '1' }).toString()), true);
+    const dot = type => async q => {
+      const html = await request('/lmxsrv/search/searchEngineTotal.do',
+        new URLSearchParams({ currentYN: '1', search_keyword: q, search_type: type, search_page: '1' }).toString());
+      const result = parseUniversitySearch(html, true);
+      if (source.key === 'khu') {
+        // Keep search/ranking titles unchanged. For the empty-body-title fallback
+        // use only the rule-name element, never a concatenated article snippet.
+        const $ = cheerio.load(html), names = new Map();
+        $('a').each(function () {
+          const link = $(this), href = link.attr('href') || '';
+          const ids = /thisReadLaw\(\s*['"]?(\d+)['"]?\s*,\s*['"]?(\d+)/.exec(href)
+            || /SEQ=(\d+)&(?:amp;)?SEQ_HISTORY=(\d+)/.exec(href);
+          const name = link.find('.sub_tit').first().text().trim()
+            || (link.closest('.subject_tit').length ? link.attr('title') : '');
+          if (ids && name?.trim()) names.set(`${ids[1]}_${ids[2]}`, name.replace(/\s+/g, ' ').trim());
+        });
+        for (const hit of result.hits) {
+          const name = names.get(`${hit.lawId}_${hit.historyId}`);
+          if (name) hit.catalogTitle = name;
+        }
+      }
+      return result;
+    };
     await searchAll(dot('lawContents'), 'full_text_search_first_page', dot('lawName'));
   } else if (source.mode === 'tree') {
     let nodes = [];
@@ -732,6 +914,14 @@ async function loadExternal(source, topic, terms, client, signal, spec = {}, pdf
     if (!formatChanged && listed.length) {
       hits = listed.filter(x => ruleTitleScore(x.title, terms, hints) > 0);
       coverage = { mode: 'public_folder_list', totalCandidates: listed.length, folders, titleMatches: hits.length, truncated: hits.length > maxRules, complete: false, publicOnly: true, notice: PUBLIC_ONLY_NOTICE };
+      if (!hits.length && source.key === 'korea' && !spec.titleOnly && /^(?:휴학|복학|재입학|전과|졸업|수료|학점|수강신청|제적|자퇴)$/.test(compact(topic))) {
+        hits = listed.filter(x => /^(?:고려대학교학칙|학사운영규정)$/.test(compact(x.title).replace(/^[\d-]+/, '')))
+          .slice(0, Math.min(2, maxRules)).map(x => ({ ...x, academicFallback: true, academicTopic: compact(topic) }));
+        coverage.academicFallbackRules = hits.length;
+        coverage.academicFallbackTitles = hits.map(x => x.title);
+        coverage.discoveryScope = hits.length ? 'titles_and_bounded_academic_rules' : 'titles_only';
+        coverage.notice = '공개 분류 목록의 제목에 일치 후보가 없어 학부 학칙·학사운영 규정을 최대 2개 추가 후보로 선정했습니다. 본문 조회·주제 일치 여부는 읽음 수와 반환 조문을 확인하세요. 대학원·다른 기관 규정과 비공개 규정은 검색한 결과가 아닙니다.';
+      }
     } else await loadRecent();
   } else await loadRecent();
   const rules = [], failures = [];
@@ -743,15 +933,31 @@ async function loadExternal(source, topic, terms, client, signal, spec = {}, pdf
   hits.sort((a,b)=>rank(b)-rank(a));
   for (const hit of hits.slice(0, maxRules)) {
     try {
-      const parsed = parseExternalContent(await request(`/lmxsrv/law/lawFullContent.${source.ext}?SEQ=${hit.lawId}&SEQ_HISTORY=${hit.historyId}`));
-      if (!parsed.title || !listArticleBlocks(parsed.markdown).length) throw error('UPSTREAM_FORMAT_CHANGED');
+      const html = await request(`/lmxsrv/law/lawFullContent.${source.ext}?SEQ=${hit.lawId}&SEQ_HISTORY=${hit.historyId}`);
+      const parsed = validateExternalBody(html, source, hit);
       const fromAddenda = hit.effectiveAt ? null : latestAddendaEffective(parsed.markdown);
-      rules.push({ ...hit, ...parsed, url: sourceUrl(source, hit), revisedAt: hit.revisedAt || null,
+      const tableText = spec.retainAppendixText ? plainTableText(html) : '';
+      let appendixFiles = [];
+      if (spec.retainAppendixText && source.ext) {
+        try {
+          appendixFiles = await require('./university-appendices').readLawmasterAppendices(source, html, client, signal);
+        } catch (e) {
+          if (['TOTAL_TIMEOUT', 'ACCESS_DENIED', 'SESSION_REQUIRED', 'REDIRECT_NOT_FOLLOWED'].includes(safeCode(e))) throw e;
+          appendixFiles = [{ status: '조회 실패', code: safeCode(e), amounts: [] }];
+        }
+      }
+      const appendixText = appendixFiles.map(file => file.text).filter(Boolean).join('\n');
+      rules.push({ ...hit, ...parsed, ...(tableText || appendixText ? { sourceText: [tableText, appendixText].filter(Boolean).join('\n') } : {}), ...(appendixFiles.length ? { appendixFiles } : {}), url: sourceUrl(source, hit), revisedAt: hit.revisedAt || null,
         effectiveAt: hit.effectiveAt || fromAddenda || null, effectiveSource: hit.effectiveAt ? 'list' : fromAddenda ? 'addenda' : null });
     } catch (e) {
-      failures.push({ lawId: hit.lawId, historyId: hit.historyId, code: safeCode(e) });
+      failures.push({ lawId: hit.lawId, historyId: hit.historyId, code: safeCode(e),
+        ...(safeCode(e) === 'ARTICLE_TEXT_UNAVAILABLE' ? { title: e.documentTitle || hit.catalogTitle || hit.title, reason: 'numbered_articles_unavailable', url: sourceUrl(source, hit) } : {}) });
       if (['ACCESS_DENIED', 'SESSION_REQUIRED', 'UPSTREAM_UNAVAILABLE', 'REDIRECT_NOT_FOLLOWED', 'TOTAL_TIMEOUT'].includes(safeCode(e))) break;
     }
+  }
+  if (coverage.academicFallbackRules !== undefined) {
+    coverage.academicFallbackAttemptedRules = rules.length + failures.length;
+    coverage.academicFallbackReadRules = rules.length;
   }
   return { rules, failures, coverage: { ...coverage, scannedRules: rules.length, attemptedRules: rules.length + failures.length } };
 }
@@ -863,6 +1069,15 @@ const COLUMN_GUIDES = {
 };
 
 const publicClient = createPublicClient();
+function plainTableText(html) {
+  const $ = cheerio.load(`<div id="rule-tables">${html || ''}</div>`);
+  const chunks = [];
+  $('#rule-tables').find('table').each((_, table) => {
+    const text = $(table).text().replace(/\u00a0/g, ' ');
+    if (text.trim()) chunks.push(text);
+  });
+  return chunks.join('\n');
+}
 async function compareUniversityRules(a, { loadDongguk, client = publicClient, now = () => new Date(), totalTimeoutMs = TOTAL_TIMEOUT_MS, loadExternalImpl = loadExternal } = {}) {
   const invalid = validateArguments(a);
   if (invalid) throw Object.assign(new Error(invalid), { code: 'INVALID_ARGUMENT' });
@@ -950,6 +1165,8 @@ function formatComparison(data) {
   // 본문을 읽지 못한 조문과 현행본을 확인하지 못한 규정은 건수만이 아니라 무엇인지 적는다.
   for (const c of data.columns) {
     if (c.coverage?.discoveryScope && c.coverage.notice) lines.push('', `- ${c.name || c.university}: ${c.coverage.notice}`);
+    const unnumbered = (c.failures || []).filter(f => f.reason === 'numbered_articles_unavailable');
+    if (unnumbered.length) lines.push('', `- ${c.name || c.university}: 번호가 붙은 조문을 확인하지 못한 문서 ${unnumbered.length}건은 비교에서 제외했습니다. 항목형 본문·별표를 조문으로 바꾸지 않았으므로 원문을 확인하세요: ${unnumbered.map(f => `[${f.title}](${f.url})`).join(', ')}`);
     const unread = (c.failures || []).filter(f => f.code === 'ARTICLE_TEXT_UNAVAILABLE' && f.article);
     if (unread.length) lines.push('', `- ${c.name || c.university}: 본문을 읽지 못해 비교에서 뺀 조문 ${unread.length}건 — ${unread.map(f => `${f.article}(${f.reason === 'image_only' ? '본문이 그림뿐' : '본문 없음'})`).join(', ')}. 제목만으로 내용을 확인한 것이 아니므로 원문에서 확인하세요.`);
     const stale = (c.failures || []).filter(f => f.stage === 'revision_confirmation');
@@ -968,4 +1185,4 @@ function effectiveLabel(a) {
   return `시행일 ${a.effectiveAt} (${a.effectiveSource === 'list' ? '규정 목록 시행일자' : '마지막 부칙 명시 시행일'})`;
 }
 
-module.exports = { comparisonEnabled, SOURCES, TOPICS, FRAMES, MAX_RULES, TOTAL_TIMEOUT_MS, PUBLIC_ONLY_NOTICE, FRAME_NOTICE, parsePairs, parseFolderListing, parseTree, parseUniversitySearch, parseExternalContent, createPublicClient, validateArguments, selectArticles, compareUniversityRules, formatComparison, loadExternal, safeCode, expandTopic, cleanListTitle, latestAddendaEffective, ruleTitleScore, titleSpecificityBonus, titleMatchesTopic, htmlToArticleMarkdown, parseHtmlArticleContent, latestRevisionDate };
+module.exports = { comparisonEnabled, SOURCES, TOPICS, FRAMES, MAX_RULES, TOTAL_TIMEOUT_MS, PUBLIC_ONLY_NOTICE, FRAME_NOTICE, parsePairs, parseFolderListing, parseTree, parseUniversitySearch, parseExternalContent, createPublicClient, publicClient, validateArguments, selectArticles, compareUniversityRules, formatComparison, loadExternal, safeCode, expandTopic, cleanListTitle, latestAddendaEffective, ruleTitleScore, titleSpecificityBonus, titleMatchesTopic, htmlToArticleMarkdown, parseHtmlArticleContent, latestRevisionDate };

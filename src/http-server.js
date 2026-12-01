@@ -8,6 +8,7 @@ const { createUsageLog } = require('./usage-log');
 const { createQueryLog, withQueryLog } = require('./query-log');
 const crypto = require('crypto');
 const fs = require('fs');
+const path = require('path');
 const net = require('net');
 const { createRateLimiter, clientAddress } = require('./rate-limit.js');
 const { StreamableHTTPServerTransport } = require('@modelcontextprotocol/sdk/server/streamableHttp.js');
@@ -142,6 +143,45 @@ function readBody(req, { maxBodyBytes, bodyTimeoutMs }) {
   });
 }
 
+
+const DEFAULT_SLIDES_FILE = path.join(__dirname, '..', 'docs', 'slides', 'index.html');
+const SLIDES_MAX_BYTES = 16 * 1024 * 1024;
+const SLIDES_CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; frame-ancestors 'none'";
+
+function configuredSlidesFile(options = {}) {
+  if (typeof options.slidesFile === 'string' && options.slidesFile.trim()) return options.slidesFile.trim();
+  const fromEnv = process.env.DGU_SLIDES_FILE;
+  return typeof fromEnv === 'string' && fromEnv.trim() ? fromEnv.trim() : '';
+}
+
+function createSlidesReader(options = {}) {
+  const primary = configuredSlidesFile(options);
+  let cache = { file: '', mtimeMs: Number.NaN, content: '' };
+
+  async function readOne(file) {
+    const st = await fs.promises.stat(file);
+    if (!st.isFile() || st.size > SLIDES_MAX_BYTES) return null;
+    if (cache.file === file && cache.mtimeMs === st.mtimeMs) return cache.content;
+    const content = await fs.promises.readFile(file, 'utf8');
+    cache = { file, mtimeMs: st.mtimeMs, content };
+    return content;
+  }
+
+  return async function readSlides() {
+    if (primary) {
+      try {
+        const html = await readOne(primary);
+        if (html !== null) return html;
+      } catch { /* 지정 파일을 못 읽으면 패키지 기본 파일을 제공한다. */ }
+    }
+    try {
+      return await readOne(DEFAULT_SLIDES_FILE);
+    } catch {
+      return null;
+    }
+  };
+}
+
 function createHttpServer(options = {}) {
   const config = validateConfiguration(options);
   const iconAssets = loadIconAssets();
@@ -157,6 +197,7 @@ function createHttpServer(options = {}) {
   let active = 0, peakActive = 0, peakQueued = 0, draining = false, shutdownPromise;
   const counters = { requests: 0, completed: 0, unauthorized: 0, forbidden: 0, rejected: 0, rateLimited: 0, errors: 0 };
   const limiter = createRateLimiter({ perMinute: config.rateLimitPerMinute, perDay: config.rateLimitPerDay });
+  const readSlides = createSlidesReader(options);
 
   function authenticate(header) {
     if (!config.configuredAuth) return null;
@@ -261,6 +302,18 @@ function createHttpServer(options = {}) {
         'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
       });
       res.end(config.publicPage); return;
+    }
+    if (pathname === '/slides' || pathname === '/slides/') {
+      if (!['GET', 'HEAD'].includes(req.method)) { json(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' }); return; }
+      // 요청 경로는 쓰지 않고, 환경변수 또는 패키지 기본 파일만 읽는다.
+      const html = await readSlides();
+      if (html == null) { json(res, 404, { error: 'not found' }); return; }
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': SLIDES_CSP,
+      });
+      res.end(req.method === 'HEAD' ? undefined : html); return;
     }
     if (pathname === '/health' || pathname === '/ready') {
       if (!['GET','HEAD'].includes(req.method)) { json(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' }); return; }

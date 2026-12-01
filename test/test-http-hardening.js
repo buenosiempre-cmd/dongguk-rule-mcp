@@ -279,10 +279,96 @@ async function main() {
     assert.equal((await stop(q)).forced, true);
     await pending;
   });
+
+  await check('GET /slides와 /slides/는 지정 HTML을 200으로 제공하고 CSP를 적용한다', async () => {
+    const slidesFile = path.join(temp, 'slides-ok.html');
+    fs.writeFileSync(slidesFile, '<!doctype html><html lang="ko"><title>동국규정 MCP – 증빙 슬라이드</title><p>지정 파일</p></html>');
+    const page = await start({ slidesFile, publicPage: '<!doctype html><title>안내</title><p>연결 안내</p>' });
+    for (const endpoint of ['/slides', '/slides/']) {
+      const result = await fetch(page.base + endpoint);
+      assert.equal(result.status, 200);
+      assert.match(result.headers.get('content-type'), /text\/html; charset=utf-8/);
+      assert.equal(result.headers.get('cache-control'), 'no-store');
+      assert.equal(result.headers.get('x-content-type-options'), 'nosniff');
+      const csp = result.headers.get('content-security-policy');
+      assert.match(csp, /default-src 'none'/);
+      assert.match(csp, /script-src 'unsafe-inline'/);
+      assert.match(csp, /style-src 'unsafe-inline'/);
+      assert.match(csp, /font-src data:/);
+      assert.match(csp, /img-src data:/);
+      assert.match(await result.text(), /지정 파일/);
+    }
+    const head = await fetch(page.base + '/slides', { method: 'HEAD' });
+    assert.equal(head.status, 200);
+    assert.equal((await fetch(page.base + '/slides', { method: 'POST' })).status, 405);
+    assert.equal((await rpc(page, undefined, { headers: { Authorization: '' } })).status, 401);
+    await stop(page);
+  });
+  await check('DGU_SLIDES_FILE이 없거나 파일을 읽지 못하면 패키지 기본 슬라이드를 제공한다', async () => {
+    const previous = process.env.DGU_SLIDES_FILE;
+    delete process.env.DGU_SLIDES_FILE;
+    const fallback = await start();
+    const result = await fetch(fallback.base + '/slides');
+    assert.equal(result.status, 200);
+    const body = await result.text();
+    assert.match(body, /동국규정 MCP – 증빙 슬라이드/);
+    assert.match(body, /증빙 슬라이드 경로/);
+    await stop(fallback);
+    const missing = path.join(temp, 'missing-slides.html');
+    const fromMissing = await start({ slidesFile: missing });
+    const fallbackBody = await (await fetch(fromMissing.base + '/slides')).text();
+    assert.match(fallbackBody, /증빙 슬라이드 경로/);
+    await stop(fromMissing);
+    if (previous === undefined) delete process.env.DGU_SLIDES_FILE;
+    else process.env.DGU_SLIDES_FILE = previous;
+  });
+  await check('/slides/../ 같은 요청으로 다른 파일을 열 수 없다', async () => {
+    const secret = path.join(temp, 'secret-should-not-leak.txt');
+    fs.writeFileSync(secret, 'SECRET_SHOULD_NOT_LEAK');
+    const slidesFile = path.join(temp, 'slides-path.html');
+    fs.writeFileSync(slidesFile, '<!doctype html><title>동국규정 MCP – 증빙 슬라이드</title><p>허용된 슬라이드만</p>');
+    const page = await start({ slidesFile, publicPage: '<!doctype html><title>안내</title><p>연결 안내</p>' });
+    const allowed = await (await fetch(page.base + '/slides')).text();
+    assert.match(allowed, /허용된 슬라이드만/);
+    assert.ok(!allowed.includes('SECRET_SHOULD_NOT_LEAK'));
+    const paths = [
+      '/slides/../' + path.basename(secret),
+      '/slides/../../' + path.basename(secret),
+      '/slides/%2e%2e/' + path.basename(secret),
+      '/slides/index.html',
+      '/slides/' + path.basename(secret),
+    ];
+    for (const requestPath of paths) {
+      const res = await new Promise((resolve, reject) => {
+        const req = http.request(page.base, { path: requestPath, method: 'GET', agent: false }, r => {
+          let data = '';
+          r.setEncoding('utf8');
+          r.on('data', chunk => { data += chunk; });
+          r.on('end', () => resolve({ status: r.statusCode, body: data }));
+        });
+        req.on('error', reject);
+        req.end();
+      });
+      assert.ok(!res.body.includes('SECRET_SHOULD_NOT_LEAK'), requestPath);
+      if (res.status === 200) assert.ok(!res.body.includes('허용된 슬라이드만') || requestPath === '/slides' || requestPath === '/slides/');
+    }
+    await stop(page);
+  });
+  await check('슬라이드 파일을 바꾸면 재시작 없이 다음 요청에 반영된다', async () => {
+    const slidesFile = path.join(temp, 'slides-reload.html');
+    fs.writeFileSync(slidesFile, '<!doctype html><title>동국규정 MCP – 증빙 슬라이드</title><p>첫번째 판</p>');
+    const page = await start({ slidesFile });
+    assert.match(await (await fetch(page.base + '/slides')).text(), /첫번째 판/);
+    fs.writeFileSync(slidesFile, '<!doctype html><title>동국규정 MCP – 증빙 슬라이드</title><p>교체한 판</p>');
+    const now = Date.now() / 1000;
+    fs.utimesSync(slidesFile, now + 2, now + 2);
+    assert.match(await (await fetch(page.base + '/slides')).text(), /교체한 판/);
+    await stop(page);
+  });
   console.log(`\n📊 HTTP 하드닝 검증: ${passed}개 시나리오 통과`);
 }
 
-const timeout = setTimeout(() => { console.error('HTTP hardening test timeout'); process.exit(1); }, 30000);
+const timeout = setTimeout(() => { console.error('HTTP hardening test timeout'); process.exit(1); }, 45000);
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   await Promise.allSettled([...live].map(stop));
   fs.rmSync(temp, { recursive: true, force: true });

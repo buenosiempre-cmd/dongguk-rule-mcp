@@ -1,0 +1,1904 @@
+{
+  "version": 1,
+  "builtAt": "2026-12-01T12:47:24.344Z",
+  "notice": "인용문은 수집 시점의 공개 원문에서 그대로 잘라 저장한 문자열입니다. 금액은 계산하거나 바꾸지 않습니다. 자료 없음은 그 조회에서 규정을 찾지 못했다는 뜻입니다.",
+  "topics": [
+    {
+      "id": "delegation_amount",
+      "label": "위임전결 금액",
+      "queries": [
+        "위임전결금액",
+        "위임전결 금액",
+        "전결금액",
+        "전결 금액",
+        "팀장 위임전결",
+        "위임전결"
+      ],
+      "schools": {
+        "dongguk": {
+          "status": "quoted",
+          "name": "동국대학교",
+          "ruleName": "위임전결규정",
+          "article": "별표",
+          "quote": "① 1천만원 이하",
+          "quotes": [
+            "① 1천만원 이하",
+            "② 예산 협의․조정(2,000만원 이하) ※ 다만, 300만원 미만인 경우 기획예산실 예산 협의 생략(부서 자체 집행)",
+            "① 추정금액 2,000만원 이하",
+            "1천만원 이하",
+            "1천만원 이하",
+            "① 1천만원 이하",
+            "- 예산 조정(2,000만원 이하)"
+          ],
+          "amountQuote": "1천만원 이하",
+          "amountQuotes": [
+            "1천만원 이하",
+            "2,000만원 이하",
+            "300만원 미만"
+          ],
+          "teamLeader": true,
+          "revisedAt": "2026.11.12",
+          "effectiveAt": "2026-12-01",
+          "url": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=103&SEQ_HISTORY=3794",
+          "original": "① 1천만원 이하\n② 예산 협의․조정(2,000만원 이하) ※ 다만, 300만원 미만인 경우 기획예산실 예산 협의 생략(부서 자체 집행)\n① 추정금액 2,000만원 이하\n1천만원 이하\n1천만원 이하\n① 1천만원 이하\n- 예산 조정(2,000만원 이하)\n●\n●\n●\n●\n●\n●\n●",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "hwp"
+            ],
+            "teamLeaderAmounts": 7,
+            "confirmed": 7,
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 7
+          },
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 머리칸 기준(전결권자) 7행",
+          "delegationRows": [
+            {
+              "matter": "① 1천만원 이하",
+              "amountCondition": "1천만원 이하",
+              "mark": "●",
+              "roleHeader": "실․팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "context": "책정예산내 사업시행",
+              "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=103&SEQ_HISTORY=3794"
+            },
+            {
+              "matter": "② 예산 협의․조정(2,000만원 이하) ※ 다만, 300만원 미만인 경우 기획예산실 예산 협의 생략(부서 자체 집행)",
+              "amountCondition": "2,000만원 이하, 300만원 미만",
+              "mark": "●",
+              "roleHeader": "실·팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=103&SEQ_HISTORY=3794"
+            },
+            {
+              "matter": "① 추정금액 2,000만원 이하",
+              "amountCondition": "2,000만원 이하",
+              "mark": "●",
+              "roleHeader": "실·팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "context": "구매, 입찰 및 계약체결",
+              "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=103&SEQ_HISTORY=3794"
+            },
+            {
+              "matter": "1천만원 이하",
+              "amountCondition": "1천만원 이하",
+              "mark": "●",
+              "roleHeader": "실·팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "context": "⑤ 교내장학금 지급",
+              "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=103&SEQ_HISTORY=3794"
+            },
+            {
+              "matter": "1천만원 이하",
+              "amountCondition": "1천만원 이하",
+              "mark": "●",
+              "roleHeader": "실·팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "context": "⑥ 교외장학금 지급",
+              "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=103&SEQ_HISTORY=3794"
+            },
+            {
+              "matter": "① 1천만원 이하",
+              "amountCondition": "1천만원 이하",
+              "mark": "●",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "context": "책정예산내 사업시행",
+              "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=561&SEQ_HISTORY=3712"
+            },
+            {
+              "matter": "- 예산 조정(2,000만원 이하)",
+              "amountCondition": "2,000만원 이하",
+              "mark": "●",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=561&SEQ_HISTORY=3712"
+            }
+          ]
+        },
+        "korea": {
+          "status": "자료 없음",
+          "name": "고려대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null,
+          "note": "공개 목록에서 찾지 못했습니다. 비공개 규정은 확인하지 않았습니다.",
+          "appendix": {
+            "status": "자료 없음",
+            "formats": [
+              "hwp"
+            ],
+            "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+            "public": false,
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
+          }
+        },
+        "uos": {
+          "status": "quoted",
+          "name": "서울시립대학교",
+          "ruleName": "서울시립대학교 사무전결처리규정",
+          "article": "제8조",
+          "quote": "  \n                           \n\t\t\t\t\t제8조(전결권자의 책임)\n\t\t\t\t\n                         \n                       \n\n\t\t\t\n\t\t\t\t별표서식\n\t\t\t\n\t\t\t\n\t\t\t\t\t\n\t\t\t\t\t\t\n               \t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t0000_",
+          "quotes": [
+            "  \n                           \n\t\t\t\t\t제8조(전결권자의 책임)\n\t\t\t\t\n                         \n                       \n\n\t\t\t\n\t\t\t\t별표서식\n\t\t\t\n\t\t\t\n\t\t\t\t\t\n\t\t\t\t\t\t\n               \t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t0000_"
+          ],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": "http://rule.uos.ac.kr/lmxsrv/law/lawFullView.srv?SEQ=153&SEQ_HISTORY=2052",
+          "original": "  \n                           \n\t\t\t\t\t제8조(전결권자의 책임)\n\t\t\t\t\n                         \n                       \n\n\t\t\t\n\t\t\t\t별표서식\n\t\t\t\n\t\t\t\n\t\t\t\t\t\n\t\t\t\t\t\t\n               \t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t0000_",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "hwp"
+            ],
+            "pattern": "POST /lmxsrv/fileDown.srv FILE_SEQ FILE_TYPE=attach|ori",
+            "public": true,
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
+          },
+          "note": "별표를 읽었습니다. 팀장 열에 전결 표시와 같은 행의 금액 문장이 없습니다."
+        },
+        "konkuk": {
+          "status": "quoted",
+          "name": "건국대학교",
+          "ruleName": "학교법인 건국대학교 위임전결요강",
+          "article": "제12조",
+          "quote": "2.3.1.)\n1. 소속직원의 특근, 외출, 조퇴, 국내출장 승인 및 휴가의 허가\n2. 소속직원의 업무분장 및 근무감독\n3. 500만원 이하의 예산집행(개정 2004.3.2, 2014.1.27., 2021.1.21.)\n4. 문서 분류ㆍ통제 및 보관\n5. 산하기관 서류 보완\n6. 법인 및 산하기관",
+          "quotes": [
+            "2.3.1.)\n1. 소속직원의 특근, 외출, 조퇴, 국내출장 승인 및 휴가의 허가\n2. 소속직원의 업무분장 및 근무감독\n3. 500만원 이하의 예산집행(개정 2004.3.2, 2014.1.27., 2021.1.21.)\n4. 문서 분류ㆍ통제 및 보관\n5. 산하기관 서류 보완\n6. 법인 및 산하기관",
+            "5.9.1.)\n1. 소속직원의 특근, 외출, 조퇴, 국내출장 승인 및 휴가의 허가\n2. 소속직원의 업무분장 및 근무감독\n3. 500만원 이하의 예산집행(개정 2021.1.21.)\n4. 문서 접수ㆍ분류ㆍ통제 및 보관\n5. 교직원의 인사기록카드 보관ㆍ관리\n6. 각종 대장 정리\n7. 소속직원 전력조회"
+          ],
+          "amountQuote": "500만원",
+          "amountQuotes": [
+            "500만원",
+            "500만원"
+          ],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": "https://rule.konkuk.ac.kr/lmxsrv/law/lawFullView.do?SEQ=129&SEQ_HISTORY=3599",
+          "original": "2.3.1.)\n1. 소속직원의 특근, 외출, 조퇴, 국내출장 승인 및 휴가의 허가\n2. 소속직원의 업무분장 및 근무감독\n3. 500만원 이하의 예산집행(개정 2004.3.2, 2014.1.27., 2021.1.21.)\n4. 문서 분류ㆍ통제 및 보관\n5. 산하기관 서류 보완\n6. 법인 및 산하기관\n5.9.1.)\n1. 소속직원의 특근, 외출, 조퇴, 국내출장 승인 및 휴가의 허가\n2. 소속직원의 업무분장 및 근무감독\n3. 500만원 이하의 예산집행(개정 2021.1.21.)\n4. 문서 접수ㆍ분류ㆍ통제 및 보관\n5. 교직원의 인사기록카드 보관ㆍ관리\n6. 각종 대장 정리\n7. 소속직원 전력조회",
+          "appendix": {
+            "status": "첨부 없음",
+            "formats": [
+              "hwp"
+            ],
+            "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+            "public": true,
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
+          }
+        },
+        "kookmin": {
+          "status": "quoted",
+          "name": "국민대학교",
+          "ruleName": "위임전결규정",
+          "article": "별표",
+          "quote": "~ 1,000,000원 이하",
+          "quotes": [
+            "~ 1,000,000원 이하",
+            "② 500만원 이하 구매승인",
+            "② 국고보조금(산학협력단 회계) 및 교비예산(교비회계)의 사용 승인 (100만원 이하)",
+            "③ 업무추진비, 복리후생비, 회의비 등 일반예산 집행 (100만원 이하)",
+            "③ 업무추진비, 복리후생비, 회의비 등 일반예산 집행(100만원 이하)",
+            "⑪ 연구과제 간접비 집행 승인(100만원 이하)",
+            "⑬ 교비 대응자금 집행 승인(100만원 이하)",
+            "② 국고보조금(산학협력단 회계)의 사용 승인 (100만원 이하)",
+            "⑤ 교비예산(교비회계)의 사용 승인 (100만원 이하)"
+          ],
+          "amountQuote": "1,000,000원 이하",
+          "amountQuotes": [
+            "1,000,000원 이하",
+            "500만원 이하",
+            "100만원 이하"
+          ],
+          "teamLeader": true,
+          "revisedAt": null,
+          "effectiveAt": "2026-09-30",
+          "url": "https://rule.kookmin.ac.kr/lmxsrv/fileDown.do",
+          "original": "~ 1,000,000원 이하\n② 500만원 이하 구매승인\n② 국고보조금(산학협력단 회계) 및 교비예산(교비회계)의 사용 승인 (100만원 이하)\n③ 업무추진비, 복리후생비, 회의비 등 일반예산 집행 (100만원 이하)\n③ 업무추진비, 복리후생비, 회의비 등 일반예산 집행(100만원 이하)\n⑪ 연구과제 간접비 집행 승인(100만원 이하)\n⑬ 교비 대응자금 집행 승인(100만원 이하)\n② 국고보조금(산학협력단 회계)의 사용 승인 (100만원 이하)\n⑤ 교비예산(교비회계)의 사용 승인 (100만원 이하)\n~ 1,000,000원 이하\n●\n●\n●\n●\n●\n●\n●\n●",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "hwp"
+            ],
+            "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+            "public": true,
+            "teamLeaderAmounts": 9,
+            "confirmed": 8,
+            "unconfirmed": 1,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 8
+          },
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 머리칸 기준(전결권자) 8행, legend 미확인 1행",
+          "delegationRows": [
+            {
+              "matter": "~ 1,000,000원 이하",
+              "amountCondition": "1,000,000원 이하",
+              "mark": "~ 1,000,000원 이하",
+              "roleHeader": "팀장",
+              "legend": "legend 미확인",
+              "headerGroup": "결재권자",
+              "context": "구분 > 본부",
+              "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
+            },
+            {
+              "matter": "② 500만원 이하 구매승인",
+              "amountCondition": "500만원 이하",
+              "mark": "●",
+              "roleHeader": "팀 장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "context": "물품구매",
+              "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
+            },
+            {
+              "matter": "② 국고보조금(산학협력단 회계) 및 교비예산(교비회계)의 사용 승인 (100만원 이하)",
+              "amountCondition": "100만원 이하",
+              "mark": "●",
+              "roleHeader": "팀 장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "context": "사업비 집행 및 관리",
+              "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
+            },
+            {
+              "matter": "③ 업무추진비, 복리후생비, 회의비 등 일반예산 집행 (100만원 이하)",
+              "amountCondition": "100만원 이하",
+              "mark": "●",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "context": "산학협력단 회계 내 일반예산운영",
+              "occurrences": 2,
+              "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
+            },
+            {
+              "matter": "③ 업무추진비, 복리후생비, 회의비 등 일반예산 집행(100만원 이하)",
+              "amountCondition": "100만원 이하",
+              "mark": "●",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "context": "산학협력단 회계 내 일반예산운영",
+              "occurrences": 3,
+              "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
+            },
+            {
+              "matter": "⑪ 연구과제 간접비 집행 승인(100만원 이하)",
+              "amountCondition": "100만원 이하",
+              "mark": "●",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "context": "국가 R&D사업 등 외부 연구과제 계약 체결 및 관리",
+              "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
+            },
+            {
+              "matter": "⑬ 교비 대응자금 집행 승인(100만원 이하)",
+              "amountCondition": "100만원 이하",
+              "mark": "●",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "context": "국가 R&D사업 등 외부 연구과제 계약 체결 및 관리",
+              "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
+            },
+            {
+              "matter": "② 국고보조금(산학협력단 회계)의 사용 승인 (100만원 이하)",
+              "amountCondition": "100만원 이하",
+              "mark": "●",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "context": "사업비 집행 및 관리",
+              "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
+            },
+            {
+              "matter": "⑤ 교비예산(교비회계)의 사용 승인 (100만원 이하)",
+              "amountCondition": "100만원 이하",
+              "mark": "●",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "context": "사업비 집행 및 관리",
+              "citation": "별표 https://rule.kookmin.ac.kr/lmxsrv/fileDown.do FILE_SEQ=13633"
+            }
+          ]
+        },
+        "ssu": {
+          "status": "quoted",
+          "name": "숭실대학교",
+          "ruleName": "산학협력단 위임전결규정",
+          "article": "별표",
+          "quote": "500,000원 미만",
+          "quotes": [
+            "500,000원 미만",
+            "500,000원 미만",
+            "500,000원 미만"
+          ],
+          "amountQuote": "500,000원 미만",
+          "amountQuotes": [
+            "500,000원 미만"
+          ],
+          "teamLeader": true,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": "http://rule.ssu.ac.kr/lmxsrv/fileDown.do",
+          "original": "500,000원 미만\n500,000원 미만\n500,000원 미만\n500,000원 미만\n500,000원 미만\n500,000원 미만",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "hwp"
+            ],
+            "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+            "public": true,
+            "teamLeaderAmounts": 3,
+            "confirmed": 3,
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 3
+          },
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 머리칸 기준(전결권자) 3행",
+          "delegationRows": [
+            {
+              "matter": "500,000원 미만",
+              "amountCondition": "500,000원 미만",
+              "mark": "500,000원 미만",
+              "roleHeader": "팀 장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "context": "지출결의 > 금 액",
+              "citation": "별표 http://rule.ssu.ac.kr/lmxsrv/fileDown.do FILE_SEQ=15209"
+            },
+            {
+              "matter": "500,000원 미만",
+              "amountCondition": "500,000원 미만",
+              "mark": "500,000원 미만",
+              "roleHeader": "팀 장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "context": "수입결의 > 금 액",
+              "citation": "별표 http://rule.ssu.ac.kr/lmxsrv/fileDown.do FILE_SEQ=15209"
+            },
+            {
+              "matter": "500,000원 미만",
+              "amountCondition": "500,000원 미만",
+              "mark": "500,000원 미만",
+              "roleHeader": "팀 장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "context": "물품구매요청 > 금 액",
+              "citation": "별표 http://rule.ssu.ac.kr/lmxsrv/fileDown.do FILE_SEQ=15209"
+            }
+          ]
+        },
+        "khu": {
+          "status": "quoted",
+          "name": "경희대학교",
+          "ruleName": "위임전결규정",
+          "article": "별표",
+          "quote": "1억원 미만",
+          "quotes": [
+            "1억원 미만"
+          ],
+          "amountQuote": "1억원 미만",
+          "amountQuotes": [
+            "1억원 미만"
+          ],
+          "teamLeader": true,
+          "revisedAt": null,
+          "effectiveAt": "2026-11-02",
+          "url": "https://rule.khu.ac.kr/lmxsrv/fileDown.do",
+          "original": "1억원 미만\n○",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "hwp"
+            ],
+            "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+            "public": true,
+            "teamLeaderAmounts": 1,
+            "confirmed": 1,
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 1
+          },
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 머리칸 기준(전결권자) 1행",
+          "delegationRows": [
+            {
+              "matter": "1억원 미만",
+              "amountCondition": "1억원 미만",
+              "mark": "○",
+              "roleHeader": "팀(실)장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "context": "수입, 지출의 집행 및 결산 > 수입·지출 원인행위 > 제세공과금, 4대보험 등 단순‧반복적 사안은 과(팀)장 전결",
+              "citation": "별표 https://rule.khu.ac.kr/lmxsrv/fileDown.do FILE_SEQ=11275"
+            }
+          ]
+        },
+        "sookmyung": {
+          "status": "quoted",
+          "name": "숙명여자대학교",
+          "ruleName": "전결규정",
+          "article": "별표",
+          "quote": "4. 총금액 100만원 이하",
+          "quotes": [
+            "4. 총금액 100만원 이하",
+            "5. 간접경비 집행 및 관리(100만원 이하)",
+            "2. 200만원 이하",
+            "- 총금액 3,000만원 이하의 입찰(견적)공고",
+            "5. 일반폐기(3,000만원 미만)",
+            "3. 총금액 100만원 이하",
+            "3. 총금액 100만원 이하"
+          ],
+          "amountQuote": "100만원 이하",
+          "amountQuotes": [
+            "100만원 이하",
+            "200만원 이하",
+            "3,000만원 이하",
+            "3,000만원 미만"
+          ],
+          "teamLeader": true,
+          "revisedAt": null,
+          "effectiveAt": "2026-10-01",
+          "url": "https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do",
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 머리칸 기준(전결권자) 7행",
+          "original": "4. 총금액 100만원 이하\n5. 간접경비 집행 및 관리(100만원 이하)\n2. 200만원 이하\n- 총금액 3,000만원 이하의 입찰(견적)공고\n5. 일반폐기(3,000만원 미만)\n3. 총금액 100만원 이하\n3. 총금액 100만원 이하\n○\n○\n○\n○\n○\n○\n◯",
+          "appendix": {
+            "status": "parsed",
+            "teamLeaderAmounts": 7,
+            "confirmed": 7,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 7,
+            "unconfirmed": 0
+          },
+          "delegationRows": [
+            {
+              "matter": "4. 총금액 100만원 이하",
+              "amountCondition": "100만원 이하",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "occurrences": 4,
+              "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+            },
+            {
+              "matter": "5. 간접경비 집행 및 관리(100만원 이하)",
+              "amountCondition": "100만원 이하",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+            },
+            {
+              "matter": "2. 200만원 이하",
+              "amountCondition": "200만원 이하",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "occurrences": 2,
+              "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+            },
+            {
+              "matter": "- 총금액 3,000만원 이하의 입찰(견적)공고",
+              "amountCondition": "3,000만원 이하",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+            },
+            {
+              "matter": "5. 일반폐기(3,000만원 미만)",
+              "amountCondition": "3,000만원 미만",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+            },
+            {
+              "matter": "3. 총금액 100만원 이하",
+              "amountCondition": "100만원 이하",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "occurrences": 3,
+              "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+            },
+            {
+              "matter": "3. 총금액 100만원 이하",
+              "amountCondition": "100만원 이하",
+              "mark": "◯",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "occurrences": 2,
+              "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+            }
+          ]
+        },
+        "kw": {
+          "status": "quoted",
+          "name": "광운대학교",
+          "ruleName": "위임전결 규정",
+          "article": "별표 1",
+          "quote": "                             [별표 1] 부서별 위임전결표.hwp\n                                    \n                                        \n                                    \n                   ",
+          "quotes": [
+            "                             [별표 1] 부서별 위임전결표.hwp\n                                    \n                                        \n                                    \n                   "
+          ],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": "2026-10-28",
+          "url": "https://rule.kw.ac.kr/lmxsrv/law/lawFullView.do?SEQ=38&SEQ_HISTORY=679",
+          "original": "                             [별표 1] 부서별 위임전결표.hwp\n                                    \n                                        \n                                    \n                   ",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "hwp"
+            ],
+            "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+            "public": true,
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
+          },
+          "note": "별표를 읽었습니다. 팀장 열에 전결 표시와 같은 행의 금액 문장이 없습니다."
+        },
+        "mju": {
+          "status": "quoted",
+          "name": "명지대학교",
+          "ruleName": "위임 전결 규정",
+          "article": "별표",
+          "quote": "300만원 이하",
+          "quotes": [
+            "300만원 이하",
+            "300만원 이하",
+            "500만원 이하",
+            "500만원 이하"
+          ],
+          "amountQuote": "300만원 이하",
+          "amountQuotes": [
+            "300만원 이하",
+            "500만원 이하"
+          ],
+          "teamLeader": true,
+          "revisedAt": null,
+          "effectiveAt": "2026-10-01",
+          "url": "https://law.mju.ac.kr/lmxsrv/fileDown.do",
+          "original": "300만원 이하\n300만원 이하\n500만원 이하\n500만원 이하\n○\n○\n○\n○",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "hwp"
+            ],
+            "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+            "public": true,
+            "teamLeaderAmounts": 4,
+            "confirmed": 4,
+            "unconfirmed": 0,
+            "confirmedByLegend": 4,
+            "confirmedByHeader": 0
+          },
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 범례 확인 4행",
+          "delegationRows": [
+            {
+              "matter": "300만원 이하",
+              "amountCondition": "300만원 이하",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "결재",
+              "confirmBasis": "legend",
+              "legendQuote": "범례 : △ - 보고, ○ - 결재",
+              "headerGroup": "전결권자",
+              "context": "예산 > 공사 > 수의",
+              "citation": "별표 https://law.mju.ac.kr/lmxsrv/fileDown.do FILE_SEQ=22328"
+            },
+            {
+              "matter": "300만원 이하",
+              "amountCondition": "300만원 이하",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "결재",
+              "confirmBasis": "legend",
+              "legendQuote": "범례 : △ - 보고, ○ - 결재",
+              "headerGroup": "전결권자",
+              "context": "예산 > 구매 및 유지보수(기계기구/집기비품,소모품,인쇄 등) > 수의",
+              "citation": "별표 https://law.mju.ac.kr/lmxsrv/fileDown.do FILE_SEQ=22328"
+            },
+            {
+              "matter": "500만원 이하",
+              "amountCondition": "500만원 이하",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "결재",
+              "confirmBasis": "legend",
+              "legendQuote": "범례 : △ - 보고, ○ - 결재",
+              "headerGroup": "전결권자",
+              "context": "예산 > 제세공과금 등의 정액예산(**)",
+              "citation": "별표 https://law.mju.ac.kr/lmxsrv/fileDown.do FILE_SEQ=22328"
+            },
+            {
+              "matter": "500만원 이하",
+              "amountCondition": "500만원 이하",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "결재",
+              "confirmBasis": "legend",
+              "legendQuote": "범례 : △ - 보고, ○ - 결재",
+              "headerGroup": "전결권자",
+              "context": "예산 > 실험실습비, 연구과제 관련 기자재 및 비품 > 구매집행",
+              "citation": "별표 https://law.mju.ac.kr/lmxsrv/fileDown.do FILE_SEQ=22328"
+            }
+          ]
+        },
+        "sogang": {
+          "status": "quoted",
+          "name": "서강대학교",
+          "ruleName": "위임전결 규정",
+          "article": "별표",
+          "quote": "② 100만원 미만의 물품",
+          "quotes": [
+            "② 100만원 미만의 물품",
+            "② 공사금액 500만원 미만",
+            "④ 구매가격 1,000만원 미만",
+            "‧ 변경금액 500만원 미만"
+          ],
+          "amountQuote": "100만원 미만",
+          "amountQuotes": [
+            "100만원 미만",
+            "500만원 미만",
+            "1,000만원 미만"
+          ],
+          "teamLeader": true,
+          "revisedAt": "2026.05.26",
+          "effectiveAt": null,
+          "url": "https://www.sogang.ac.kr/file-en/ruledata/496_1.hwp",
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 머리칸 기준(전결권자) 4행",
+          "original": "② 100만원 미만의 물품\n② 공사금액 500만원 미만\n④ 구매가격 1,000만원 미만\n‧ 변경금액 500만원 미만\n○\n○\n○\n○",
+          "appendix": {
+            "status": "parsed",
+            "teamLeaderAmounts": 4,
+            "confirmed": 4,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 4,
+            "unconfirmed": 0
+          },
+          "delegationRows": [
+            {
+              "matter": "② 100만원 미만의 물품",
+              "amountCondition": "100만원 미만",
+              "mark": "○",
+              "roleHeader": "팀 장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "context": "공 통 사 항",
+              "citation": "별표 https://www.sogang.ac.kr/file-en/ruledata/496_1.hwp"
+            },
+            {
+              "matter": "② 공사금액 500만원 미만",
+              "amountCondition": "500만원 미만",
+              "mark": "○",
+              "roleHeader": "팀 장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "context": "공 통 사 항",
+              "citation": "별표 https://www.sogang.ac.kr/file-en/ruledata/496_1.hwp"
+            },
+            {
+              "matter": "④ 구매가격 1,000만원 미만",
+              "amountCondition": "1,000만원 미만",
+              "mark": "○",
+              "roleHeader": "팀 장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "context": "구 매 팀",
+              "citation": "별표 https://www.sogang.ac.kr/file-en/ruledata/496_1.hwp"
+            },
+            {
+              "matter": "‧ 변경금액 500만원 미만",
+              "amountCondition": "500만원 미만",
+              "mark": "○",
+              "roleHeader": "팀 장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "context": "구 매 팀",
+              "citation": "별표 https://www.sogang.ac.kr/file-en/ruledata/496_1.hwp"
+            }
+          ]
+        },
+        "ewha": {
+          "status": "quoted",
+          "name": "이화여자대학교",
+          "ruleName": "위임전결 규정",
+          "article": "제2조",
+          "quote": "무처리의 신속을 기함을 목적으로 한다.\n### 제2조(적용범위) 본교의 위임전결에 관하여 따로 규정한 경우를 제외하고는 이 규정에 따른다. 다만, 의료원, 산학협력단, 부속학교 및 병설학교의 위임전결에 관해서는 각각 별도로 정한다. <개정 2009.10.12.>\n### 제3조(위임전결 사항) ① 각 기관의 부서별 위임전결 사항은",
+          "quotes": [
+            "무처리의 신속을 기함을 목적으로 한다.\n### 제2조(적용범위) 본교의 위임전결에 관하여 따로 규정한 경우를 제외하고는 이 규정에 따른다. 다만, 의료원, 산학협력단, 부속학교 및 병설학교의 위임전결에 관해서는 각각 별도로 정한다. <개정 2009.10.12.>\n### 제3조(위임전결 사항) ① 각 기관의 부서별 위임전결 사항은"
+          ],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": "https://www.ewha.ac.kr/ewha/intro/rules.do?mode=view-rule&srRuleCd1=996&srRuleCd2=1881",
+          "original": "무처리의 신속을 기함을 목적으로 한다.\n### 제2조(적용범위) 본교의 위임전결에 관하여 따로 규정한 경우를 제외하고는 이 규정에 따른다. 다만, 의료원, 산학협력단, 부속학교 및 병설학교의 위임전결에 관해서는 각각 별도로 정한다. <개정 2009.10.12.>\n### 제3조(위임전결 사항) ① 각 기관의 부서별 위임전결 사항은",
+          "appendix": {
+            "status": "첨부 없음",
+            "formats": [
+              "html"
+            ],
+            "pattern": "GET /ewha/intro/rules.do",
+            "public": true,
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
+          }
+        },
+        "snu": {
+          "status": "quoted",
+          "name": "서울대학교",
+          "ruleName": "서울대학교 위임 전결사항 규정",
+          "article": "별표",
+          "quote": "◦2천만원 이하",
+          "quotes": [
+            "◦2천만원 이하",
+            "◦2천만원 이하",
+            "◦50만원 이하"
+          ],
+          "amountQuote": "2천만원 이하",
+          "amountQuotes": [
+            "2천만원 이하",
+            "50만원 이하"
+          ],
+          "teamLeader": true,
+          "revisedAt": "2026.02.24",
+          "effectiveAt": "2026-02-24",
+          "url": "https://www.law.go.kr/LSW/flDownload.do?flSeq=167087581",
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 머리칸 기준(전결권자) 3행",
+          "original": "◦2천만원 이하\n◦2천만원 이하\n◦50만원 이하\n◦\n◦\n◦",
+          "appendix": {
+            "status": "parsed",
+            "teamLeaderAmounts": 3,
+            "confirmed": 3,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 3,
+            "unconfirmed": 0
+          },
+          "delegationRows": [
+            {
+              "matter": "◦2천만원 이하",
+              "amountCondition": "2천만원 이하",
+              "mark": "◦",
+              "roleHeader": "과·팀·센터장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "context": "지출 품의 > 공사",
+              "citation": "[별표 1] 공통 위임전결 구분표 https://www.law.go.kr/LSW/flDownload.do?flSeq=167087581"
+            },
+            {
+              "matter": "◦2천만원 이하",
+              "amountCondition": "2천만원 이하",
+              "mark": "◦",
+              "roleHeader": "과·팀·센터장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "context": "지출 품의 > 용역/ 제조·구매/ 기타",
+              "citation": "[별표 1] 공통 위임전결 구분표 https://www.law.go.kr/LSW/flDownload.do?flSeq=167087581"
+            },
+            {
+              "matter": "◦50만원 이하",
+              "amountCondition": "50만원 이하",
+              "mark": "◦",
+              "roleHeader": "과·팀·센터장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "context": "지출 품의 > 업무 추진비",
+              "citation": "[별표 1] 공통 위임전결 구분표 https://www.law.go.kr/LSW/flDownload.do?flSeq=167087581"
+            }
+          ]
+        },
+        "yonsei": {
+          "status": "quoted",
+          "name": "연세대학교",
+          "ruleName": "위임전결규정",
+          "article": "제1조",
+          "quote": "위임전결규정\n제정일: 1987.03.01\n개정일: 2026.09.18\n담당부서: 기획실 기획팀\n담당번호: 02-2123-2051\n### 제1조 (목적)\n이 규정은 연세대학교(이하 \"본교\"라 한다)의 문서결재 및 업무처리에 있어서의 위임전결에 관한 사항을 규정",
+          "quotes": [
+            "위임전결규정\n제정일: 1987.03.01\n개정일: 2026.09.18\n담당부서: 기획실 기획팀\n담당번호: 02-2123-2051\n### 제1조 (목적)\n이 규정은 연세대학교(이하 \"본교\"라 한다)의 문서결재 및 업무처리에 있어서의 위임전결에 관한 사항을 규정"
+          ],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": "2026.09.18",
+          "effectiveAt": null,
+          "url": "https://rules.yonsei.ac.kr/regulations/b95e41a2-477e-4e48-8434-2e92c97008f1",
+          "original": "위임전결규정\n제정일: 1987.03.01\n개정일: 2026.09.18\n담당부서: 기획실 기획팀\n담당번호: 02-2123-2051\n### 제1조 (목적)\n이 규정은 연세대학교(이하 \"본교\"라 한다)의 문서결재 및 업무처리에 있어서의 위임전결에 관한 사항을 규정",
+          "appendix": {
+            "status": "첨부 없음",
+            "formats": [
+              "html"
+            ],
+            "pattern": "GET /regulations",
+            "public": true,
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
+          }
+        },
+        "cau": {
+          "status": "quoted",
+          "name": "중앙대학교",
+          "ruleName": "위임전결 규정",
+          "article": "별표",
+          "quote": "- 3백만 원 미만",
+          "quotes": [
+            "- 3백만 원 미만",
+            "·3백만 원 미만",
+            "·1천만 원 미만",
+            "·2천만 원 미만",
+            "- 500 만원 미만"
+          ],
+          "amountQuote": "3백만 원 미만",
+          "amountQuotes": [
+            "3백만 원 미만",
+            "1천만 원 미만",
+            "2천만 원 미만",
+            "500 만원 미만"
+          ],
+          "teamLeader": true,
+          "revisedAt": "2026.08.20",
+          "effectiveAt": null,
+          "url": "https://www.cau.ac.kr/ajaxFile/FR_SVC/CampusRulePDFDownload2.do?FILE_PATH=%2FCAU%2F911%2F0011%2F20260820%2F&FILE_NM=3-4%20%EC%9C%84%EC%9E%84%EC%A0%84%EA%B2%B0%20%EA%B7%9C%EC%A0%95(20260820).pdf",
+          "original": "- 3백만 원 미만\n·3백만 원 미만\n·1천만 원 미만\n·2천만 원 미만\n- 500 만원 미만\n•\n•\n•\n•\n•",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "PDF 텍스트 레이어"
+            ],
+            "pattern": "GET /ajaxFile/FR_SVC/CampusRulePDFDownload2.do?FILE_PATH=&FILE_NM=",
+            "public": true,
+            "teamLeaderAmounts": 5,
+            "confirmed": 5,
+            "unconfirmed": 0,
+            "confirmedByLegend": 5,
+            "confirmedByHeader": 0
+          },
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 범례 확인 5행",
+          "delegationRows": [
+            {
+              "matter": "- 3백만 원 미만",
+              "amountCondition": "3백만 원 미만",
+              "mark": "•",
+              "roleHeader": "팀장",
+              "legend": "승인",
+              "confirmBasis": "legend",
+              "legendQuote": "범례 : •(승인), ◻(협의)",
+              "headerGroup": "전 결 권 자",
+              "occurrences": 5,
+              "pages": [
+                8,
+                9,
+                32
+              ],
+              "citation": "별표 https://www.cau.ac.kr/ajaxFile/FR_SVC/CampusRulePDFDownload2.do?FILE_PATH=%2FCAU%2F911%2F0011%2F20260820%2F&FILE_NM=3-4%20%EC%9C%84%EC%9E%84%EC%A0%84%EA%B2%B0%20%EA%B7%9C%EC%A0%95(20260820).pdf"
+            },
+            {
+              "matter": "·3백만 원 미만",
+              "amountCondition": "3백만 원 미만",
+              "mark": "•",
+              "roleHeader": "팀장",
+              "legend": "승인",
+              "confirmBasis": "legend",
+              "legendQuote": "범례 : •(승인), ◻(협의)",
+              "headerGroup": "전 결 권 자",
+              "pages": [
+                27
+              ],
+              "citation": "별표 https://www.cau.ac.kr/ajaxFile/FR_SVC/CampusRulePDFDownload2.do?FILE_PATH=%2FCAU%2F911%2F0011%2F20260820%2F&FILE_NM=3-4%20%EC%9C%84%EC%9E%84%EC%A0%84%EA%B2%B0%20%EA%B7%9C%EC%A0%95(20260820).pdf"
+            },
+            {
+              "matter": "·1천만 원 미만",
+              "amountCondition": "1천만 원 미만",
+              "mark": "•",
+              "roleHeader": "팀장",
+              "legend": "승인",
+              "confirmBasis": "legend",
+              "legendQuote": "범례 : •(승인), ◻(협의)",
+              "headerGroup": "전 결 권 자",
+              "pages": [
+                27
+              ],
+              "citation": "별표 https://www.cau.ac.kr/ajaxFile/FR_SVC/CampusRulePDFDownload2.do?FILE_PATH=%2FCAU%2F911%2F0011%2F20260820%2F&FILE_NM=3-4%20%EC%9C%84%EC%9E%84%EC%A0%84%EA%B2%B0%20%EA%B7%9C%EC%A0%95(20260820).pdf"
+            },
+            {
+              "matter": "·2천만 원 미만",
+              "amountCondition": "2천만 원 미만",
+              "mark": "•",
+              "roleHeader": "팀장",
+              "legend": "승인",
+              "confirmBasis": "legend",
+              "legendQuote": "범례 : •(승인), ◻(협의)",
+              "headerGroup": "전 결 권 자",
+              "pages": [
+                27
+              ],
+              "citation": "별표 https://www.cau.ac.kr/ajaxFile/FR_SVC/CampusRulePDFDownload2.do?FILE_PATH=%2FCAU%2F911%2F0011%2F20260820%2F&FILE_NM=3-4%20%EC%9C%84%EC%9E%84%EC%A0%84%EA%B2%B0%20%EA%B7%9C%EC%A0%95(20260820).pdf"
+            },
+            {
+              "matter": "- 500 만원 미만",
+              "amountCondition": "500 만원 미만",
+              "mark": "•",
+              "roleHeader": "팀장",
+              "legend": "승인",
+              "confirmBasis": "legend",
+              "legendQuote": "범례 : •(승인), ◻(협의)",
+              "headerGroup": "전 결 권 자",
+              "pages": [
+                35
+              ],
+              "citation": "별표 https://www.cau.ac.kr/ajaxFile/FR_SVC/CampusRulePDFDownload2.do?FILE_PATH=%2FCAU%2F911%2F0011%2F20260820%2F&FILE_NM=3-4%20%EC%9C%84%EC%9E%84%EC%A0%84%EA%B2%B0%20%EA%B7%9C%EC%A0%95(20260820).pdf"
+            }
+          ]
+        },
+        "hongik": {
+          "status": "quoted",
+          "name": "홍익대학교",
+          "ruleName": "위임 전결 규정",
+          "article": "제2조",
+          "quote": "홍익대학교(이하 ‘본교’라 한다)의 문서 결재 및 업무 처리에 있어서의 위임전결에 관한 사항을 규정함으로써 업무의 책임과 권한을 분명히 하고, 업무처리의 신속성과 능률성을 높임에 있다.\n### 제2조(적용범위) 위임전결 사항에 관하여는 따로 정한 특별한 규정이 있는 경우를 제외하고는 이 규정이 정하는 바에 따른다.\n### 제3조",
+          "quotes": [
+            "홍익대학교(이하 ‘본교’라 한다)의 문서 결재 및 업무 처리에 있어서의 위임전결에 관한 사항을 규정함으로써 업무의 책임과 권한을 분명히 하고, 업무처리의 신속성과 능률성을 높임에 있다.\n### 제2조(적용범위) 위임전결 사항에 관하여는 따로 정한 특별한 규정이 있는 경우를 제외하고는 이 규정이 정하는 바에 따른다.\n### 제3조"
+          ],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": "2021-03-01",
+          "url": "https://www.hongik.ac.kr/kr/introduction/regulations-book.do?mode=list&srCategoryId=123&srSearchKey=&srSearchVal=",
+          "original": "홍익대학교(이하 ‘본교’라 한다)의 문서 결재 및 업무 처리에 있어서의 위임전결에 관한 사항을 규정함으로써 업무의 책임과 권한을 분명히 하고, 업무처리의 신속성과 능률성을 높임에 있다.\n### 제2조(적용범위) 위임전결 사항에 관하여는 따로 정한 특별한 규정이 있는 경우를 제외하고는 이 규정이 정하는 바에 따른다.\n### 제3조",
+          "appendix": {
+            "status": "첨부 없음",
+            "formats": [
+              "html",
+              "image"
+            ],
+            "pattern": "GET /kr/introduction/regulations-book.do?mode=list&srCategoryId=",
+            "public": true,
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
+          }
+        },
+        "hanyang": {
+          "status": "quoted",
+          "name": "한양대학교",
+          "ruleName": "위임전결 규정",
+          "article": "별표",
+          "quote": "나. 100만원 미만",
+          "quotes": [
+            "나. 100만원 미만",
+            "나. 1,000만원 이하 구매",
+            "가. 기자재 점검, 수리 지원(수리비200만원 이하)"
+          ],
+          "amountQuote": "100만원 미만",
+          "amountQuotes": [
+            "100만원 미만",
+            "1,000만원 이하",
+            "200만원 이하"
+          ],
+          "teamLeader": true,
+          "revisedAt": "2026.08.31",
+          "effectiveAt": null,
+          "url": "https://portal.hanyang.ac.kr/huas/iycy/findGyujeongFile.do?strFileMasterNo=67204024314812206061495922524342405520543026&strFileNo=1",
+          "original": "나. 100만원 미만\n나. 1,000만원 이하 구매\n가. 기자재 점검, 수리 지원(수리비200만원 이하)\n○\n○\n○",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "xlsx"
+            ],
+            "pattern": "GET /huas/iycy/findGyujeongFile.do?strFileMasterNo=&strFileNo=",
+            "public": true,
+            "teamLeaderAmounts": 3,
+            "confirmed": 3,
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 3
+          },
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 머리칸 기준(전결권자) 3행",
+          "delegationRows": [
+            {
+              "matter": "나. 100만원 미만",
+              "amountCondition": "100만원 미만",
+              "mark": "○",
+              "roleHeader": "팀(센터)장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "citation": "[별표] 위임전결사항(제2조제1항 관련)(2026.8.31.).xlsx https://portal.hanyang.ac.kr/huas/iycy/findGyujeongFile.do?strFileMasterNo=67204024314812206061495922524342405520543026&strFileNo=1"
+            },
+            {
+              "matter": "나. 1,000만원 이하 구매",
+              "amountCondition": "1,000만원 이하",
+              "mark": "○",
+              "roleHeader": "팀(센터)장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "citation": "[별표] 위임전결사항(제2조제1항 관련)(2026.8.31.).xlsx https://portal.hanyang.ac.kr/huas/iycy/findGyujeongFile.do?strFileMasterNo=67204024314812206061495922524342405520543026&strFileNo=1"
+            },
+            {
+              "matter": "가. 기자재 점검, 수리 지원(수리비200만원 이하)",
+              "amountCondition": "200만원 이하",
+              "mark": "○",
+              "roleHeader": "팀(센터)장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "citation": "[별표] 위임전결사항(제2조제1항 관련)(2026.8.31.).xlsx https://portal.hanyang.ac.kr/huas/iycy/findGyujeongFile.do?strFileMasterNo=67204024314812206061495922524342405520543026&strFileNo=1"
+            }
+          ]
+        },
+        "skku": {
+          "status": "quoted",
+          "name": "성균관대학교",
+          "ruleName": "위임전결 규정",
+          "article": "제1조",
+          "quote": "위임전결 \t규정\n제1조(목적) \t이 \t규정은 \t성균관대학교 \t각 \t기관의 \t제반 \t문서결재에 \t관한 \t전결사항과 \t업무처리에 \t관한 \t사항을\n정하여 \t책임행정체제의 \t확립을 \t기하고, \t행정의 \t능률을 \t도모하며 \t업무처리의 \t신속을 \t기함을 \t목적으로 \t한",
+          "quotes": [
+            "위임전결 \t규정\n제1조(목적) \t이 \t규정은 \t성균관대학교 \t각 \t기관의 \t제반 \t문서결재에 \t관한 \t전결사항과 \t업무처리에 \t관한 \t사항을\n정하여 \t책임행정체제의 \t확립을 \t기하고, \t행정의 \t능률을 \t도모하며 \t업무처리의 \t신속을 \t기함을 \t목적으로 \t한"
+          ],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": "2025.01.01",
+          "effectiveAt": "2025-01-01",
+          "url": "https://www.skku.edu/state/current/current_rulebook.do?mode=view&articleNo=136352",
+          "original": "위임전결 \t규정\n제1조(목적) \t이 \t규정은 \t성균관대학교 \t각 \t기관의 \t제반 \t문서결재에 \t관한 \t전결사항과 \t업무처리에 \t관한 \t사항을\n정하여 \t책임행정체제의 \t확립을 \t기하고, \t행정의 \t능률을 \t도모하며 \t업무처리의 \t신속을 \t기함을 \t목적으로 \t한",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "PDF 텍스트 레이어"
+            ],
+            "pattern": "GET /state/current/current_rulebook.do?mode=download&articleNo=&attachNo=",
+            "public": true,
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
+          },
+          "note": "별표를 읽었습니다. 팀장 열에 전결 표시와 같은 행의 금액 문장이 없습니다."
+        },
+        "sejong": {
+          "status": "quoted",
+          "name": "세종대학교",
+          "ruleName": "위임전결 규정",
+          "article": "제1조",
+          "quote": "- \t1 \t-\n위임전결 \t규정\n제정 \t1979. \t3. \t1.\n제1조(목적) \t이 \t규정은 \t세종대학교(이하 \t“대학교”라 \t한다)의 \t모든 \t행정업무 \t및 \t공문서에 \t대한 \t총장의 \t결\n재권한의 \t일부를 \t위임하여 \t업무처리의 \t간소화와 \t능률향상을 \t기하고 \t직위별 ",
+          "quotes": [
+            "- \t1 \t-\n위임전결 \t규정\n제정 \t1979. \t3. \t1.\n제1조(목적) \t이 \t규정은 \t세종대학교(이하 \t“대학교”라 \t한다)의 \t모든 \t행정업무 \t및 \t공문서에 \t대한 \t총장의 \t결\n재권한의 \t일부를 \t위임하여 \t업무처리의 \t간소화와 \t능률향상을 \t기하고 \t직위별 "
+          ],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": "2026-03-24",
+          "url": "https://www.sejong.ac.kr/kor/intro/regulation-overview.do",
+          "original": "- \t1 \t-\n위임전결 \t규정\n제정 \t1979. \t3. \t1.\n제1조(목적) \t이 \t규정은 \t세종대학교(이하 \t“대학교”라 \t한다)의 \t모든 \t행정업무 \t및 \t공문서에 \t대한 \t총장의 \t결\n재권한의 \t일부를 \t위임하여 \t업무처리의 \t간소화와 \t능률향상을 \t기하고 \t직위별 ",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "PDF 텍스트 레이어"
+            ],
+            "pattern": "GET /app/board/regulations/pdf/{id}_M.do",
+            "public": true,
+            "teamLeaderAmounts": 0,
+            "confirmed": 0,
+            "unconfirmed": 0,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 0
+          },
+          "note": "별표를 읽었습니다. 팀장 열에 전결 표시와 같은 행의 금액 문장이 없습니다."
+        },
+        "gachon": {
+          "status": "quoted",
+          "name": "가천대학교",
+          "ruleName": "위임전결규정",
+          "article": "별표",
+          "quote": "100만원 이하",
+          "quotes": [
+            "100만원 이하",
+            "․예정가액 100만원 이하",
+            "2,000만원 이하",
+            "․ 100만원 이하"
+          ],
+          "amountQuote": "100만원 이하",
+          "amountQuotes": [
+            "100만원 이하",
+            "2,000만원 이하"
+          ],
+          "teamLeader": true,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": "https://www.gachon.ac.kr/regltn/kor/2/85/download",
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 머리칸 기준(전결권자) 4행",
+          "original": "100만원 이하\n․예정가액 100만원 이하\n2,000만원 이하\n․ 100만원 이하\n○\n○\n○\n○",
+          "appendix": {
+            "status": "parsed",
+            "teamLeaderAmounts": 4,
+            "confirmed": 4,
+            "confirmedByLegend": 0,
+            "confirmedByHeader": 4,
+            "unconfirmed": 0
+          },
+          "delegationRows": [
+            {
+              "matter": "100만원 이하",
+              "amountCondition": "100만원 이하",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "citation": "별표 https://www.gachon.ac.kr/regltn/kor/2/85/download"
+            },
+            {
+              "matter": "․예정가액 100만원 이하",
+              "amountCondition": "100만원 이하",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "occurrences": 2,
+              "citation": "별표 https://www.gachon.ac.kr/regltn/kor/2/85/download"
+            },
+            {
+              "matter": "2,000만원 이하",
+              "amountCondition": "2,000만원 이하",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "citation": "별표 https://www.gachon.ac.kr/regltn/kor/2/85/download"
+            },
+            {
+              "matter": "․ 100만원 이하",
+              "amountCondition": "100만원 이하",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "context": "장학금 접수",
+              "citation": "별표 https://www.gachon.ac.kr/regltn/kor/2/85/download"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "approval_authority",
+      "label": "결재권한",
+      "queries": [
+        "결재권한",
+        "전결권",
+        "결재권"
+      ],
+      "schools": {
+        "dongguk": {
+          "status": "자료 없음",
+          "name": "동국대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "korea": {
+          "status": "자료 없음",
+          "name": "고려대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null,
+          "note": "공개 목록에서 찾지 못했습니다. 비공개 규정은 확인하지 않았습니다."
+        },
+        "uos": {
+          "status": "자료 없음",
+          "name": "서울시립대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "konkuk": {
+          "status": "자료 없음",
+          "name": "건국대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "kookmin": {
+          "status": "자료 없음",
+          "name": "국민대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "ssu": {
+          "status": "quoted",
+          "name": "숭실대학교",
+          "ruleName": "산학협력단 위임전결규정",
+          "article": "별표 2",
+          "quote": "지서식다운로드\n\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t[별표 2] 팀 담당업무별 위임전결사항.hwp \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t  \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n",
+          "quotes": [
+            "지서식다운로드\n\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t[별표 2] 팀 담당업무별 위임전결사항.hwp \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t  \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n"
+          ],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": "http://rule.ssu.ac.kr/lmxsrv/law/lawFullView.do?SEQ=62&SEQ_HISTORY=2522",
+          "original": "지서식다운로드\n\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t[별표 2] 팀 담당업무별 위임전결사항.hwp \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t  \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n"
+        },
+        "khu": {
+          "status": "quoted",
+          "name": "경희대학교",
+          "ruleName": "위임전결규정",
+          "article": "제5조",
+          "quote": "\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t 제5조(전결권한의 대행)\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\n\n\t\t\t\t\t\t\t조항\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t ",
+          "quotes": [
+            "\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t 제5조(전결권한의 대행)\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\n\n\t\t\t\t\t\t\t조항\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t "
+          ],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": "2026-11-02",
+          "url": "https://rule.khu.ac.kr/lmxsrv/law/lawFullView.do?SEQ=78&SEQ_HISTORY=2141",
+          "original": "\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t 제5조(전결권한의 대행)\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\n\n\t\t\t\t\t\t\t조항\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t "
+        },
+        "sookmyung": {
+          "status": "자료 없음",
+          "name": "숙명여자대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "kw": {
+          "status": "자료 없음",
+          "name": "광운대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "mju": {
+          "status": "자료 없음",
+          "name": "명지대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "sogang": {
+          "status": "자료 없음",
+          "name": "서강대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "ewha": {
+          "status": "자료 없음",
+          "name": "이화여자대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "snu": {
+          "status": "자료 없음",
+          "name": "서울대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "yonsei": {
+          "status": "자료 없음",
+          "name": "연세대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "cau": {
+          "status": "자료 없음",
+          "name": "중앙대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "hongik": {
+          "status": "자료 없음",
+          "name": "홍익대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "hanyang": {
+          "status": "자료 없음",
+          "name": "한양대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "skku": {
+          "status": "자료 없음",
+          "name": "성균관대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "sejong": {
+          "status": "자료 없음",
+          "name": "세종대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "gachon": {
+          "status": "자료 없음",
+          "name": "가천대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        }
+      }
+    },
+    {
+      "id": "contract_amount",
+      "label": "계약 금액 기준",
+      "queries": [
+        "계약금액",
+        "계약 금액",
+        "수의계약"
+      ],
+      "schools": {
+        "dongguk": {
+          "status": "quoted",
+          "name": "동국대학교",
+          "ruleName": "계약심의위원회 규정",
+          "article": "제3조",
+          "quote": "집 및 기능) 위원회는 다음 각 호의 경우에 소집하여 구매계약의 방법 및 타당성을 조사·연구하여 심의한다.\n\n1. 추정가격이 30억원 이상인 경우로서 일반경쟁이 아닌 방법으로 구매하는 경우\n\n2. 기타 필요에 의한 경우\n\n### 제3조(위원의 위촉) 위원회는 다음과 같이 구성한다.(2020.1",
+          "quotes": [
+            "집 및 기능) 위원회는 다음 각 호의 경우에 소집하여 구매계약의 방법 및 타당성을 조사·연구하여 심의한다.\n\n1. 추정가격이 30억원 이상인 경우로서 일반경쟁이 아닌 방법으로 구매하는 경우\n\n2. 기타 필요에 의한 경우\n\n### 제3조(위원의 위촉) 위원회는 다음과 같이 구성한다.(2020.1"
+          ],
+          "amountQuote": "30억원",
+          "amountQuotes": [
+            "30억원"
+          ],
+          "teamLeader": false,
+          "revisedAt": "2022.09.27",
+          "effectiveAt": "2022-09-27",
+          "url": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=468&SEQ_HISTORY=2675",
+          "original": "집 및 기능) 위원회는 다음 각 호의 경우에 소집하여 구매계약의 방법 및 타당성을 조사·연구하여 심의한다.\n\n1. 추정가격이 30억원 이상인 경우로서 일반경쟁이 아닌 방법으로 구매하는 경우\n\n2. 기타 필요에 의한 경우\n\n### 제3조(위원의 위촉) 위원회는 다음과 같이 구성한다.(2020.1"
+        },
+        "korea": {
+          "status": "자료 없음",
+          "name": "고려대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null,
+          "note": "공개 목록에서 찾지 못했습니다. 비공개 규정은 확인하지 않았습니다."
+        },
+        "uos": {
+          "status": "자료 없음",
+          "name": "서울시립대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "konkuk": {
+          "status": "quoted",
+          "name": "건국대학교",
+          "ruleName": "건국대학교 구매계약업무요강(개정 2025.10.1.)",
+          "article": "제10조",
+          "quote": "경우 예정가격을 산정하지 아니할 수 있으며, 이 경우 추정금액을 예정가격으로 한다.(신설 2013.6.14.)\n1. 추정금액 2,000만원 미만 구매·임대차·용역·제조물·매각의 경우(신설 2013.6.14. 개정 2015.6.4., 2019.4.16.)\n2. 외자구매계약 중 직수입의 경우(신설 20",
+          "quotes": [
+            "경우 예정가격을 산정하지 아니할 수 있으며, 이 경우 추정금액을 예정가격으로 한다.(신설 2013.6.14.)\n1. 추정금액 2,000만원 미만 구매·임대차·용역·제조물·매각의 경우(신설 2013.6.14. 개정 2015.6.4., 2019.4.16.)\n2. 외자구매계약 중 직수입의 경우(신설 20",
+            "이상의 대리인을 한 자가 한 입찰\n6. 기타 입찰에 관한 조건에 위배한 입찰\n### 제 14 조 (낙찰자 결정)\n① 추정금액 2,000만원 이상(다만, 시설공사는 1,500만원 이상) 업체선정의 개찰은 입찰유의서에 명기된 장소와 일시에 실시하며 제출된 입찰서를 확인하고 유효한 입찰서의 입찰금액과 예"
+          ],
+          "amountQuote": "2,000만원",
+          "amountQuotes": [
+            "2,000만원",
+            "2,000만원"
+          ],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": "https://rule.konkuk.ac.kr/lmxsrv/law/lawFullView.do?SEQ=307&SEQ_HISTORY=3744",
+          "original": "경우 예정가격을 산정하지 아니할 수 있으며, 이 경우 추정금액을 예정가격으로 한다.(신설 2013.6.14.)\n1. 추정금액 2,000만원 미만 구매·임대차·용역·제조물·매각의 경우(신설 2013.6.14. 개정 2015.6.4., 2019.4.16.)\n2. 외자구매계약 중 직수입의 경우(신설 20\n이상의 대리인을 한 자가 한 입찰\n6. 기타 입찰에 관한 조건에 위배한 입찰\n### 제 14 조 (낙찰자 결정)\n① 추정금액 2,000만원 이상(다만, 시설공사는 1,500만원 이상) 업체선정의 개찰은 입찰유의서에 명기된 장소와 일시에 실시하며 제출된 입찰서를 확인하고 유효한 입찰서의 입찰금액과 예"
+        },
+        "kookmin": {
+          "status": "quoted",
+          "name": "국민대학교",
+          "ruleName": "물품구매및시설공사계약에관한규정",
+          "article": "제4조",
+          "quote": "부서는 요구물품의 가격조사, 입찰, 제조 및 운송에 소요되는 기간을 충분히 고려하여 요구서를 제출하여야 한다.\n⑥ 요구부서가 1,000,001원 이상인 교육용기계를 구매하고자 하는 경우에는 실험실습기자재규격서 및 실험실습기자재 구입명세서를, 빔프로젝트 등 주요기자재를 구매하고자 하는 경우에는 주요기자재 ",
+          "quotes": [
+            "부서는 요구물품의 가격조사, 입찰, 제조 및 운송에 소요되는 기간을 충분히 고려하여 요구서를 제출하여야 한다.\n⑥ 요구부서가 1,000,001원 이상인 교육용기계를 구매하고자 하는 경우에는 실험실습기자재규격서 및 실험실습기자재 구입명세서를, 빔프로젝트 등 주요기자재를 구매하고자 하는 경우에는 주요기자재 ",
+            "견적서의 청구)\n① 구매 등 담당부서 또는 수요부서장이 구매 등을 하고자 할 때에는 2개 업체 이상의 견적서를 받아야 하며, 500만원 초과(시설공사 추정가격 2천만원 초과)의 경우 휴무일 제외 72시간(만3일) 이상의 외부 전자조달시스템 공고(본교 전자조달시스템 공고 시에도 외부 전자조달시스템"
+          ],
+          "amountQuote": "1,000,001원",
+          "amountQuotes": [
+            "1,000,001원",
+            "500만원"
+          ],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": "2025-10-01",
+          "url": "https://rule.kookmin.ac.kr/lmxsrv/law/lawFullView.do?SEQ=268&SEQ_HISTORY=2482",
+          "original": "부서는 요구물품의 가격조사, 입찰, 제조 및 운송에 소요되는 기간을 충분히 고려하여 요구서를 제출하여야 한다.\n⑥ 요구부서가 1,000,001원 이상인 교육용기계를 구매하고자 하는 경우에는 실험실습기자재규격서 및 실험실습기자재 구입명세서를, 빔프로젝트 등 주요기자재를 구매하고자 하는 경우에는 주요기자재 \n견적서의 청구)\n① 구매 등 담당부서 또는 수요부서장이 구매 등을 하고자 할 때에는 2개 업체 이상의 견적서를 받아야 하며, 500만원 초과(시설공사 추정가격 2천만원 초과)의 경우 휴무일 제외 72시간(만3일) 이상의 외부 전자조달시스템 공고(본교 전자조달시스템 공고 시에도 외부 전자조달시스템"
+        },
+        "ssu": {
+          "status": "자료 없음",
+          "name": "숭실대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "khu": {
+          "status": "자료 없음",
+          "name": "경희대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "sookmyung": {
+          "status": "quoted",
+          "name": "숙명여자대학교",
+          "ruleName": "시설공사 계약규정",
+          "article": "제8조",
+          "quote": "                                   제8조 (예정가격 조서의 작성 비치)\n                                \n                            \n\n                                조항\n                              ",
+          "quotes": [
+            "                                   제8조 (예정가격 조서의 작성 비치)\n                                \n                            \n\n                                조항\n                              "
+          ],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": "1999-09-01",
+          "url": "https://rule.sookmyung.ac.kr/lmxsrv/law/lawFullView.do?SEQ=294&SEQ_HISTORY=1183",
+          "original": "                                   제8조 (예정가격 조서의 작성 비치)\n                                \n                            \n\n                                조항\n                              "
+        },
+        "kw": {
+          "status": "자료 없음",
+          "name": "광운대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "mju": {
+          "status": "자료 없음",
+          "name": "명지대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "sogang": {
+          "status": "자료 없음",
+          "name": "서강대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "ewha": {
+          "status": "자료 없음",
+          "name": "이화여자대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "snu": {
+          "status": "자료 없음",
+          "name": "서울대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "yonsei": {
+          "status": "자료 없음",
+          "name": "연세대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "cau": {
+          "status": "quoted",
+          "name": "중앙대학교",
+          "ruleName": "계약사무처리에 관한 규정",
+          "article": null,
+          "quote": "\t이 \t규정에서 \t사용하는 \t용어의 \t정의는 \t다음과 \t같다.\n1. \t“추정가격”이라 \t함은 \t물품·공사·용역 \t등의 \t계약을 \t체결함에 \t있어서 \t｢국가를 \t당사\n자로 \t하는 \t계약에 \t관한 \t법률｣(이하 \t“국가계약법”이라 \t한다)에 \t따른 \t예정가격이 \t결정되\n기 \t전에 \t산정한 \t가격을 \t말한다. \t<개정 \t2020.1.",
+          "quotes": [
+            "\t이 \t규정에서 \t사용하는 \t용어의 \t정의는 \t다음과 \t같다.\n1. \t“추정가격”이라 \t함은 \t물품·공사·용역 \t등의 \t계약을 \t체결함에 \t있어서 \t｢국가를 \t당사\n자로 \t하는 \t계약에 \t관한 \t법률｣(이하 \t“국가계약법”이라 \t한다)에 \t따른 \t예정가격이 \t결정되\n기 \t전에 \t산정한 \t가격을 \t말한다. \t<개정 \t2020.1."
+          ],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": "2020.01.23",
+          "effectiveAt": null,
+          "url": "https://www.cau.ac.kr/cms/FR_CON/RulesDetailView.do?MENU_ID=30&SITE_NO=2&RULES_NO=0044",
+          "original": "\t이 \t규정에서 \t사용하는 \t용어의 \t정의는 \t다음과 \t같다.\n1. \t“추정가격”이라 \t함은 \t물품·공사·용역 \t등의 \t계약을 \t체결함에 \t있어서 \t｢국가를 \t당사\n자로 \t하는 \t계약에 \t관한 \t법률｣(이하 \t“국가계약법”이라 \t한다)에 \t따른 \t예정가격이 \t결정되\n기 \t전에 \t산정한 \t가격을 \t말한다. \t<개정 \t2020.1."
+        },
+        "hongik": {
+          "status": "자료 없음",
+          "name": "홍익대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "hanyang": {
+          "status": "quoted",
+          "name": "한양대학교",
+          "ruleName": "공사계약 규정",
+          "article": "제6조",
+          "quote": " 방법)\n① 계약의 방법에는 일반경쟁계약, 제한경쟁계약, 지명경쟁계약, 수의계약 등이 있으며, 이에 관한 상세한 내용은 세칙에 따로 정한다.\n② 계약담당자는 관련부서와의 업무 협의를 통하여 품질, 공기, 경제성 등 본교에 가장 유리한 조건의 계약방법과 절차(입찰 또는 협상)를 결정하여야 한다.\n### 제6조(장기계속계약)\n다년간",
+          "quotes": [
+            " 방법)\n① 계약의 방법에는 일반경쟁계약, 제한경쟁계약, 지명경쟁계약, 수의계약 등이 있으며, 이에 관한 상세한 내용은 세칙에 따로 정한다.\n② 계약담당자는 관련부서와의 업무 협의를 통하여 품질, 공기, 경제성 등 본교에 가장 유리한 조건의 계약방법과 절차(입찰 또는 협상)를 결정하여야 한다.\n### 제6조(장기계속계약)\n다년간"
+          ],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": "2010.11.05",
+          "effectiveAt": null,
+          "url": "https://portal.hanyang.ac.kr/huas/iycy/ruleBook.do",
+          "original": " 방법)\n① 계약의 방법에는 일반경쟁계약, 제한경쟁계약, 지명경쟁계약, 수의계약 등이 있으며, 이에 관한 상세한 내용은 세칙에 따로 정한다.\n② 계약담당자는 관련부서와의 업무 협의를 통하여 품질, 공기, 경제성 등 본교에 가장 유리한 조건의 계약방법과 절차(입찰 또는 협상)를 결정하여야 한다.\n### 제6조(장기계속계약)\n다년간"
+        },
+        "skku": {
+          "status": "자료 없음",
+          "name": "성균관대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "sejong": {
+          "status": "자료 없음",
+          "name": "세종대학교",
+          "ruleName": null,
+          "article": null,
+          "quote": null,
+          "quotes": [],
+          "amountQuote": null,
+          "amountQuotes": [],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": null,
+          "url": null
+        },
+        "gachon": {
+          "status": "quoted",
+          "name": "가천대학교",
+          "ruleName": "용역계약규정",
+          "article": "제5조",
+          "quote": " 공동으로 구매하는 경우로서 주관기관이 본교가 아닌 경우 또는 주관기관이 정부·지방자치단체·공공기관인 경우\n\n9. 추정가격이 2,000만원 이하로서 다음 각 목의 어느 하나에 해당하는 경우\n\n가. 각종 시험 대비반 프로그램 및 교육 위탁 용역\n\n나. 홍보 관련 매체광고\n\n다. 의료기관의 건강검진권 ",
+          "quotes": [
+            " 공동으로 구매하는 경우로서 주관기관이 본교가 아닌 경우 또는 주관기관이 정부·지방자치단체·공공기관인 경우\n\n9. 추정가격이 2,000만원 이하로서 다음 각 목의 어느 하나에 해당하는 경우\n\n가. 각종 시험 대비반 프로그램 및 교육 위탁 용역\n\n나. 홍보 관련 매체광고\n\n다. 의료기관의 건강검진권 ",
+            "우에는 계약서의 작성을 생략하고 납품 및 시공약정서로 대체할 수 있다. (개정 2015.05.26.)\n\n   1. 계약금액이 2,000만원 이하인 용역계약 (개정 2026.08.24.)\n\n   2. 1주일 이내에 용역시행이 가능한 경우 \n\n④ 추정가격이 100만원 이하인 용역의 발주 시에는 납품약정"
+          ],
+          "amountQuote": "2,000만원",
+          "amountQuotes": [
+            "2,000만원"
+          ],
+          "teamLeader": false,
+          "revisedAt": null,
+          "effectiveAt": "2026-08-24",
+          "url": "https://www.gachon.ac.kr/kor/796/subview.do",
+          "original": " 공동으로 구매하는 경우로서 주관기관이 본교가 아닌 경우 또는 주관기관이 정부·지방자치단체·공공기관인 경우\n\n9. 추정가격이 2,000만원 이하로서 다음 각 목의 어느 하나에 해당하는 경우\n\n가. 각종 시험 대비반 프로그램 및 교육 위탁 용역\n\n나. 홍보 관련 매체광고\n\n다. 의료기관의 건강검진권 \n우에는 계약서의 작성을 생략하고 납품 및 시공약정서로 대체할 수 있다. (개정 2015.05.26.)\n\n   1. 계약금액이 2,000만원 이하인 용역계약 (개정 2026.08.24.)\n\n   2. 1주일 이내에 용역시행이 가능한 경우 \n\n④ 추정가격이 100만원 이하인 용역의 발주 시에는 납품약정"
+        }
+      }
+    }
+  ]
+}
