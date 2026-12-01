@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "builtAt": "2026-12-01T10:35:03.297Z",
+  "builtAt": "2026-12-01T12:47:24.344Z",
   "notice": "인용문은 수집 시점의 공개 원문에서 그대로 잘라 저장한 문자열입니다. 금액은 계산하거나 바꾸지 않습니다. 자료 없음은 그 조회에서 규정을 찾지 못했다는 뜻입니다.",
   "topics": [
     {
@@ -829,26 +829,67 @@
           "status": "quoted",
           "name": "서울대학교",
           "ruleName": "서울대학교 위임 전결사항 규정",
-          "article": "제3조",
-          "quote": "총장, 처ㆍ국ㆍ본부ㆍ단장, 실장, 부처장, 부본부장, 과ㆍ팀ㆍ센터장에게 결재권을 위임한다. 다만, 일상 반복되는 업무 등 신속처리를 필요로 하는 기타 사무에 대하여는 담당자에게 결재권을 위임할 수 있다. [개정 2002. 1. 7., 2017. 10. 13., 2024. 1. 1., 2024. 4. 15.]\n② 위임 전결사항은",
+          "article": "별표",
+          "quote": "◦2천만원 이하",
           "quotes": [
-            "총장, 처ㆍ국ㆍ본부ㆍ단장, 실장, 부처장, 부본부장, 과ㆍ팀ㆍ센터장에게 결재권을 위임한다. 다만, 일상 반복되는 업무 등 신속처리를 필요로 하는 기타 사무에 대하여는 담당자에게 결재권을 위임할 수 있다. [개정 2002. 1. 7., 2017. 10. 13., 2024. 1. 1., 2024. 4. 15.]\n② 위임 전결사항은"
+            "◦2천만원 이하",
+            "◦2천만원 이하",
+            "◦50만원 이하"
           ],
-          "amountQuote": null,
-          "amountQuotes": [],
-          "teamLeader": false,
+          "amountQuote": "2천만원 이하",
+          "amountQuotes": [
+            "2천만원 이하",
+            "50만원 이하"
+          ],
+          "teamLeader": true,
           "revisedAt": "2026.02.24",
           "effectiveAt": "2026-02-24",
-          "url": "https://www.law.go.kr/행정규칙/%EC%84%9C%EC%9A%B8%EB%8C%80%ED%95%99%EA%B5%90%EC%9C%84%EC%9E%84%EC%A0%84%EA%B2%B0%EC%82%AC%ED%95%AD%EA%B7%9C%EC%A0%95/(2682,20260224)",
-          "original": "총장, 처ㆍ국ㆍ본부ㆍ단장, 실장, 부처장, 부본부장, 과ㆍ팀ㆍ센터장에게 결재권을 위임한다. 다만, 일상 반복되는 업무 등 신속처리를 필요로 하는 기타 사무에 대하여는 담당자에게 결재권을 위임할 수 있다. [개정 2002. 1. 7., 2017. 10. 13., 2024. 1. 1., 2024. 4. 15.]\n② 위임 전결사항은",
+          "url": "https://www.law.go.kr/LSW/flDownload.do?flSeq=167087581",
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 머리칸 기준(전결권자) 3행",
+          "original": "◦2천만원 이하\n◦2천만원 이하\n◦50만원 이하\n◦\n◦\n◦",
           "appendix": {
-            "status": "첨부 없음",
-            "teamLeaderAmounts": 0,
-            "confirmed": 0,
+            "status": "parsed",
+            "teamLeaderAmounts": 3,
+            "confirmed": 3,
             "confirmedByLegend": 0,
-            "confirmedByHeader": 0,
+            "confirmedByHeader": 3,
             "unconfirmed": 0
-          }
+          },
+          "delegationRows": [
+            {
+              "matter": "◦2천만원 이하",
+              "amountCondition": "2천만원 이하",
+              "mark": "◦",
+              "roleHeader": "과·팀·센터장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "context": "지출 품의 > 공사",
+              "citation": "[별표 1] 공통 위임전결 구분표 https://www.law.go.kr/LSW/flDownload.do?flSeq=167087581"
+            },
+            {
+              "matter": "◦2천만원 이하",
+              "amountCondition": "2천만원 이하",
+              "mark": "◦",
+              "roleHeader": "과·팀·센터장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "context": "지출 품의 > 용역/ 제조·구매/ 기타",
+              "citation": "[별표 1] 공통 위임전결 구분표 https://www.law.go.kr/LSW/flDownload.do?flSeq=167087581"
+            },
+            {
+              "matter": "◦50만원 이하",
+              "amountCondition": "50만원 이하",
+              "mark": "◦",
+              "roleHeader": "과·팀·센터장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "context": "지출 품의 > 업무 추진비",
+              "citation": "[별표 1] 공통 위임전결 구분표 https://www.law.go.kr/LSW/flDownload.do?flSeq=167087581"
+            }
+          ]
         },
         "yonsei": {
           "status": "quoted",

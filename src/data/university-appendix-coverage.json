@@ -1,5 +1,5 @@
 {
-  "builtAt": "2026-12-01T10:35:03.296Z",
+  "builtAt": "2026-12-01T12:47:24.343Z",
   "topic": "위임전결",
   "teamLeaderRule": "팀장·실·팀장·팀(센터)장 열의 칸이 표시일 때, 같은 행 사항 칸의 금액 문장과 짝짓는다. 금액이 병합된 위 칸에만 있으면 그 칸을 그대로 인용한다. 표시의 뜻은 먼저 표 칸이나 표 주변 본문의 범례 문구(예: ○ - 결재, •(승인))를 따르고 confirmBasis=legend와 범례 원문(legendQuote)을 남긴다. 범례가 없고 팀장 열의 상위 머리칸이 전결권자이면 전결로 세고 confirmBasis=headerGroup으로 남긴다(같은 문서에서 범례 없는 기호가 한 종류일 때). 머리칸이 결재권자이거나 기안 및 전결권자이면 원문 표기만 headerGroup에 남기고 legend 미확인으로 둔다. 범례가 기안·협조·협의·보고 등이라고 한 표시는 세지 않는다.",
   "schools": [
@@ -768,25 +768,71 @@
       "key": "snu",
       "name": "서울대학교",
       "system": "lawgo",
-      "pattern": "GET https://www.law.go.kr/DRF/",
+      "pattern": "GET https://www.law.go.kr/DRF/lawService.do target=school → GET /LSW/flDownload.do?flSeq=",
       "ruleName": "서울대학교 위임 전결사항 규정",
       "formats": [
-        "xml"
+        "hwp"
       ],
       "public": false,
-      "status": "첨부 없음",
+      "status": "parsed",
       "code": null,
-      "files": 0,
-      "teamLeaderAmounts": 0,
-      "tableRows": 0,
-      "confirmed": 0,
+      "files": 2,
+      "teamLeaderAmounts": 3,
+      "tableRows": 3,
+      "confirmed": 3,
       "confirmedByLegend": 0,
-      "confirmedByHeader": 0,
+      "confirmedByHeader": 3,
       "unconfirmed": 0,
       "underOtherHeader": 0,
-      "rows": [],
-      "sample": null,
-      "note": "OC 키가 없으면 원문 첨부를 받지 않는다."
+      "rows": [
+        {
+          "matter": "◦2천만원 이하",
+          "amountCondition": "2천만원 이하",
+          "mark": "◦",
+          "roleHeader": "과·팀·센터장",
+          "legend": "전결",
+          "confirmBasis": "headerGroup",
+          "headerGroup": "전결권자",
+          "context": "지출 품의 > 공사",
+          "citation": "[별표 1] 공통 위임전결 구분표 https://www.law.go.kr/LSW/flDownload.do?flSeq=167087581"
+        },
+        {
+          "matter": "◦2천만원 이하",
+          "amountCondition": "2천만원 이하",
+          "mark": "◦",
+          "roleHeader": "과·팀·센터장",
+          "legend": "전결",
+          "confirmBasis": "headerGroup",
+          "headerGroup": "전결권자",
+          "context": "지출 품의 > 용역/ 제조·구매/ 기타",
+          "citation": "[별표 1] 공통 위임전결 구분표 https://www.law.go.kr/LSW/flDownload.do?flSeq=167087581"
+        },
+        {
+          "matter": "◦50만원 이하",
+          "amountCondition": "50만원 이하",
+          "mark": "◦",
+          "roleHeader": "과·팀·센터장",
+          "legend": "전결",
+          "confirmBasis": "headerGroup",
+          "headerGroup": "전결권자",
+          "context": "지출 품의 > 업무 추진비",
+          "citation": "[별표 1] 공통 위임전결 구분표 https://www.law.go.kr/LSW/flDownload.do?flSeq=167087581"
+        }
+      ],
+      "sample": {
+        "matter": "◦2천만원 이하",
+        "quote": "◦2천만원 이하",
+        "amountQuote": "2천만원",
+        "amountCondition": "2천만원 이하",
+        "mark": "◦",
+        "roleHeader": "과·팀·센터장",
+        "legend": "전결",
+        "confirmBasis": "headerGroup",
+        "citation": "[별표 1] 공통 위임전결 구분표 https://www.law.go.kr/LSW/flDownload.do?flSeq=167087581",
+        "article": "별표",
+        "url": "https://www.law.go.kr/LSW/flDownload.do?flSeq=167087581"
+      },
+      "note": "규정 본문 응답의 별표서식파일링크로 별표 파일을 받는다. OC 키가 없으면 본문 조회부터 되지 않는다."
     },
     {
       "key": "yonsei",
@@ -1144,11 +1190,11 @@
       "note": null
     }
   ],
-  "teamLeaderSchools": 10,
+  "teamLeaderSchools": 11,
   "totals": {
-    "rows": 47,
+    "rows": 50,
     "confirmedByLegend": 9,
-    "confirmedByHeader": 37,
+    "confirmedByHeader": 40,
     "unconfirmed": 1
   }
 }

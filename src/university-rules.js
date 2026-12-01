@@ -48,7 +48,9 @@ const SOURCES = Object.freeze([
     documentPath: /^\/file-en\/ruledata\/\d{1,9}_[1-5]\.(?:hwp|pdf)$/ },
   { key: 'ewha', name: '이화여자대학교', origin: 'https://www.ewha.ac.kr', mode: 'adapter', adapter: 'ewha_html', pathPrefixes: ['/ewha/intro/rules.do'] },
   // 서울대(국립): 국가법령정보센터 DRF 학칙 채널. 운영자 OC 키(DONGGUK_LAWGO_OC) 필요.
-  { key: 'snu', name: '서울대학교', origin: 'https://www.law.go.kr', mode: 'adapter', adapter: 'lawgo_school', institution: '서울대학교', pathPrefixes: ['/DRF/'] },
+  // 별표 파일은 본문 응답의 별표서식파일링크(/LSW/flDownload.do?flSeq=숫자)로만 받는다. 이 경로에는 키를 붙이지 않는다.
+  { key: 'snu', name: '서울대학교', origin: 'https://www.law.go.kr', mode: 'adapter', adapter: 'lawgo_school', institution: '서울대학교', pathPrefixes: ['/DRF/', '/LSW/flDownload.do?flSeq='],
+    documentPath: /^\/LSW\/flDownload\.do\?flSeq=\d{1,12}$/ },
   { key: 'yonsei', name: '연세대학교', origin: 'https://rules.yonsei.ac.kr', mode: 'adapter', adapter: 'nextjs_rsc', pathPrefixes: ['/regulations'] },
   { key: 'cau', name: '중앙대학교', origin: 'https://www.cau.ac.kr', mode: 'adapter', adapter: 'cau_pdf', pathPrefixes: ['/ajax/FR_SVC/', '/cms/FR_CON/', '/ajaxFile/FR_SVC/'] },
   // 아래 5곳은 2026-11-25 공개 접근 확인(로그인·쿠키 없음). documentPath는 내려받을 수 있는 문서 경로,
@@ -400,7 +402,22 @@ function xmlField(block, tag) {
 const ymdDot = v => /^\d{8}$/.test(v) ? `${v.slice(0, 4)}.${v.slice(4, 6)}.${v.slice(6, 8)}` : (v || null);
 const ymdIso = v => /^\d{8}$/.test(v) ? `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}` : null;
 
-async function loadLawgoSchool(source, topic, terms, client, signal, spec = {}) {
+// 법령정보 본문 응답의 <별표단위>: 별표 번호·제목과 파일 링크. 링크는 같은 사이트의 정해진 꼴만 받는다.
+function lawgoAppendixFiles(xml) {
+  const files = [];
+  for (const unit of String(xml || '').matchAll(/<별표단위(?=[\s>])[^>]*>([\s\S]*?)<\/별표단위>/g)) {
+    const link = xmlField(unit[1], '별표서식파일링크') || xmlField(unit[1], '별표서식PDF파일링크');
+    if (!/^\/LSW\/flDownload\.do\?flSeq=\d{1,12}$/.test(link)) continue;
+    const kind = xmlField(unit[1], '별표구분') || '별표';
+    const number = Number(xmlField(unit[1], '별표번호')) || 0, branch = Number(xmlField(unit[1], '별표가지번호')) || 0;
+    const label = `[${kind}${number ? ' ' + number : ''}${branch ? '의' + branch : ''}]`;
+    if (files.some(file => file.path === link)) continue;
+    files.push({ path: link, name: `${label} ${xmlField(unit[1], '별표제목')}`.trim().slice(0, 200) });
+  }
+  return files.slice(0, 4);
+}
+
+async function loadLawgoSchool(source, topic, terms, client, signal, spec = {}, deps = {}) {
   const maxRules = ruleLimit(spec);
   const oc = String(process.env.DONGGUK_LAWGO_OC || source.oc || '').trim();
   if (!oc) throw error('LAWGO_OC_NOT_CONFIGURED');
@@ -441,7 +458,29 @@ async function loadLawgoSchool(source, topic, terms, client, signal, spec = {}) 
       if (!listArticleBlocks(markdown).length) throw error('UPSTREAM_FORMAT_CHANGED');
       const nm = hit.title.replace(/\s+/g, '');
       const promul = xmlField(xml, '발령일자') || hit.promulgated, num = xmlField(xml, '발령번호');
+      // 별표는 본문 응답에 파일 링크로만 온다. 별표 칸을 인용하는 주제에서 그 파일을 받아 같은 별표 판독기로 읽는다.
+      const appendixFiles = [];
+      if (spec.retainAppendixText) {
+        for (const file of lawgoAppendixFiles(xml)) {
+          const url = source.origin + file.path;
+          try {
+            if (signal?.aborted) throw error('TOTAL_TIMEOUT');
+            const buffer = await client.request(source, file.path, undefined, 20000, signal, { binary: true, formats: ['appendix'] });
+            const parsed = await require('./university-appendices').parseAppendixBuffer(buffer, {
+              parseHwp: deps.parseHwp || (bytes => require('./hwp-evidence.js').parseOriginalEvidence(bytes)),
+              extractPdf: deps.extractPdf || ((bytes, opts) => require('./pdf-text.js').extractPdfText(bytes, { ...(opts || {}), signal })),
+            });
+            appendixFiles.push({ ...parsed, url, fileName: file.name });
+          } catch (e) {
+            const code = safeCode(e);
+            if (['TOTAL_TIMEOUT', 'ACCESS_DENIED', 'SESSION_REQUIRED'].includes(code)) throw e;
+            appendixFiles.push({ status: '조회 실패', code, amounts: [], url, fileName: file.name });
+          }
+        }
+      }
+      const appendixText = appendixFiles.map(file => file.text).filter(Boolean).join('\n');
       rules.push({ title: hit.title, lawId: Number(hit.id) || hit.id, historyId: 0, markdown,
+        ...(appendixText ? { sourceText: appendixText } : {}), ...(appendixFiles.length ? { appendixFiles } : {}),
         url: num && promul ? `${source.origin}/행정규칙/${encodeURIComponent(nm)}/(${num},${promul})` : `${source.origin}/행정규칙/${encodeURIComponent(nm)}`,
         revisedAt: ymdDot(hit.promulgated), effectiveAt: ymdIso(hit.enforced), effectiveSource: hit.enforced ? 'lawgo_list' : null });
     } catch (e) {
