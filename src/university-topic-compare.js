@@ -155,7 +155,10 @@ function pickLiveRow(source, result, profile, topic, terms, spec) {
   }
   if (profile) {
     const ranked = result.rules.map(rule => {
-      const amounts = bodiesOf(rule).flatMap(text => groundedQuotes(text, profile));
+      const fromAppendix = profile.id === 'delegation_amount'
+        ? (rule.appendixFiles || []).flatMap(file => (file.amounts || []).map(item => ({ ...item, url: file.url || rule.url, at: 0, teamLeader: true })))
+        : [];
+      const amounts = fromAppendix.length ? fromAppendix : bodiesOf(rule).flatMap(text => groundedQuotes(text, profile));
       const sentence = amounts.length ? null : bodiesOf(rule).map(text => sentenceQuote(text, profile)).find(Boolean) || null;
       const title = String(rule.title || '');
       if (profile.titleReject?.test(title)) return { rule, amounts: [], sentence: null, titleHit: false, score: 0 };
@@ -188,8 +191,9 @@ function pickLiveRow(source, result, profile, topic, terms, spec) {
       teamLeader: profile.id === 'delegation_amount' && Boolean(chosen.teamLeader && chosen.amountQuote),
       revisedAt: best.rule.revisedAt || null,
       effectiveAt: best.rule.effectiveAt || null,
-      url: best.rule.url || null,
+      url: chosen.url || best.rule.url || null,
       original: quotes.join('\n'),
+      ...(best.rule.appendixFiles?.some(file => file.status === 'OCR needed') ? { note: 'OCR needed' } : {}),
     };
   }
   const selected = selectArticles(result.rules, terms, 2, spec.titleHints, spec.frame, topic);
