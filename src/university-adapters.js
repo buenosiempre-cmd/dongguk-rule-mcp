@@ -188,13 +188,31 @@ async function loadHanyang(source, topic, terms, client, signal, spec, { rankByT
       if (signal?.aborted) throw error('TOTAL_TIMEOUT');
       const rows = hanyangRows(await client.request(source, `${HANYANG_VIEW}${hit.code}&searchStr=`, '{}', 15000, signal), 'DS_SMGHGJ02TTM01');
       const { markdown, unread, imagesOmitted, tables, tailExcluded, sourceText } = hanyangMarkdown(rows, spec.retainAppendixText ? { retainAppendixText: true } : {});
+      let appendixFiles = [];
+      if (spec.retainAppendixText) {
+        const appendices = require('./university-appendices');
+        for (const file of appendices.hanyangAppendixFiles(rows)) {
+          const path = appendices.hanyangAppendixPath(file);
+          try {
+            const buffer = await appendices.downloadHanyangAppendix(source.origin + path);
+            const parsed = await appendices.parseAppendixBuffer(buffer, {
+              parseHwp: bytes => require('./hwp-evidence.js').parseOriginalEvidence(bytes),
+              extractPdf: bytes => require('./pdf-text.js').extractPdfText(bytes),
+            });
+            appendixFiles.push({ ...parsed, url: source.origin + path, fileName: file.name });
+          } catch (e) {
+            appendixFiles.push({ status: '조회 실패', code: safeCode(e), amounts: [], url: source.origin + path, fileName: file.name });
+          }
+        }
+      }
       failures.push(...unreadFailures(Number(hit.code), unread));
       if (!listArticleBlocks(markdown).length) {
         if (unread.length) continue;
         throw error(tailExcluded || tables ? 'ARTICLE_TEXT_UNAVAILABLE' : 'UPSTREAM_FORMAT_CHANGED');
       }
       const effectiveAt = latestAddendaEffective(markdown);
-      rules.push({ title: hit.title, lawId: Number(hit.code), historyId: hit.revised ? Number(hit.revised) : 0, markdown, ...(sourceText ? { sourceText } : {}),
+      const appendixText = appendixFiles.map(file => file.text).filter(Boolean).join('\n');
+      rules.push({ title: hit.title, lawId: Number(hit.code), historyId: hit.revised ? Number(hit.revised) : 0, markdown, ...(sourceText || appendixText ? { sourceText: [sourceText, appendixText].filter(Boolean).join('\n') } : {}), ...(appendixFiles.length ? { appendixFiles } : {}),
         ...(unread.length ? { unreadArticles: unread } : {}), ...(tables ? { tablesOmitted: tables } : {}), ...(imagesOmitted ? { imagesOmitted } : {}),
         url: `${source.origin}/huas/iycy/ruleBook.do`, revisedAt: hit.revised ? dotDate(hit.revised.slice(0, 4), hit.revised.slice(4, 6), hit.revised.slice(6, 8)) : null,
         effectiveAt: effectiveAt || null, effectiveSource: effectiveAt ? 'addenda' : null });

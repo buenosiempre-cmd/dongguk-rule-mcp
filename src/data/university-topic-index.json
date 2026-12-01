@@ -30,7 +30,15 @@
           "revisedAt": "2026.11.12",
           "effectiveAt": "2026-12-01",
           "url": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=103&SEQ_HISTORY=3794",
-          "original": "위임전결규정\n\n### 제1조(목적)이 규정은 동국대학교(이하 “본교”라 한다) 「사무분장규정」 제4조에 따라 직위별로 위임되는 문서결재의 종류와 범위를 규정함을 목적으로 한다.(2007.3.28., 2026.3.18.. 개정)\n\n### 제2조(WISE캠퍼스)"
+          "original": "위임전결규정\n\n### 제1조(목적)이 규정은 동국대학교(이하 “본교”라 한다) 「사무분장규정」 제4조에 따라 직위별로 위임되는 문서결재의 종류와 범위를 규정함을 목적으로 한다.(2007.3.28., 2026.3.18.. 개정)\n\n### 제2조(WISE캠퍼스)",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "hwp"
+            ],
+            "teamLeaderAmounts": 0
+          },
+          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
         },
         "korea": {
           "status": "자료 없음",
@@ -45,7 +53,16 @@
           "revisedAt": null,
           "effectiveAt": null,
           "url": null,
-          "note": "공개 목록에서 찾지 못했습니다. 비공개 규정은 확인하지 않았습니다."
+          "note": "공개 목록에서 찾지 못했습니다. 비공개 규정은 확인하지 않았습니다.",
+          "appendix": {
+            "status": "자료 없음",
+            "formats": [
+              "hwp"
+            ],
+            "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+            "public": false,
+            "teamLeaderAmounts": 0
+          }
         },
         "uos": {
           "status": "quoted",
@@ -62,7 +79,17 @@
           "revisedAt": null,
           "effectiveAt": null,
           "url": "http://rule.uos.ac.kr/lmxsrv/law/lawFullView.srv?SEQ=153&SEQ_HISTORY=2052",
-          "original": "  \n                           \n\t\t\t\t\t제8조(전결권자의 책임)\n\t\t\t\t\n                         \n                       \n\n\t\t\t\n\t\t\t\t별표서식\n\t\t\t\n\t\t\t\n\t\t\t\t\t\n\t\t\t\t\t\t\n               \t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t0000_"
+          "original": "  \n                           \n\t\t\t\t\t제8조(전결권자의 책임)\n\t\t\t\t\n                         \n                       \n\n\t\t\t\n\t\t\t\t별표서식\n\t\t\t\n\t\t\t\n\t\t\t\t\t\n\t\t\t\t\t\t\n               \t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t0000_",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "hwp"
+            ],
+            "pattern": "POST /lmxsrv/fileDown.srv FILE_SEQ FILE_TYPE=attach|ori",
+            "public": true,
+            "teamLeaderAmounts": 0
+          },
+          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
         },
         "konkuk": {
           "status": "quoted",
@@ -83,7 +110,16 @@
           "revisedAt": null,
           "effectiveAt": null,
           "url": "https://rule.konkuk.ac.kr/lmxsrv/law/lawFullView.do?SEQ=129&SEQ_HISTORY=3599",
-          "original": "2.3.1.)\n1. 소속직원의 특근, 외출, 조퇴, 국내출장 승인 및 휴가의 허가\n2. 소속직원의 업무분장 및 근무감독\n3. 500만원 이하의 예산집행(개정 2004.3.2, 2014.1.27., 2021.1.21.)\n4. 문서 분류ㆍ통제 및 보관\n5. 산하기관 서류 보완\n6. 법인 및 산하기관\n5.9.1.)\n1. 소속직원의 특근, 외출, 조퇴, 국내출장 승인 및 휴가의 허가\n2. 소속직원의 업무분장 및 근무감독\n3. 500만원 이하의 예산집행(개정 2021.1.21.)\n4. 문서 접수ㆍ분류ㆍ통제 및 보관\n5. 교직원의 인사기록카드 보관ㆍ관리\n6. 각종 대장 정리\n7. 소속직원 전력조회"
+          "original": "2.3.1.)\n1. 소속직원의 특근, 외출, 조퇴, 국내출장 승인 및 휴가의 허가\n2. 소속직원의 업무분장 및 근무감독\n3. 500만원 이하의 예산집행(개정 2004.3.2, 2014.1.27., 2021.1.21.)\n4. 문서 분류ㆍ통제 및 보관\n5. 산하기관 서류 보완\n6. 법인 및 산하기관\n5.9.1.)\n1. 소속직원의 특근, 외출, 조퇴, 국내출장 승인 및 휴가의 허가\n2. 소속직원의 업무분장 및 근무감독\n3. 500만원 이하의 예산집행(개정 2021.1.21.)\n4. 문서 접수ㆍ분류ㆍ통제 및 보관\n5. 교직원의 인사기록카드 보관ㆍ관리\n6. 각종 대장 정리\n7. 소속직원 전력조회",
+          "appendix": {
+            "status": "첨부 없음",
+            "formats": [
+              "hwp"
+            ],
+            "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+            "public": true,
+            "teamLeaderAmounts": 0
+          }
         },
         "kookmin": {
           "status": "quoted",
@@ -100,7 +136,17 @@
           "revisedAt": null,
           "effectiveAt": "2026-09-30",
           "url": "https://rule.kookmin.ac.kr/lmxsrv/law/lawFullView.do?SEQ=272&SEQ_HISTORY=2676",
-          "original": "능률을 도모하고 업무처리의 신속을 기함을 목적으로 한다.\n### 제2조(결재권자의 내부위임)\n결재문서는 그 중요도에 따라 이를 각급 보조기관에 결재권을 내부 위임한다.\n### 제3조(책임)\n전결권자는 그 집행권한을 위임한 총장에 대하여 전결사항에 대한 책임을 진다.\n### 제4조(중요사항)\n전결권자는 전결사항이라 할지라도 특히"
+          "original": "능률을 도모하고 업무처리의 신속을 기함을 목적으로 한다.\n### 제2조(결재권자의 내부위임)\n결재문서는 그 중요도에 따라 이를 각급 보조기관에 결재권을 내부 위임한다.\n### 제3조(책임)\n전결권자는 그 집행권한을 위임한 총장에 대하여 전결사항에 대한 책임을 진다.\n### 제4조(중요사항)\n전결권자는 전결사항이라 할지라도 특히",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "hwp"
+            ],
+            "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+            "public": true,
+            "teamLeaderAmounts": 0
+          },
+          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
         },
         "ssu": {
           "status": "quoted",
@@ -117,7 +163,17 @@
           "revisedAt": null,
           "effectiveAt": null,
           "url": "http://rule.ssu.ac.kr/lmxsrv/law/lawFullView.do?SEQ=62&SEQ_HISTORY=2522",
-          "original": "지서식다운로드\n\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t[별표 2] 팀 담당업무별 위임전결사항.hwp \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t  \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n"
+          "original": "지서식다운로드\n\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t[별표 2] 팀 담당업무별 위임전결사항.hwp \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t  \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "hwp"
+            ],
+            "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+            "public": true,
+            "teamLeaderAmounts": 0
+          },
+          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
         },
         "khu": {
           "status": "quoted",
@@ -134,7 +190,17 @@
           "revisedAt": null,
           "effectiveAt": "2026-11-02",
           "url": "https://rule.khu.ac.kr/lmxsrv/law/lawFullView.do?SEQ=78&SEQ_HISTORY=2141",
-          "original": "\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t 제5조(전결권한의 대행)\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\n\n\t\t\t\t\t\t\t조항\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t "
+          "original": "\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t 제5조(전결권한의 대행)\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\n\n\t\t\t\t\t\t\t조항\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t ",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "hwp"
+            ],
+            "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+            "public": true,
+            "teamLeaderAmounts": 0
+          },
+          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
         },
         "sookmyung": {
           "status": "unavailable",
@@ -149,7 +215,17 @@
           "revisedAt": null,
           "effectiveAt": null,
           "url": null,
-          "code": "UPSTREAM_UNAVAILABLE"
+          "code": "UPSTREAM_UNAVAILABLE",
+          "appendix": {
+            "status": "조회 실패",
+            "formats": [
+              "hwp"
+            ],
+            "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+            "public": true,
+            "teamLeaderAmounts": 0
+          },
+          "note": "별표 파일 조회 실패 (UPSTREAM_UNAVAILABLE)"
         },
         "kw": {
           "status": "quoted",
@@ -166,7 +242,17 @@
           "revisedAt": null,
           "effectiveAt": "2026-10-28",
           "url": "https://rule.kw.ac.kr/lmxsrv/law/lawFullView.do?SEQ=38&SEQ_HISTORY=679",
-          "original": "                             [별표 1] 부서별 위임전결표.hwp\n                                    \n                                        \n                                    \n                   "
+          "original": "                             [별표 1] 부서별 위임전결표.hwp\n                                    \n                                        \n                                    \n                   ",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "hwp"
+            ],
+            "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+            "public": true,
+            "teamLeaderAmounts": 0
+          },
+          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
         },
         "mju": {
           "status": "quoted",
@@ -183,7 +269,17 @@
           "revisedAt": null,
           "effectiveAt": "2026-10-01",
           "url": "https://law.mju.ac.kr/lmxsrv/law/lawFullView.do?SEQ=107&SEQ_HISTORY=2471",
-          "original": "(원) 및 부속기관, 부설교육기관의 제반 문서 결재에 관한 직무권한 및 위임전결 사항과 그 절차를 정하여 행정의 능률을 도모하고 업무처리의 신속을 규정함을 목적으로 한다.\n### 제 2 조 (적용)\n본부와 각 대학(원) 및 부속기관, 부설교육기관은 별도 규정이 없는 한 이 규정이 정하는 바에 의한다.\n### 제 3 조 (책임)\n"
+          "original": "(원) 및 부속기관, 부설교육기관의 제반 문서 결재에 관한 직무권한 및 위임전결 사항과 그 절차를 정하여 행정의 능률을 도모하고 업무처리의 신속을 규정함을 목적으로 한다.\n### 제 2 조 (적용)\n본부와 각 대학(원) 및 부속기관, 부설교육기관은 별도 규정이 없는 한 이 규정이 정하는 바에 의한다.\n### 제 3 조 (책임)\n",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "hwp"
+            ],
+            "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+            "public": true,
+            "teamLeaderAmounts": 0
+          },
+          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
         },
         "sogang": {
           "status": "unavailable",
@@ -198,7 +294,17 @@
           "revisedAt": null,
           "effectiveAt": null,
           "url": null,
-          "code": "UPSTREAM_FORMAT_CHANGED"
+          "code": "UPSTREAM_FORMAT_CHANGED",
+          "appendix": {
+            "status": "조회 실패",
+            "formats": [
+              "html"
+            ],
+            "pattern": "GET /api/api/v1/mainEn/rule/searchRuleData title=",
+            "public": true,
+            "teamLeaderAmounts": 0
+          },
+          "note": "별표 파일 조회 실패 (UPSTREAM_FORMAT_CHANGED)"
         },
         "ewha": {
           "status": "quoted",
@@ -215,7 +321,16 @@
           "revisedAt": null,
           "effectiveAt": null,
           "url": "https://www.ewha.ac.kr/ewha/intro/rules.do?mode=view-rule&srRuleCd1=996&srRuleCd2=1881",
-          "original": "무처리의 신속을 기함을 목적으로 한다.\n### 제2조(적용범위) 본교의 위임전결에 관하여 따로 규정한 경우를 제외하고는 이 규정에 따른다. 다만, 의료원, 산학협력단, 부속학교 및 병설학교의 위임전결에 관해서는 각각 별도로 정한다. <개정 2009.10.12.>\n### 제3조(위임전결 사항) ① 각 기관의 부서별 위임전결 사항은"
+          "original": "무처리의 신속을 기함을 목적으로 한다.\n### 제2조(적용범위) 본교의 위임전결에 관하여 따로 규정한 경우를 제외하고는 이 규정에 따른다. 다만, 의료원, 산학협력단, 부속학교 및 병설학교의 위임전결에 관해서는 각각 별도로 정한다. <개정 2009.10.12.>\n### 제3조(위임전결 사항) ① 각 기관의 부서별 위임전결 사항은",
+          "appendix": {
+            "status": "첨부 없음",
+            "formats": [
+              "html"
+            ],
+            "pattern": "GET /ewha/intro/rules.do",
+            "public": true,
+            "teamLeaderAmounts": 0
+          }
         },
         "snu": {
           "status": "unavailable",
@@ -230,7 +345,17 @@
           "revisedAt": null,
           "effectiveAt": null,
           "url": null,
-          "code": "LAWGO_OC_NOT_CONFIGURED"
+          "code": "LAWGO_OC_NOT_CONFIGURED",
+          "appendix": {
+            "status": "조회 실패",
+            "formats": [
+              "xml"
+            ],
+            "pattern": "GET https://www.law.go.kr/DRF/",
+            "public": false,
+            "teamLeaderAmounts": 0
+          },
+          "note": "별표 파일 조회 실패 (LAWGO_OC_NOT_CONFIGURED)"
         },
         "yonsei": {
           "status": "quoted",
@@ -247,7 +372,16 @@
           "revisedAt": "2026.09.18",
           "effectiveAt": null,
           "url": "https://rules.yonsei.ac.kr/regulations/b95e41a2-477e-4e48-8434-2e92c97008f1",
-          "original": "위임전결규정\n제정일: 1987.03.01\n개정일: 2026.09.18\n담당부서: 기획실 기획팀\n담당번호: 02-2123-2051\n### 제1조 (목적)\n이 규정은 연세대학교(이하 \"본교\"라 한다)의 문서결재 및 업무처리에 있어서의 위임전결에 관한 사항을 규정"
+          "original": "위임전결규정\n제정일: 1987.03.01\n개정일: 2026.09.18\n담당부서: 기획실 기획팀\n담당번호: 02-2123-2051\n### 제1조 (목적)\n이 규정은 연세대학교(이하 \"본교\"라 한다)의 문서결재 및 업무처리에 있어서의 위임전결에 관한 사항을 규정",
+          "appendix": {
+            "status": "첨부 없음",
+            "formats": [
+              "html"
+            ],
+            "pattern": "GET /regulations",
+            "public": true,
+            "teamLeaderAmounts": 0
+          }
         },
         "cau": {
           "status": "quoted",
@@ -264,7 +398,17 @@
           "revisedAt": "2026.08.20",
           "effectiveAt": null,
           "url": "https://www.cau.ac.kr/cms/FR_CON/RulesDetailView.do?MENU_ID=30&SITE_NO=2&RULES_NO=0011",
-          "original": "- \t1 \t-\n3-4 \t위임전결 \t규정\n1988. \t7. \t1. \t제정\n2026. \t8. \t20. \t개정\n주무부서 \t: \t기획처 \t기획팀\n제1조(목적) \t이 \t규정은 \t중앙대학교(이하 \t“본 \t대학교”라 \t한다)의 \t제반문서 \t결재에 \t관한\n전결사항과 \t그 \t절차를 \t정하여 \t행정"
+          "original": "- \t1 \t-\n3-4 \t위임전결 \t규정\n1988. \t7. \t1. \t제정\n2026. \t8. \t20. \t개정\n주무부서 \t: \t기획처 \t기획팀\n제1조(목적) \t이 \t규정은 \t중앙대학교(이하 \t“본 \t대학교”라 \t한다)의 \t제반문서 \t결재에 \t관한\n전결사항과 \t그 \t절차를 \t정하여 \t행정",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "PDF 텍스트 레이어"
+            ],
+            "pattern": "GET /ajaxFile/FR_SVC/CampusRulePDFDownload2.do?FILE_PATH=&FILE_NM=",
+            "public": true,
+            "teamLeaderAmounts": 0
+          },
+          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
         },
         "hongik": {
           "status": "quoted",
@@ -281,7 +425,17 @@
           "revisedAt": null,
           "effectiveAt": "2021-03-01",
           "url": "https://www.hongik.ac.kr/kr/introduction/regulations-book.do?mode=list&srCategoryId=123&srSearchKey=&srSearchVal=",
-          "original": "홍익대학교(이하 ‘본교’라 한다)의 문서 결재 및 업무 처리에 있어서의 위임전결에 관한 사항을 규정함으로써 업무의 책임과 권한을 분명히 하고, 업무처리의 신속성과 능률성을 높임에 있다.\n### 제2조(적용범위) 위임전결 사항에 관하여는 따로 정한 특별한 규정이 있는 경우를 제외하고는 이 규정이 정하는 바에 따른다.\n### 제3조"
+          "original": "홍익대학교(이하 ‘본교’라 한다)의 문서 결재 및 업무 처리에 있어서의 위임전결에 관한 사항을 규정함으로써 업무의 책임과 권한을 분명히 하고, 업무처리의 신속성과 능률성을 높임에 있다.\n### 제2조(적용범위) 위임전결 사항에 관하여는 따로 정한 특별한 규정이 있는 경우를 제외하고는 이 규정이 정하는 바에 따른다.\n### 제3조",
+          "appendix": {
+            "status": "첨부 없음",
+            "formats": [
+              "html",
+              "image"
+            ],
+            "pattern": "GET /kr/introduction/regulations-book.do?mode=list&srCategoryId=",
+            "public": true,
+            "teamLeaderAmounts": 0
+          }
         },
         "hanyang": {
           "status": "quoted",
@@ -298,7 +452,17 @@
           "revisedAt": "2026.08.31",
           "effectiveAt": null,
           "url": "https://portal.hanyang.ac.kr/huas/iycy/ruleBook.do",
-          "original": "의 한계를 정함을 목적으로 한다.\n### 제2조(위임 및 전결사항)\n① 위임전결 사항은 별표와 같다. <개정 2024.10.31., 2024.12.30., 2025.05.23., 2025.09.01., 2025.12.08.>\n② 별표에 규정되지 아니한 사항이라도 명백히 경미한 사항은 이 규정에 준하여 전결할 수 있다.\n③ 전결사"
+          "original": "의 한계를 정함을 목적으로 한다.\n### 제2조(위임 및 전결사항)\n① 위임전결 사항은 별표와 같다. <개정 2024.10.31., 2024.12.30., 2025.05.23., 2025.09.01., 2025.12.08.>\n② 별표에 규정되지 아니한 사항이라도 명백히 경미한 사항은 이 규정에 준하여 전결할 수 있다.\n③ 전결사",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "xlsx"
+            ],
+            "pattern": "GET /huas/iycy/findGyujeongFile.do?strFileMasterNo=&strFileNo=",
+            "public": true,
+            "teamLeaderAmounts": 0
+          },
+          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
         },
         "skku": {
           "status": "quoted",
@@ -315,7 +479,17 @@
           "revisedAt": "2025.01.01",
           "effectiveAt": "2025-01-01",
           "url": "https://www.skku.edu/state/current/current_rulebook.do?mode=view&articleNo=136352",
-          "original": "위임전결 \t규정\n제1조(목적) \t이 \t규정은 \t성균관대학교 \t각 \t기관의 \t제반 \t문서결재에 \t관한 \t전결사항과 \t업무처리에 \t관한 \t사항을\n정하여 \t책임행정체제의 \t확립을 \t기하고, \t행정의 \t능률을 \t도모하며 \t업무처리의 \t신속을 \t기함을 \t목적으로 \t한"
+          "original": "위임전결 \t규정\n제1조(목적) \t이 \t규정은 \t성균관대학교 \t각 \t기관의 \t제반 \t문서결재에 \t관한 \t전결사항과 \t업무처리에 \t관한 \t사항을\n정하여 \t책임행정체제의 \t확립을 \t기하고, \t행정의 \t능률을 \t도모하며 \t업무처리의 \t신속을 \t기함을 \t목적으로 \t한",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "PDF 텍스트 레이어"
+            ],
+            "pattern": "GET /state/current/current_rulebook.do?mode=download&articleNo=&attachNo=",
+            "public": true,
+            "teamLeaderAmounts": 0
+          },
+          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
         },
         "sejong": {
           "status": "quoted",
@@ -332,7 +506,17 @@
           "revisedAt": null,
           "effectiveAt": "2026-03-24",
           "url": "https://www.sejong.ac.kr/kor/intro/regulation-overview.do",
-          "original": "- \t1 \t-\n위임전결 \t규정\n제정 \t1979. \t3. \t1.\n제1조(목적) \t이 \t규정은 \t세종대학교(이하 \t“대학교”라 \t한다)의 \t모든 \t행정업무 \t및 \t공문서에 \t대한 \t총장의 \t결\n재권한의 \t일부를 \t위임하여 \t업무처리의 \t간소화와 \t능률향상을 \t기하고 \t직위별 "
+          "original": "- \t1 \t-\n위임전결 \t규정\n제정 \t1979. \t3. \t1.\n제1조(목적) \t이 \t규정은 \t세종대학교(이하 \t“대학교”라 \t한다)의 \t모든 \t행정업무 \t및 \t공문서에 \t대한 \t총장의 \t결\n재권한의 \t일부를 \t위임하여 \t업무처리의 \t간소화와 \t능률향상을 \t기하고 \t직위별 ",
+          "appendix": {
+            "status": "parsed",
+            "formats": [
+              "PDF 텍스트 레이어"
+            ],
+            "pattern": "GET /app/board/regulations/pdf/{id}_M.do",
+            "public": true,
+            "teamLeaderAmounts": 0
+          },
+          "note": "별표를 읽었습니다. 팀장 열이나 팀장 칸에는 금액이 없습니다."
         },
         "gachon": {
           "status": "unavailable",
@@ -347,7 +531,18 @@
           "revisedAt": null,
           "effectiveAt": null,
           "url": null,
-          "code": "UPSTREAM_FORMAT_CHANGED"
+          "code": "UPSTREAM_FORMAT_CHANGED",
+          "appendix": {
+            "status": "조회 실패",
+            "formats": [
+              "pdf",
+              "hwp"
+            ],
+            "pattern": "GET /regltn/kor/2/{seq}/download",
+            "public": true,
+            "teamLeaderAmounts": 0
+          },
+          "note": "별표 파일 조회 실패 (UPSTREAM_FORMAT_CHANGED)"
         }
       }
     },

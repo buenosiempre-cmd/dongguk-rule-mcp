@@ -1,0 +1,321 @@
+{
+  "builtAt": "2026-12-01T06:28:50.526Z",
+  "topic": "위임전결",
+  "teamLeaderRule": "금액 칸이 팀장 열이거나 그 칸 안에 팀장과 금액이 함께 있을 때만 팀장 금액이다. 옆 칸 금액을 옮기지 않는다.",
+  "schools": [
+    {
+      "key": "dongguk",
+      "name": "동국대학교",
+      "formats": [
+        "hwp"
+      ],
+      "status": "parsed",
+      "code": null,
+      "files": 2,
+      "teamLeaderAmounts": 0,
+      "sample": null,
+      "note": null
+    },
+    {
+      "key": "korea",
+      "name": "고려대학교",
+      "system": "lawmaster",
+      "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+      "formats": [
+        "hwp"
+      ],
+      "public": false,
+      "status": "자료 없음",
+      "code": null,
+      "files": 0,
+      "teamLeaderAmounts": 0,
+      "sample": null,
+      "note": "로그인 없이 열리는 분류 목록에는 위임전결 원문 첨부가 없다."
+    },
+    {
+      "key": "uos",
+      "name": "서울시립대학교",
+      "system": "lawmaster",
+      "pattern": "POST /lmxsrv/fileDown.srv FILE_SEQ FILE_TYPE=attach|ori",
+      "formats": [
+        "hwp"
+      ],
+      "public": true,
+      "status": "parsed",
+      "code": null,
+      "files": 1,
+      "teamLeaderAmounts": 0,
+      "sample": null,
+      "note": null
+    },
+    {
+      "key": "konkuk",
+      "name": "건국대학교",
+      "system": "lawmaster",
+      "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+      "formats": [
+        "hwp"
+      ],
+      "public": true,
+      "status": "첨부 없음",
+      "code": null,
+      "files": 0,
+      "teamLeaderAmounts": 0,
+      "sample": null,
+      "note": "규정 검색은 세션으로 넘어가고, 공개 트리에서 고른 규정의 첨부만 받는다."
+    },
+    {
+      "key": "kookmin",
+      "name": "국민대학교",
+      "system": "lawmaster",
+      "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+      "formats": [
+        "hwp"
+      ],
+      "public": true,
+      "status": "parsed",
+      "code": null,
+      "files": 1,
+      "teamLeaderAmounts": 0,
+      "sample": null,
+      "note": null
+    },
+    {
+      "key": "ssu",
+      "name": "숭실대학교",
+      "system": "lawmaster",
+      "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+      "formats": [
+        "hwp"
+      ],
+      "public": true,
+      "status": "parsed",
+      "code": null,
+      "files": 2,
+      "teamLeaderAmounts": 0,
+      "sample": null,
+      "note": null
+    },
+    {
+      "key": "khu",
+      "name": "경희대학교",
+      "system": "lawmaster",
+      "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+      "formats": [
+        "hwp"
+      ],
+      "public": true,
+      "status": "parsed",
+      "code": null,
+      "files": 1,
+      "teamLeaderAmounts": 0,
+      "sample": null,
+      "note": null
+    },
+    {
+      "key": "sookmyung",
+      "name": "숙명여자대학교",
+      "system": "lawmaster",
+      "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+      "formats": [
+        "hwp"
+      ],
+      "public": true,
+      "status": "조회 실패",
+      "code": "UPSTREAM_UNAVAILABLE",
+      "teamLeaderAmounts": 0,
+      "note": "같은 경로이나 이 환경에서는 검색이 시간 초과됐다."
+    },
+    {
+      "key": "kw",
+      "name": "광운대학교",
+      "system": "lawmaster",
+      "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+      "formats": [
+        "hwp"
+      ],
+      "public": true,
+      "status": "parsed",
+      "code": null,
+      "files": 2,
+      "teamLeaderAmounts": 0,
+      "sample": null,
+      "note": "공개 트리의 규정 본문에 있는 fileDown만 받는다."
+    },
+    {
+      "key": "mju",
+      "name": "명지대학교",
+      "system": "lawmaster",
+      "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+      "formats": [
+        "hwp"
+      ],
+      "public": true,
+      "status": "parsed",
+      "code": null,
+      "files": 1,
+      "teamLeaderAmounts": 0,
+      "sample": null,
+      "note": "공개 트리의 규정 본문에 있는 fileDown만 받는다."
+    },
+    {
+      "key": "sogang",
+      "name": "서강대학교",
+      "system": "sogang-json",
+      "pattern": "GET /api/api/v1/mainEn/rule/searchRuleData title=",
+      "formats": [
+        "html"
+      ],
+      "public": true,
+      "status": "조회 실패",
+      "code": "UPSTREAM_FORMAT_CHANGED",
+      "files": 0,
+      "teamLeaderAmounts": 0,
+      "sample": null,
+      "note": "검색 JSON의 본문 HTML. 별도 첨부 URL은 그 응답에 없다."
+    },
+    {
+      "key": "ewha",
+      "name": "이화여자대학교",
+      "system": "ewha-html",
+      "pattern": "GET /ewha/intro/rules.do",
+      "formats": [
+        "html"
+      ],
+      "public": true,
+      "status": "첨부 없음",
+      "code": null,
+      "files": 0,
+      "teamLeaderAmounts": 0,
+      "sample": null,
+      "note": "공개 HTML 본문. 별도 파일 링크가 없으면 그 본문만 읽는다."
+    },
+    {
+      "key": "snu",
+      "name": "서울대학교",
+      "system": "lawgo",
+      "pattern": "GET https://www.law.go.kr/DRF/",
+      "formats": [
+        "xml"
+      ],
+      "public": false,
+      "status": "조회 실패",
+      "code": "LAWGO_OC_NOT_CONFIGURED",
+      "teamLeaderAmounts": 0,
+      "note": "OC 키가 없으면 원문 첨부를 받지 않는다."
+    },
+    {
+      "key": "yonsei",
+      "name": "연세대학교",
+      "system": "yonsei-rsc",
+      "pattern": "GET /regulations",
+      "formats": [
+        "html"
+      ],
+      "public": true,
+      "status": "첨부 없음",
+      "code": null,
+      "files": 0,
+      "teamLeaderAmounts": 0,
+      "sample": null,
+      "note": "공개 규정 본문. 별도 첨부 URL은 확인하지 못했다."
+    },
+    {
+      "key": "cau",
+      "name": "중앙대학교",
+      "system": "cau-pdf",
+      "pattern": "GET /ajaxFile/FR_SVC/CampusRulePDFDownload2.do?FILE_PATH=&FILE_NM=",
+      "formats": [
+        "PDF 텍스트 레이어"
+      ],
+      "public": true,
+      "status": "parsed",
+      "code": null,
+      "files": 0,
+      "teamLeaderAmounts": 0,
+      "sample": null,
+      "note": null
+    },
+    {
+      "key": "hongik",
+      "name": "홍익대학교",
+      "system": "hongik-html",
+      "pattern": "GET /kr/introduction/regulations-book.do?mode=list&srCategoryId=",
+      "formats": [
+        "html",
+        "image"
+      ],
+      "public": true,
+      "status": "첨부 없음",
+      "code": null,
+      "files": 0,
+      "teamLeaderAmounts": 0,
+      "sample": null,
+      "note": "HTML 별표 글자. 그림만 있으면 OCR needed."
+    },
+    {
+      "key": "hanyang",
+      "name": "한양대학교",
+      "system": "hanyang-xlsx",
+      "pattern": "GET /huas/iycy/findGyujeongFile.do?strFileMasterNo=&strFileNo=",
+      "formats": [
+        "xlsx"
+      ],
+      "public": true,
+      "status": "parsed",
+      "code": null,
+      "files": 1,
+      "teamLeaderAmounts": 0,
+      "sample": null,
+      "note": null
+    },
+    {
+      "key": "skku",
+      "name": "성균관대학교",
+      "system": "pdf",
+      "pattern": "GET /state/current/current_rulebook.do?mode=download&articleNo=&attachNo=",
+      "formats": [
+        "PDF 텍스트 레이어"
+      ],
+      "public": true,
+      "status": "parsed",
+      "code": null,
+      "files": 0,
+      "teamLeaderAmounts": 0,
+      "sample": null,
+      "note": null
+    },
+    {
+      "key": "sejong",
+      "name": "세종대학교",
+      "system": "pdf",
+      "pattern": "GET /app/board/regulations/pdf/{id}_M.do",
+      "formats": [
+        "PDF 텍스트 레이어"
+      ],
+      "public": true,
+      "status": "parsed",
+      "code": null,
+      "files": 0,
+      "teamLeaderAmounts": 0,
+      "sample": null,
+      "note": null
+    },
+    {
+      "key": "gachon",
+      "name": "가천대학교",
+      "system": "gachon-file",
+      "pattern": "GET /regltn/kor/2/{seq}/download",
+      "formats": [
+        "pdf",
+        "hwp"
+      ],
+      "public": true,
+      "status": "조회 실패",
+      "code": "UPSTREAM_FORMAT_CHANGED",
+      "teamLeaderAmounts": 0,
+      "note": null
+    }
+  ],
+  "teamLeaderSchools": 0
+}
