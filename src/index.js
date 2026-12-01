@@ -116,6 +116,7 @@ const {searchHandbook}=require('./handbook.js');
 const {selectPractice}=require('./practice.js');
 const {reviewFinanceCase,formatFinanceReview}=require('./finance-desk.js');
 const { compareUniversityRules, comparisonEnabled, formatComparison, validateArguments: validateComparison, safeCode: comparisonErrorCode } = require('./university-rules');
+const { compareUniversityTopic, formatTopicComparison, validateTopicArguments, PROFILES: TOPIC_PROFILES } = require('./university-topic-compare');
 const FINANCE_CONTEXT_TOOLS=new Set(['get_finance_context','get_finance_evidence']);
 const {financeContextEnabled}=require('./tool-options.js');
 const FINANCE_TOOLS=new Set(['get_finance_context','get_finance_evidence','search_finance_handbook','review_finance_case']);
@@ -296,6 +297,20 @@ async function loadDonggukComparison(topic, terms, {signal, searchTerms=[topic],
     } catch(e) { const code=comparisonErrorCode(e);failures.push({lawId:hit.lawId,code});if(code!=='UPSTREAM_FORMAT_CHANGED') break; }
   }
   return {rules,failures,coverage:{mode:found.mode,queries,totalCandidates:found.total,uniqueRules:ranked.length,scannedRules:rules.length,truncated:ranked.length>rules.length}};
+}
+async function loadDonggukTopic(topic, terms, options = {}) {
+  const base = await loadDonggukComparison(topic, terms, options);
+  if (!options.retainAppendixText) return base;
+  for (const rule of base.rules.slice(0, 2)) {
+    if (options.signal?.aborted) break;
+    try {
+      const original = await getOriginalContent(rule.historyId);
+      if (typeof original?.markdown === 'string' && original.markdown.trim()) rule.sourceText = original.markdown;
+      const amounts = require('./university-appendices').delegationAmountsFromTables(original?.structure?.tables, { text: original?.markdown || '' });
+      if (original?.markdown || amounts.length) rule.appendixFiles = [{ status: 'parsed', format: 'hwp', url: rule.url, amounts }];
+    } catch { /* HTML 본문만으로 인용한다. 별표 금액을 추정하지 않는다. */ }
+  }
+  return base;
 }
 
 // === 원문 HWP (HTML 본문에 없는 별표·표 포함) ===
@@ -1615,9 +1630,9 @@ function normalizeLookupArguments(args={},catalog=null) {
 }
 
 // === MCP 서버 팩토리 (stdio: 1회 / HTTP: 요청당 1회 — stateless) ===
-function createServer({profile=PROFILE}={}) {
+function createServer({profile=PROFILE,iconBaseUrl}={}) {
 profile=normalizeProfile(profile);
-const server = new Server({ name:'dongguk-rule-mcp', version:VERSION }, { capabilities:{tools:{}}, instructions:DISCLAIMER });
+const server = new Server({ name:'dongguk-rule-mcp', version:VERSION, ...(iconBaseUrl?{icons:require('./connector-icons').serverIcons(iconBaseUrl)}:{}) }, { capabilities:{tools:{}}, instructions:DISCLAIMER });
 
 const availableTool=name=>(profile==='finance'||!FINANCE_TOOLS.has(name))&&(!FINANCE_CONTEXT_TOOLS.has(name)||financeContextEnabled());
 const listedTools=()=>[
@@ -1726,6 +1741,14 @@ const listedTools=()=>[
       max_articles:{type:'integer',minimum:1,maximum:5,default:3}
     },required:['topic','universities']}, outputSchema:TOOL_OUTPUT_SCHEMA,
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
+  { name:'compare_university_topic', title:'타대학 주제 일괄 비교',
+    description:'한 주제를 등록된 타대학 전체(최대 19곳)와 동국대에서 한 번에 비교합니다. 위임전결·전결 금액, 결재권한, 계약 금액처럼 자주 비교하는 주제는 저장된 원문 인용으로 바로 답하고, 그 밖은 대학을 병렬로 조회합니다. 응답은 대학·규정명·조문·원문에 적힌 금액 문장·개정일·시행일·원문 링크만 담습니다. 금액은 저장하거나 이번에 읽은 원문 문장을 그대로 인용하며 환산하거나 추정하지 않습니다. 조회 범위에서 규정을 찾지 못한 대학은 자료 없음이고, 접속 실패는 자료 없음으로 바꾸지 않습니다. 법적 동등성을 판정하지 않습니다. 조문을 나란히 보려면 compare_university_rules를 사용하세요.',
+    inputSchema:{type:'object',properties:{
+      topic:{type:'string',minLength:1,maxLength:100,description:'예: 위임전결, 위임전결 금액, 결재권한, 계약 금액, 여비'},
+      universities:{type:'array',minItems:1,maxItems:19,items:{type:'string'},description:'생략하면 등록된 19개 대학 전체. 키는 compare_university_rules와 같습니다. dongguk은 자동 포함됩니다.'},
+      refresh:{type:'boolean',description:'true이면 저장 색인과 짧은 캐시를 쓰지 않고 다시 읽습니다.',default:false}
+    },required:['topic']}, outputSchema:TOOL_OUTPUT_SCHEMA,
+    annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
   { name:'check_rule_updates', title:'규정 개정 여부 일괄 점검', description:'여러 규정의 최신 개정본을 한 번에 확인합니다. law_ids와 이전 응답의 nextSnapshot(previous)을 주면 규정별로 개정됨·변동 없음·첫 확인을 구분하고, since(날짜)를 주면 그 날짜 이후 개정된 규정 목록을 반환합니다. 변경 내용은 compare_rule_versions로 이어서 확인하세요. 시행일·적용 여부는 판단하지 않습니다.',
     inputSchema:{ type:'object', properties:{
       law_ids:{type:'array',items:{type:'integer',minimum:1},minItems:1,maxItems:50,description:'점검할 LAW_ID 목록. 예: [184, 103, 180]'},
@@ -1796,6 +1819,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
         data.fullTextIndex=indexStatus();
         data.searchRewrites={lookupField:'search.rewrittenTerms',deepField:'rewrittenTerms',kinds:['head-drop','tail-cut','substitution','split'],warning:'앞부분을 떼어 찾으면 응답 앞쪽에 의미 변경 위험을 표시합니다. 검색·순위는 바꾸지 않습니다.'};
         data.integrations.universityComparison={configured:comparisonEnabled(),defaultEnabled:true,optOutEnv:'DONGGUK_UNIVERSITY_COMPARISON_ENABLED=0',snuKeyConfigured:Boolean((process.env.DONGGUK_LAWGO_OC||'').trim()),snuKeyEnv:'DONGGUK_LAWGO_OC',tool:'compare_university_rules',totalTimeoutMs:require('./university-rules').TOTAL_TIMEOUT_MS,excludedRules:{response:'columns[].excludedRules',reason:'REPEALED_TITLE'},repealReview:{response:'columns[].repealReview',reason:'REPEAL_MARKER_UNCONFIRMED',retained:true},topicMatch:{scope:'finance_topics_without_issue_frame',response:'columns[].articles[].topicMatch',basis:['heading','body','weak'],extraRequests:0},issueFrames:require('./university-rules').FRAMES.map(f=>({topic:f.topic,label:f.label,slots:f.slots.length}))};
+        data.integrations.universityTopic={configured:comparisonEnabled(),tool:'compare_university_topic',indexedTopics:TOPIC_PROFILES.map(profile=>({id:profile.id,label:profile.label})),missingRuleStatus:'자료 없음',amounts:'원문 문장만 인용'};
         data.integrations.lawLink={configured:!lawGuide,state:lawGuide?lawGuide.state:'ready',defaultEnabled:true,...(lawGuide?{setup:{env:lawGuide.env,ocApplyUrl:lawGuide.ocApplyUrl},notice:lawGuide.message}:{}),tool:'get_rule_references',argument:'include_law_text',upperLawTool:'get_rule_upper_laws',upperLawComparison:{argument:'include_text',response:'comparison',ruleSource:'HTML 본문',lawSource:'현행 법령 조문',...require('./upper-law-comparison').LIMITS}};
         data.privacy.queryLog=require('./query-log').queryLogInfo();
         data.privacy.inputGate={enabled:true,scope:'모든 도구 인자의 문자열·중첩 값',rejectedQuestionLogged:false,notice:'탐지 가능한 개인번호·연락처·계좌·카드·인증값 형식은 조회 전에 거절합니다. 이름·사건 경위와 모호한 숫자는 완전 탐지하지 못합니다. 민감 정보를 입력하지 마세요.'};
@@ -1818,6 +1842,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
           '- 법령 호출: '+({own_key:'운영자 법제처 키 사용',local_operator_key:'같은 컴퓨터의 로컬 법령 서버(운영자 법제처 키) 사용',shared_keyless:'호스팅 법령 서버의 공용(무키) 한도 사용 — DONGGUK_LEGAL_MCP_API_KEY로 운영자 키를 넘기면 공용 한도를 타지 않습니다'}[data.integrations.legalCalls.quota]||'연결 안 됨')+' / 법령 응답 캐시 '+data.integrations.legalCalls.cache+' (적중 '+data.integrations.legalCalls.cacheHits+', 실제 호출 '+data.integrations.legalCalls.upstreamCalls+', 한도 재시도 '+data.integrations.legalCalls.retries+')',
           '- 법령 연결(get_rule_references include_law_text, get_rule_upper_laws): '+(lawGuide?({missing:'연결 정보 없음',invalid:'설정 오류'}[lawGuide.state]||'운영자가 끔')+' — '+lawGuide.message:'켜짐'),
           '- 타대학 비교(compare_university_rules): '+(data.integrations.universityComparison.configured?'켜짐':'운영자가 끔(DONGGUK_UNIVERSITY_COMPARISON_ENABLED=0)')+' / 서울대 조회 키(DONGGUK_LAWGO_OC): '+(data.integrations.universityComparison.snuKeyConfigured?'있음':'없음(서울대만 건너뜀, https://open.law.go.kr 에서 신청)'),
+          '- 타대학 주제 일괄 비교(compare_university_topic): '+(data.integrations.universityTopic.configured?'켜짐':'운영자가 끔')+' / 자주 비교하는 주제는 저장 원문 인용, 없는 규정은 자료 없음',
           '- jointWorkflows: '+(data.integrations.jointWorkflows.join(', ')||'없음'),
           '- privatePacksConfigured: '+data.privacy.privatePacksConfigured,
           '- 개인정보 입력: '+data.privacy.inputGate.notice,
@@ -1872,6 +1897,13 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
         const data=await compareUniversityRules(a,{loadDongguk:loadDonggukComparison});
         r=success(formatComparison(data),data);break;
       }
+      case 'compare_university_topic': {
+        if(!comparisonEnabled()){r=failure('NOT_CONFIGURED','서버 운영자가 타대학 비교를 꺼 두었습니다(DONGGUK_UNIVERSITY_COMPARISON_ENABLED=0). 운영자가 이 값을 지우면 다시 켜집니다.',{hint:'동국대 규정 조회 도구는 그대로 쓸 수 있습니다.',details:{reason:'DISABLED_BY_OPERATOR',env:'DONGGUK_UNIVERSITY_COMPARISON_ENABLED'}});break;}
+        const invalidTopic=validateTopicArguments(a);
+        if(invalidTopic){r=failure('INVALID_ARGUMENT',invalidTopic);break;}
+        const topicData=await compareUniversityTopic(a,{loadDongguk:loadDonggukTopic});
+        r=success(formatTopicComparison(topicData),topicData);break;
+      }
       case 'search_rule': r=await hSearch(a.keyword,{fullText:a.full_text,limit:a.limit,offset:a.offset,campus:a.campus}); break;
       case 'get_rule_content': r=await hContent(a.law_id,a.history_id,{article:a.article,chapter:a.chapter,grep:a.grep,head:a.head}); break;
       case 'get_rule_full_text': r=await require('./full-text').getRuleFullText(a,{
@@ -1913,9 +1945,9 @@ function startHttp() {
   if (!validPort(argOf('--port') || process.env.DONGGUK_MCP_PORT || '3845')) throw new Error('HTTP port는 1~65535 범위의 정수여야 합니다.');
   const {createHttpServer}=require('./http-server.js');
   const server=createHttpServer({
-    createServer:()=>createServer({profile:PROFILE}),version:VERSION,host:HTTP_HOST,token:AUTH_TOKEN,
+    createServer:context=>createServer({profile:PROFILE,...context}),version:VERSION,host:HTTP_HOST,token:AUTH_TOKEN,
     tokenFile:argOf('--token-file')||process.env.DONGGUK_MCP_TOKEN_FILE,
-    endpointFactories:{'/mcp':()=>createServer({profile:PROFILE}),'/mcp/rules':()=>createServer({profile:'rules'})},
+    endpointFactories:{'/mcp':context=>createServer({profile:PROFILE,...context}),'/mcp/rules':context=>createServer({profile:'rules',...context})},
     publicPage:fs.readFileSync(path.join(__dirname,'../docs/quickstart.html'),'utf8'),
     maxConcurrent:Number(process.env.DONGGUK_MCP_MAX_CONCURRENT||8),
     maxQueue:Number(process.env.DONGGUK_MCP_MAX_QUEUE||32),
@@ -1993,4 +2025,4 @@ if (require.main === module) {
     console.error(`dongguk-rule-mcp v${VERSION} 시작됨 (${PROFILE}, stdio, Node ${process.version})`);
   })().catch(e=>{console.error('서버 시작 실패:',e.message);process.exitCode=1;});
 }
-module.exports={createServer,buildRuleIndex,buildSemanticRuleIndex};
+module.exports={createServer,buildRuleIndex,buildSemanticRuleIndex,loadDonggukTopic};

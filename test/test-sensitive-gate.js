@@ -31,7 +31,7 @@ function rejected(result){assert.equal(result.structuredContent?.error?.code,'SE
   for(const profile of ['rules','finance']){
    const server=createServer({profile}),client=new Client({name:'synthetic-pii',version:'1'}),[a,b]=InMemoryTransport.createLinkedPair();await server.connect(a);await client.connect(b);
    try{
-    const tools=(await client.listTools()).tools;assert.equal(tools.length,profile==='rules'?15:19);
+    const tools=(await client.listTools()).tools;assert.equal(tools.length,profile==='rules'?16:20);
     for(const tool of tools){
      const properties=tool.inputSchema.properties||{};
      for(const [key,schema] of Object.entries(properties)){

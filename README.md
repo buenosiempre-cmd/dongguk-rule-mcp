@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/tag/v0.15.22"><img alt="버전 0.15.22" src="docs/assets/badges/version.svg"></a>
+  <a href="https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/tag/v0.15.23"><img alt="버전 0.15.23" src="docs/assets/badges/version.svg"></a>
   <a href="LICENSE"><img alt="MIT 라이선스" src="docs/assets/badges/license.svg"></a>
   <a href="https://github.com/buenosiempre-cmd/dongguk-rule-mcp/actions/workflows/ci.yml"><img alt="CI: MCP regression" src="https://github.com/buenosiempre-cmd/dongguk-rule-mcp/actions/workflows/ci.yml/badge.svg"></a>
 </p>
@@ -112,9 +112,9 @@ flowchart LR
 > 원문: [취업규칙](https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=127&SEQ_HISTORY=3619)
 
 <details>
-<summary>기능 15가지 전체 보기</summary>
+<summary>기능 16가지 전체 보기</summary>
 
-기능은 AI 앱이 알아서 고릅니다. 15개 모두 읽기 전용입니다.
+기능은 AI 앱이 알아서 고릅니다. 16개 모두 읽기 전용입니다.
 
 | 기능 이름 | 하는 일 | 이렇게 물으면 씁니다 |
 |---|---|---|
@@ -132,6 +132,7 @@ flowchart LR
 | `get_rule_references` | 규정이 인용한 다른 교내 규정·국가 법령과, 이 규정을 인용한 규정을 찾습니다 | 여비규정이 인용하는 법령과 그 조문을 보여줘 |
 | `get_rule_upper_laws` | 규정이 근거로 든 법령이 지금도 그대로인지 점검합니다 | 이 규정이 근거로 든 법령이 바뀌었는지 봐줘 |
 | `compare_university_rules` | 같은 주제의 조문을 다른 대학(한 번에 최대 5곳) 규정과 나란히 보여 줍니다 | 겸직 허가 기준을 고려대·연세대와 나란히 보여줘 |
+| `compare_university_topic` | 한 주제를 등록된 대학 전체에서 한 번에 비교합니다. 금액은 원문 문장만 인용하고, 규정이 없으면 자료 없음으로 표시합니다 | 서울 주요대학 팀장 위임전결 금액을 한 번에 비교해줘 |
 | `get_service_info` | 연결 상태와 버전을 알려 줍니다 | 동국 규정 MCP 연결됐는지 확인해줘 |
 
 상위 법령·인용 관계 조회는 `병역법에 의한…`처럼 낫표와 조문 번호가 없는 법명도 공식 명칭과 대조합니다. 새로 찾은 명칭은 본문 요청을 끈 경우에도 대조하며(최대 8개·서버 호출 8회·총 6초), 대조에 성공한 것만 국가 법령 목록에 넣습니다. 연결 꺼짐·실패·미확인 표현은 원문 위치와 함께 `unverifiedLawMentions` 및 “법령명 확인 필요”에 남기고 근거 상태를 `partial`로 표시합니다. 이름 확인은 본문 조회나 해당 사건 적용의 확인이 아닙니다. 두 도구는 요청당 법령 서버 호출을 합계 32회까지 허용하며, 축약 검색·429 재시도도 한도에 포함합니다. 한도 초과는 `LEGAL_CALL_LIMIT`로 남깁니다. 모든 검색에서 명시적 `NOT_FOUND`가 반환된 이름만 별도 60초 캐시에 보관하고, 장애·시간초과·유사 이름 불일치·한도 초과는 보관하지 않습니다. 캐시가 켜져 있으면 같은 캐시 범위의 같은 이름에 대한 동시 확인을 합칩니다. 캐시 끄기(`DONGGUK_MCP_NO_CACHE=1`)는 이 보관과 호출 합치기도 끕니다. `맞춤법`·`수행법` 등 보통명사는 새 후보와 확인 필요 경고에서 제외하지만, 법률 약칭·불명확한 법명은 확인 필요로 유지합니다.
@@ -290,3 +291,11 @@ url = "https://dgu.kr-univ-rules.com/mcp/rules"
 [Issues](https://github.com/buenosiempre-cmd/dongguk-rule-mcp/issues)에는 버전과 개인정보를 뺀 재현 질문을 남겨 주세요. 개인정보, 인증값, 내부 문서는 첨부하지 않습니다.
 
 순위 결합과 일상어 이름 사전은 기본으로 켜져 있습니다. 끄려면 `DONGGUK_MCP_RANKING=legacy`, `DONGGUK_MCP_LABELS=0`을 설정합니다. 의미검색은 런타임·벡터가 있으면 자동으로 사용합니다. 재무 프로필의 `get_finance_context`·`get_finance_evidence`는 기본 목록·실행에서 제외하며 `DONGGUK_FINANCE_CONTEXT_ENABLED=1`로만 켭니다. `search_finance_handbook`·`review_finance_case`는 재무 프로필에서 그대로 제공합니다.
+
+### HTTP 커넥터 아이콘
+
+HTTP 서버는 대표가 선택한 책+돋보기 이미지를 `/favicon.ico`(16·32·48), `/icon-192.png`, `/icon.png`(512)에서 인증 없이 제공합니다. 파일은 `assets/icons/`에 포함되며 외부에서 가져오지 않습니다. GET/HEAD 응답은 `Cache-Control: public, max-age=86400`을 사용합니다. 기존 MCP 경로의 인증 정책은 유지합니다.
+
+HTTP initialize의 `serverInfo.icons`에는 SDK 1.32.2가 지원하는 `src`, `mimeType`, `sizes`(문자열 배열)를 넣습니다. 기본 주소는 요청 Host를 사용하며 루프백은 HTTP, 외부 Host는 TLS 프록시를 전제로 HTTPS를 사용합니다. `X-Forwarded-*` 헤더는 사용하지 않습니다. 프록시가 내부 Host로 바꾸거나 외부 HTTP 평가 서버를 사용하는 경우 `DONGGUK_MCP_PUBLIC_BASE_URL`에 클라이언트가 접근할 수 있는 origin을 지정하세요. 공용 주소 설정 예는 `https://dgu.kr-univ-rules.com`입니다. 경로·쿼리·자격증명이 포함된 값은 거부합니다. stdio 서버 메타데이터는 바꾸지 않습니다.
+
+실제 커넥터 목록의 표시 및 갱신 시점은 클라이언트의 아이콘 선택·캐시 정책에 따릅니다. 학교 공식 로고가 아닌 개인 운영 도구의 아이콘입니다.

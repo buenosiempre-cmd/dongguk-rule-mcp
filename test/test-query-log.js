@@ -119,10 +119,10 @@ async function test() {
       if (mode === 'excluded') opts.tool = 'review_finance_case'; if (mode === 'endpoint') opts.endpoint = '/private';
       await emit(log, opts); assert.equal((await all(storage)).length, 0);
     });
-    await check('no keywords on the other seven tools; both endpoints', async () => {
+    await check('no keywords on the other logged tools; both endpoints', async () => {
       const storage = await setup(), log = q.createQueryLog({ dir: storage.dir, storage, env: {} });
       for (const [tool, fields] of Object.entries(q.QUERY_FIELDS)) await emit(log, { tool, args: { [fields[0]]: '합성', keywords: ['합성'] }, endpoint: '/mcp' });
-      const rows = await all(storage); assert.equal(rows.length, 8); assert.equal(rows.filter(r => Object.hasOwn(r, 'keywords')).length, 1);
+      const rows = await all(storage); assert.equal(rows.length, Object.keys(q.QUERY_FIELDS).length); assert.equal(rows.filter(r => Object.hasOwn(r, 'keywords')).length, 1);
     });
     await check('HTTP off/on/failure byte-identical response', async () => {
       const storage = await setup(); const responses = [];

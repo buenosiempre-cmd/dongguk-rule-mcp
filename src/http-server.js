@@ -3,6 +3,7 @@
 // HTTP policy is shared by every MCP endpoint. No request text, headers, or
 // credential identifiers are written to logs or returned by the status API.
 const http = require('http');
+const { publicBaseUrl, requestIconBase, loadIconAssets } = require('./connector-icons');
 const { createUsageLog } = require('./usage-log');
 const { createQueryLog, withQueryLog } = require('./query-log');
 const crypto = require('crypto');
@@ -127,6 +128,7 @@ function validateConfiguration(options = {}) {
   })) throw new Error('allowedOrigins에는 scheme과 host로 된 정확한 origin 주소만 사용할 수 있습니다.');
   return {
     host, credentials, configuredAuth, endpointFactories, allowedOrigins,
+    iconBaseUrl: publicBaseUrl(options.publicBaseUrl ?? process.env.DONGGUK_MCP_PUBLIC_BASE_URL),
     publicPage: typeof options.publicPage === 'string' ? options.publicPage : '',
     version: String(options.version || 'unknown'),
     maxConcurrent: integer(options.maxConcurrent, 8, 1, 256, 'maxConcurrent'),
@@ -225,6 +227,7 @@ function createSlidesReader(options = {}) {
 
 function createHttpServer(options = {}) {
   const config = validateConfiguration(options);
+  const iconAssets = loadIconAssets();
   const usageLog = createUsageLog({ dir: config.usageLogDir });
   const queryLog = createQueryLog({ dir: config.queryLogDir, storage: options.queryLogStorage });
   // File duplicates have already been rejected. The separately configured
@@ -346,6 +349,15 @@ function createHttpServer(options = {}) {
       return;
     }
 
+    const icon = iconAssets.get(pathname);
+    if (icon) {
+      if (!['GET', 'HEAD'].includes(req.method)) { json(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' }); return; }
+      res.writeHead(200, {
+        'Content-Type': icon.mimeType, 'Content-Length': icon.body.length,
+        'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(req.method === 'HEAD' ? undefined : icon.body); return;
+    }
     if (config.publicPage && (pathname === '/' || pathname === '/guide')) {
       if (!['GET', 'HEAD'].includes(req.method)) { json(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' }); return; }
       res.writeHead(200, {
@@ -420,7 +432,7 @@ function createHttpServer(options = {}) {
       usageLog?.track(req, res, pathname, receivedAt, body);
       queryLog?.track(req, res, pathname, receivedAt, body);
       running.add(operation);
-      server = await config.endpointFactories[pathname]();
+      server = await config.endpointFactories[pathname]({ iconBaseUrl: requestIconBase(req, config.iconBaseUrl) });
       transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       await server.connect(transport);
       // Keep the slot until the handler actually settles, even if its client
