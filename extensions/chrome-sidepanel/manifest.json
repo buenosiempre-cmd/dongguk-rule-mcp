@@ -26,6 +26,6 @@
   "permissions": ["sidePanel", "contextMenus", "storage"],
   "host_permissions": ["https://dgu.kr-univ-rules.com/*"],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'self'; connect-src https://dgu.kr-univ-rules.com"
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' https://dgu.kr-univ-rules.com"
   }
 }

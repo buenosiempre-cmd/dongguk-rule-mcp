@@ -173,6 +173,17 @@ th, td {
   padding: 0;
 }
 
+.faq-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+
+.faq-list button {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
 footer {
   padding: 8px 16px 20px;
   font-size: 12px;

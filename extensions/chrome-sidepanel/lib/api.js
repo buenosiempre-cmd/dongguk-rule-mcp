@@ -10,6 +10,7 @@
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const ENDPOINT = 'https://dgu.kr-univ-rules.com/mcp/rules';
+  const FAQ_URL = 'https://dgu.kr-univ-rules.com/faq';
   const TOOLS = new Set(['lookup_dongguk_rule', 'search_rule', 'get_rule_content']);
   const QUERY_MAX = 800;
 
@@ -62,5 +63,5 @@
     return args;
   }
 
-  return { ENDPOINT, TOOLS, QUERY_MAX, normalizeQuery, buildRequest, lookupArguments, articleArguments };
+  return { ENDPOINT, FAQ_URL, TOOLS, QUERY_MAX, normalizeQuery, buildRequest, lookupArguments, articleArguments };
 });

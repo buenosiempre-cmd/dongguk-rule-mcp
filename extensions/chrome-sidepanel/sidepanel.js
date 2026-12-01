@@ -3,6 +3,10 @@
 const sensitive = globalThis.DonggukRules.sensitive;
 const parse = globalThis.DonggukRules.parse;
 const api = globalThis.DonggukRules.api;
+const faq = globalThis.DonggukRules.faq;
+
+let faqPack = null;
+let faqLoading = null;
 
 const form = document.querySelector('#search-form');
 const queryEl = document.querySelector('#query');
@@ -182,7 +186,89 @@ async function callTool(name, args, seq) {
   return { status: response.status, parsed: parse.parseToolResult(payload) };
 }
 
-async function runSearch(rawQuery, lawId) {
+function renderFaqList() {
+  viewEl.replaceChildren();
+  const card = el('article', 'card');
+  card.appendChild(el('h2', '', '자주 묻는 질문'));
+  card.appendChild(el('p', 'meta', faqPack?.notice || '미리 적어 둔 답입니다. 금액이 발췌에 없으면 확인 필요라고 표시합니다.'));
+  const list = el('ul', 'faq-list');
+  for (const entry of faqPack?.entries || []) {
+    const item = el('li');
+    const button = el('button', '', entry.question);
+    button.type = 'button';
+    button.addEventListener('click', () => showFaq([entry], entry.question));
+    item.appendChild(button);
+    list.appendChild(item);
+  }
+  card.appendChild(list);
+  viewEl.appendChild(card);
+}
+
+function showFaq(entries, queryText) {
+  currentQuery = queryText;
+  queryEl.value = queryText;
+  viewEl.replaceChildren();
+  restoreStatus = '자주 묻는 질문에서 찾았습니다. 저장된 발췌이며, 최신 원문은 조문 전체 보기나 규정 검색으로 확인하세요.';
+  setStatus(restoreStatus);
+  for (const entry of entries) {
+    const card = el('article', 'card');
+    card.appendChild(el('h2', '', entry.question));
+    if (entry.status === 'needs_check') card.appendChild(el('p', 'meta', '확인 필요'));
+    card.appendChild(el('p', '', entry.answer));
+    const source = entry.source || {};
+    const where = [source.ruleName, source.article, source.articleTitle ? `(${source.articleTitle})` : ''].filter(Boolean).join(' ');
+    card.appendChild(el('p', 'meta', where + (source.revisedAt ? ` · 개정 ${source.revisedAt}` : '')));
+    if (source.excerpt) renderProse(card, source.excerpt);
+    const actions = el('div', 'actions');
+    if (source.lawId && /^제\d+조(?:의\d+)?$/.test(source.article || '')) {
+      const button = el('button', 'ghost', '조문 전체 보기');
+      button.type = 'button';
+      button.addEventListener('click', () => openArticle({
+        title: source.ruleName,
+        lawId: source.lawId,
+        historyId: source.historyId,
+      }, source.article));
+      actions.appendChild(button);
+    }
+    if (source.sourceUrl) {
+      const link = el('a', '', '규정 원문 열기');
+      link.href = source.sourceUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      actions.appendChild(link);
+    }
+    const more = el('button', 'ghost', '이 말로 규정 검색');
+    more.type = 'button';
+    more.addEventListener('click', () => runSearch(queryText, null, { skipFaq: true }));
+    actions.appendChild(more);
+    card.appendChild(actions);
+    viewEl.appendChild(card);
+  }
+  restoreResults = () => showFaq(entries, queryText);
+}
+
+function ensureFaq() {
+  if (!faqLoading) faqLoading = loadFaq().then(pack => { faqPack = pack; return pack; });
+  return faqLoading;
+}
+
+async function loadFaq() {
+  try {
+    const response = await fetch(api.FAQ_URL, { credentials: 'omit', headers: { Accept: 'application/json' } });
+    if (response.ok) {
+      const remote = faq.validate(await response.json());
+      if (remote) return remote;
+    }
+  } catch { /* 서버에 아직 없을 때는 확장에 포함한 파일을 쓴다. */ }
+  try {
+    const bundled = await fetch(chrome.runtime.getURL('faq.json'));
+    return faq.validate(await bundled.json());
+  } catch {
+    return null;
+  }
+}
+
+async function runSearch(rawQuery, lawId, options = {}) {
   const normalized = api.normalizeQuery(rawQuery);
   if (!normalized.text) {
     setStatus('검색어를 입력하세요.', true);
@@ -193,6 +279,14 @@ async function runSearch(rawQuery, lawId) {
     viewEl.replaceChildren();
     setStatus(sensitive.MESSAGE, true);
     return;
+  }
+  if (!lawId && !options.skipFaq) {
+    if (!faqPack) await ensureFaq();
+    const hits = faq.matchFaq(faqPack, normalized.text);
+    if (hits.length) {
+      showFaq(hits, normalized.text);
+      return;
+    }
   }
   currentQuery = normalized.text;
   queryEl.value = normalized.text;
@@ -277,4 +371,7 @@ if (globalThis.chrome?.storage?.onChanged) {
     if (area === 'session' && changes.pendingQuery?.newValue) consumePending();
   });
 }
+ensureFaq().then(pack => {
+  if (pack && !viewEl.childElementCount && !queryEl.value) renderFaqList();
+});
 consumePending();

@@ -125,6 +125,17 @@ async function main() {
     }
     const bare = await fetch(pub.base + '/mcp/rules', { method: 'OPTIONS' });
     assert.equal(bare.status, 403);
+    const faq = await fetch(pub.base + '/faq', { headers: { Origin: origin } });
+    assert.equal(faq.status, 200);
+    assert.equal(faq.headers.get('access-control-allow-origin'), origin);
+    const pack = await faq.json();
+    assert.equal(pack.version, 1);
+    assert.ok(pack.entries.some(entry => entry.id === 'domestic-lodging'));
+    assert.equal((await fetch(pub.base + '/faq', { method: 'POST', headers: { Origin: origin } })).status, 405);
+    assert.equal((await fetch(pub.base + '/faq', { headers: { Origin: 'https://attacker.example' } })).status, 403);
+    const faqPreflight = await fetch(pub.base + '/faq', { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'GET' } });
+    assert.equal(faqPreflight.status, 204);
+    assert.match(faqPreflight.headers.get('access-control-allow-methods') || '', /GET/);
     await stop(pub);
   });
   await check('공개 정적 연결 안내는 CSP 적용, MCP 인증 유지', async () => {
