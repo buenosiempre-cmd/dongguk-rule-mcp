@@ -17,6 +17,25 @@ function isLoopback(host) {
   return value === 'localhost' || value === '::1' || (net.isIPv4(value) && value.startsWith('127.'));
 }
 
+// Chrome and Edge (Chromium) extension pages send this origin. The id is 32
+// characters from a-p. Unpacked loads get a new id per path, so the public
+// rules route allows the pattern instead of one baked-in id. The token route
+// stays closed to extension pages.
+const EXTENSION_ORIGIN = /^chrome-extension:\/\/[a-p]{32}$/;
+
+function originAllowed(origin, pathname, allowedOrigins) {
+  if (allowedOrigins.includes(origin)) return true;
+  return pathname === '/mcp/rules' && EXTENSION_ORIGIN.test(origin);
+}
+
+function applyCors(res, origin) {
+  res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Vary', 'Origin');
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+  res.setHeader('Access-Control-Max-Age', '600');
+}
+
 function parseExpiry(value) {
   if (typeof value !== 'string') return NaN;
   const match = value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/);
@@ -269,17 +288,26 @@ function createHttpServer(options = {}) {
     try { pathname = new URL(req.url, 'http://localhost').pathname; }
     catch { rejectRequest(req, res, problem(400, 'Invalid URL')); return; }
 
-    const origin = req.headers.origin;
-    if (origin && !config.allowedOrigins.includes(origin)) {
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+    if (origin && !originAllowed(origin, pathname, config.allowedOrigins)) {
       counters.forbidden++;
       rejectRequest(req, res, problem(403, 'Origin is not allowed')); return;
     }
+    if (origin) applyCors(res, origin);
     if (!config.configuredAuth && isLoopback(config.host)) {
       let hostname;
       try { hostname = new URL(`http://${req.headers.host}`).hostname; } catch {}
       if (!hostname || !isLoopback(hostname)) {
         rejectRequest(req, res, problem(403, 'Host is not allowed')); return;
       }
+    }
+    // Browser preflight for the extension. It carries no tool call, so it does
+    // not consume a rate-limit slot or require a token.
+    if (req.method === 'OPTIONS' && Object.prototype.hasOwnProperty.call(config.endpointFactories, pathname)) {
+      if (!origin) { counters.forbidden++; rejectRequest(req, res, problem(403, 'Origin is not allowed')); return; }
+      res.writeHead(204, { 'Content-Length': '0', 'Cache-Control': 'no-store' });
+      res.end();
+      return;
     }
 
     if (config.publicPage && (pathname === '/' || pathname === '/guide')) {
@@ -410,4 +438,4 @@ function createHttpServer(options = {}) {
   return httpServer;
 }
 
-module.exports = { createHttpServer, validateConfiguration, readTokenFile, isLoopback };
+module.exports = { createHttpServer, validateConfiguration, readTokenFile, isLoopback, originAllowed };
