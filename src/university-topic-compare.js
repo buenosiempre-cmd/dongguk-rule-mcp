@@ -22,6 +22,10 @@ const PROFILES = Object.freeze([
     label: '위임전결 금액',
     queries: ['위임전결금액', '위임전결 금액', '전결금액', '전결 금액', '팀장 위임전결', '위임전결'],
     title: /위임전결|전결처리|사무전결|전결규정/,
+    // 규정 이름이 「전결규정」·「사무전결처리규정」처럼 '위임' 없이 적힌 학교가 있어 제목은 '전결'로도 찾는다.
+    titleQueries: ['위임전결', '전결'],
+    // 제목이 전결 규정이 아닌 규정(문서규정의 금액 표기 예시 등)의 금액을 전결 금액으로 인용하지 않는다.
+    requireTitle: true,
     anchors: /위임전결|전결|결재/,
     sentence: /위임전결|전결권|결재권/,
     prefer: /팀장/,
@@ -132,8 +136,20 @@ function sentenceQuote(text, profile) {
   return { quote, amountQuote: amount ? quote.slice(amount.index, amount.index + amount[0].length) : null, teamLeader: profile.prefer ? profile.prefer.test(quote) : false, at: match.index };
 }
 
+// 한글 원문의 표는 "| 행 | 열 | 행 병합 | 열 병합 | 내용 |" 줄로 옮겨 온다. 인용에는 칸에 적힌 글자만 쓰고 자리 숫자와 칸막이는 뺀다.
+function cellTextOnly(text) {
+  const lines = [];
+  for (const line of String(text).split('\n')) {
+    // 표 머리 줄과, 길이 제한에 잘려 자리 숫자만 남은 줄은 버린다.
+    if (/^\|\s*(?:행\s*\|\s*열|---)/.test(line) || /^\|(?:\s*[\d?]+\s*\|){1,4}\s*$/.test(line)) continue;
+    const cell = /^\|\s*[\d?]+\s*\|\s*[\d?]+\s*\|\s*[\d?]+\s*\|\s*[\d?]+\s*\|\s?(.*?)\s?\|\s*$/.exec(line);
+    lines.push(cell ? cell[1].replace(/<br>/g, '\n').replace(/\\\|/g, '|') : line);
+  }
+  return lines.join('\n');
+}
+
 function bodiesOf(rule) {
-  return [rule.sourceText, rule.appendixText, rule.markdown].filter(text => typeof text === 'string' && text.trim());
+  return [rule.sourceText, rule.appendixText, rule.markdown].filter(text => typeof text === 'string' && text.trim()).map(cellTextOnly);
 }
 
 function articleLabel(rule, quote) {
@@ -168,14 +184,17 @@ function pickLiveRow(source, result, profile, topic, terms, spec) {
         : [];
       const amounts = fromAppendix.length ? fromAppendix : bodiesOf(rule).flatMap(text => groundedQuotes(text, profile));
       const sentence = amounts.length ? null : bodiesOf(rule).map(text => sentenceQuote(text, profile)).find(Boolean) || null;
-      const title = String(rule.title || '');
+      // 「위임 전결 규정」「위임 전결사항 규정」처럼 띄어 쓴 이름도 같은 이름으로 본다.
+      const title = String(rule.title || '').replace(/\s+/g, '');
       if (profile.titleReject?.test(title)) return { rule, amounts: [], sentence: null, titleHit: false, score: 0 };
       const titleHit = profile.title.test(title);
       if (profile.requireTitle && !titleHit) return { rule, amounts: [], sentence: null, titleHit: false, score: 0 };
       const score = (amounts.some(q => q.teamLeader) ? 1000 : 0) + (amounts.length ? 400 : 0) + (titleHit ? 80 : 0) + (sentence ? 10 : 0);
-      return { rule, amounts, sentence, titleHit, score };
+      // 산학협력단 등 부속 조직의 규정은 대학 본부 규정이 있으면 그 다음으로 둔다(금액이 더 많이 적혀 있어도).
+      const subEntity = /산학협력단|기술지주|학교기업|부속병원|의료원/.test(title);
+      return { rule, amounts, sentence, titleHit, score, subEntity };
     }).filter(item => item.score > 0);
-    ranked.sort((a, b) => b.score - a.score);
+    ranked.sort((a, b) => Number(a.subEntity) - Number(b.subEntity) || b.score - a.score);
     const best = ranked[0];
     if (!best) return emptyRow(source.key, name, '자료 없음');
     const sorted = [...best.amounts].sort((a, b) => Number(b.teamLeader) - Number(a.teamLeader) || a.at - b.at);
@@ -346,7 +365,9 @@ async function compareUniversityTopic(a, {
   if (invalid) throw Object.assign(new Error(invalid), { code: 'INVALID_ARGUMENT' });
   const topic = a.topic.trim();
   const profile = resolveProfile(topic);
-  const spec = { ...expandTopic(topic), retainAppendixText: true };
+  const expanded = expandTopic(topic);
+  const spec = { ...expanded, retainAppendixText: true,
+    ...(profile?.titleQueries ? { titleQueries: profile.titleQueries, titleHints: [...new Set([...(expanded.titleHints || []), ...profile.titleQueries])] } : {}) };
   const requested = a.universities ? [...new Set(a.universities)] : [...SCHOOLS];
   const keys = ['dongguk', ...requested];
   const indexed = a.refresh ? null : resolveIndexedTopic(index, topic);
@@ -356,7 +377,8 @@ async function compareUniversityTopic(a, {
     const source = SOURCE_BY_KEY.get(key);
     if (!source) { rows[position] = emptyRow(key, null, 'unsupported'); return; }
     const stored = indexed?.schools?.[key];
-    if (stored && indexRowIsGrounded(stored) && (stored.status === 'quoted' || stored.status === '자료 없음' || stored.status === 'unavailable')) {
+    // 조회 실패는 색인을 만든 환경·시각의 사정(키 없음, 일시 장애)일 수 있으므로 저장된 실패를 답으로 쓰지 않고 다시 조회한다.
+    if (stored && indexRowIsGrounded(stored) && (stored.status === 'quoted' || stored.status === '자료 없음')) {
       rows[position] = { ...emptyRow(key, stored.name || source.name, stored.status), ...stored, university: key, name: stored.name || source.name };
       return;
     }
@@ -442,6 +464,6 @@ function formatTopicComparison(data) {
 }
 
 module.exports = {
-  PROFILES, SCHOOLS, NOTICE, validateTopicArguments, resolveProfile, compareUniversityTopic, formatTopicComparison,
+  PROFILES, SCHOOLS, NOTICE, validateTopicArguments, resolveProfile, compareUniversityTopic, formatTopicComparison, cellTextOnly,
   groundedQuotes, indexRowIsGrounded, resultCache,
 };

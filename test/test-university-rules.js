@@ -490,7 +490,7 @@ async function main() {
   });
   await check('자체 시스템 대학(서강 JSON·이화 HTML): 어댑터 등록·경로 제한·조문 추출', async () => {
     const byKey=Object.fromEntries(SOURCES.map(x=>[x.key,x]));
-    assert.equal(byKey.sogang?.adapter,'sogang_json');assert.deepEqual(byKey.sogang.pathPrefixes,['/api/api/v1/mainEn/rule/']);
+    assert.equal(byKey.sogang?.adapter,'sogang_json');assert.deepEqual(byKey.sogang.pathPrefixes,['/api/api/v1/mainEn/rule/','/file-en/ruledata/']);
     assert.equal(byKey.ewha?.adapter,'ewha_html');assert.equal(byKey.ewha.origin,'https://www.ewha.ac.kr');
     // &nbsp;로 조문이 이어지는 서강류 content도 ### 제N조로 분리
     const md=htmlToArticleMarkdown('출장비 지급 규정&nbsp;제정 1984.3.1개정 2024.4.15.&nbsp;&nbsp;제1조(목적) 이 규정은 …&lt;개정 2012.12.13&gt;&nbsp;제2조(출장의 승인) 사전 승인.&nbsp;부칙 이 규정은 2024년 4월 15일부터 시행한다.');
@@ -530,6 +530,51 @@ async function main() {
     const c=createPublicClient({minIntervalMs:0,fetchImpl:async()=>response('x')});
     await assert.rejects(c.request(byKey.sogang,'/lmxsrv/law/x'), e=>e.code==='SOURCE_NOT_ALLOWED');
     await assert.rejects(c.request(byKey.ewha,'/other/path'), e=>e.code==='SOURCE_NOT_ALLOWED');
+  });
+  await check('서강: 본문으로 조문을 나눌 수 없으면 같은 응답의 규정 전문 파일을 읽고, 정해진 경로 밖 파일은 받지 않음', async () => {
+    const sg=SOURCES.find(x=>x.key==='sogang');
+    // 실제 응답 꼴: 문단 표시 없이 &nbsp;로 이어지고 조문 번호가 전각 숫자다.
+    const flat='위임전결 규정&nbsp;&nbsp;제정 1995.3.1.개정 2026.5.26.&nbsp;&nbsp;제１조 (목적) 이 규정은 위임전결 사항을 정한다.&nbsp;제２조 (적용범위) 제１조에 따라 이 규정에 따른다.';
+    const HWP=Buffer.concat([Buffer.from([0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1]),Buffer.alloc(600)]);
+    const body='위임전결 규정\n\n제１조 (목적) 이 규정은 위임전결 사항을 정한다.\n\n제２조 (적용범위) 제１조에 따라 이 규정에 따른다.\n\n        ② 문단 가운데의 제３조 (준용) 은 조문 제목이 아니다.\n\n## 부칙(2026.5.26.)\n\n이 개정규정은 2026년 5월 27일부터 시행한다.';
+    const cell=(row,col,text,rowSpan=1,colSpan=1)=>({row,col,rowSpan,colSpan,text});
+    const tables=[{cells:[cell(0,0,'업 무 내 용',2,1),cell(0,1,'전결권자',1,2),cell(1,1,'처 장'),cell(1,2,'팀 장'),cell(2,0,'② 100만원 미만의 물품'),cell(2,2,'○'),cell(3,0,'③ 100만원 이상의 물품'),cell(3,1,'○')]}];
+    const calls=[];
+    const client=(file,content=flat)=>({request:async(source,path,requestBody,budget,signal,opts={})=>{calls.push(path);
+      if(path.startsWith('/api/'))return JSON.stringify({data:{list:[{pkid:496,title:'위임전결 규정',content,fileValue1:file,fileValue2:null}]}});
+      assert.equal(path,'/file-en/ruledata/496_1.hwp');assert.deepEqual([opts.binary,opts.formats],[true,['pdf','hwp']]);return HWP;}});
+    const parseHwp=async buffer=>{assert(buffer.equals(HWP));return {bodyMarkdown:body,markdown:body+'\n[별표] 위임전결사항',structure:{tables}};};
+    const spec={...expandTopic('위임전결'),retainAppendixText:true};
+    const file='https://www.sogang.ac.kr/file-en/ruledata/496_1.hwp?sg=위임전결 규정 전문_26.05.26.hwp';
+    const good=await loadExternal(sg,'위임전결',spec.terms,client(file),undefined,spec,{parseHwp});
+    assert.deepEqual(good.failures,[]);
+    const rule=good.rules[0];
+    assert.deepEqual([rule.title,rule.sourceType,rule.originalPdfUrl,rule.revisedAt,rule.effectiveAt],['위임전결 규정','한글 파일 본문','https://www.sogang.ac.kr/file-en/ruledata/496_1.hwp','2026.05.26',null]);
+    // 문단 첫머리의 전각 조문 번호만 조문 제목이 되고, 숫자 말고는 글자를 바꾸지 않는다. 문장 속 참조는 그대로다.
+    assert.match(rule.markdown,/### 제1조 \(목적\) 이 규정은 위임전결 사항을 정한다\./);assert.match(rule.markdown,/### 제2조 \(적용범위\) 제１조에 따라 이 규정에 따른다\./);
+    assert.equal(rule.markdown.includes('### 제3조'),false);assert.match(rule.markdown,/문단 가운데의 제３조 \(준용\) 은/);
+    assert.deepEqual([rule.appendixFiles[0].format,rule.appendixFiles[0].tables,rule.appendixFiles[0].url],['hwp',1,'https://www.sogang.ac.kr/file-en/ruledata/496_1.hwp']);
+    assert.deepEqual(rule.appendixFiles[0].amounts.map(x=>[x.matter,x.mark,x.roleHeader,x.headerGroup,x.legend,x.confirmBasis]),[['② 100만원 미만의 물품','○','팀 장','전결권자','전결','headerGroup']]);
+    // 파일 주소가 없거나 다른 사이트·다른 규정 번호·정해지지 않은 경로이면 받지 않고, 전과 같이 형식 변경으로 남긴다.
+    for(const bad of [null,'','https://evil.example/file-en/ruledata/496_1.hwp','https://www.sogang.ac.kr/file-en/ruledata/497_1.hwp','https://www.sogang.ac.kr/file-en/other/496_1.hwp','https://www.sogang.ac.kr/file-en/ruledata/496_1.exe','https://www.sogang.ac.kr/file-en/ruledata/../496_1.hwp','https://www.sogang.ac.kr/file-en/ruledata/496_9.hwp']){
+      calls.length=0;
+      const res=await loadExternal(sg,'위임전결',spec.terms,client(bad),undefined,spec,{parseHwp});
+      assert.deepEqual(res.failures,[{lawId:496,code:'UPSTREAM_FORMAT_CHANGED'}],String(bad));assert.ok(calls.every(path=>path.startsWith('/api/')),String(bad));
+    }
+    // 파일을 읽지 못하면 그 사유를 남긴다. 본문에서 조문을 읽을 수 있는 규정은 별표를 인용하는 주제가 아니면 파일을 받지 않는다.
+    const broken=await loadExternal(sg,'위임전결',spec.terms,client(file),undefined,spec,{parseHwp:async()=>{throw new Error('parser detail must not leak');}});
+    assert.deepEqual(broken.failures,[{lawId:496,code:'HWP_PARSE_FAILED'}]);
+    const half='위임전결 규정&nbsp;제1조(목적) 위임전결 사항을 정한다.&nbsp;부칙 이 규정은 2026년 5월 27일부터 시행한다.';
+    calls.length=0;
+    const plain=await loadExternal(sg,'위임전결',spec.terms,client(file,half),undefined,expandTopic('위임전결'),{parseHwp});
+    assert.deepEqual([plain.rules[0].sourceType,plain.rules[0].appendixFiles,plain.rules[0].effectiveAt],[undefined,undefined,'2026-05-27']);assert.ok(calls.every(path=>path.startsWith('/api/')));
+    const both=await loadExternal(sg,'위임전결',spec.terms,client(file,half),undefined,spec,{parseHwp});
+    assert.match(both.rules[0].markdown,/### 제1조\(목적\)/);assert.equal(both.rules[0].sourceType,undefined);assert.equal(both.rules[0].appendixFiles[0].amounts.length,1);
+    // 전송 계층도 정해진 파일 경로만 내려받게 한다.
+    const c=createPublicClient({minIntervalMs:0,fetchImpl:async()=>({ok:true,status:200,headers:{get:()=>null},buffer:async()=>HWP,text:async()=>''})});
+    assert(Buffer.isBuffer(await c.request(sg,'/file-en/ruledata/496_1.hwp',undefined,1000,undefined,{binary:true,formats:['pdf','hwp']})));
+    for(const path of ['/file-en/ruledata/496_9.hwp','/file-en/ruledata/496_1.exe','/file-en/ruledata/496_1.hwp?sg=x','/file-en/other/496_1.hwp'])
+      await assert.rejects(c.request(sg,path,undefined,1000,undefined,{binary:true,formats:['pdf','hwp']}),e=>e.code==='SOURCE_NOT_ALLOWED',path);
   });
   await check('신규 4개 대학 등록(경희·숙명·광운·명지)과 명지 본문 파싱(lawname2/addenda2)', () => {
     const byKey=Object.fromEntries(SOURCES.map(x=>[x.key,x]));

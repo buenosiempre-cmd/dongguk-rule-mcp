@@ -5,7 +5,7 @@ const { InMemoryTransport } = require('@modelcontextprotocol/sdk/inMemory.js');
 const { createServer } = require('../src/index');
 const { validateArguments } = require('../src/university-rules');
 const {
-  compareUniversityTopic, formatTopicComparison, groundedQuotes, indexRowIsGrounded, PROFILES,
+  compareUniversityTopic, formatTopicComparison, groundedQuotes, indexRowIsGrounded, PROFILES, cellTextOnly,
 } = require('../src/university-topic-compare');
 const storedIndex = require('../src/data/university-topic-index.json');
 
@@ -115,6 +115,63 @@ const rule = (title, markdown, extra = {}) => ({ title, lawId: 1, historyId: 2, 
       loadExternalImpl: async () => ({ rules: [institute], failures: [], coverage: { complete: true } }),
     });
     assert.ok(approval.rows.every(row => row.status === '자료 없음'));
+  });
+
+  await check('위임전결은 제목을 전결로도 찾고, 전결 규정이 아닌 규정의 금액은 인용하지 않음', async () => {
+    const specs = [];
+    const documentRule = rule('문서규정', '### 제10조(문서의 작성)\n전결규정에 따라 위임전결하는 경우에는 "전결" 표시를 한다. 금액은 금140,742원(금일십사만칠백사십이원)과 같이 쓴다.');
+    const delegationRule = rule('전결규정', '### 제4조(권한과 책임)\n이 규정에서 정하는 전결권자는 위임된 전결사항에 관하여 책임을 진다.');
+    const run = rules => compareUniversityTopic({ topic: '위임전결', universities: ['sookmyung'] }, { index: { topics: [] }, cache: new Map(), loadDongguk: empty,
+      loadExternalImpl: async (source, topic, terms, client, signal, spec) => { specs.push(spec); return { rules, failures: [], coverage: { complete: true } }; } });
+    const both = (await run([documentRule, delegationRule])).rows.find(row => row.university === 'sookmyung');
+    assert.deepEqual(specs[0].titleQueries, ['위임전결', '전결']);
+    assert.ok(specs[0].titleHints.includes('위임전결') && specs[0].titleHints.includes('전결'));
+    assert.deepEqual([both.status, both.ruleName, both.amountQuote], ['quoted', '전결규정', null]);
+    assert.equal(JSON.stringify(both).includes('140,742원'), false);
+    const onlyDocument = (await run([documentRule])).rows.find(row => row.university === 'sookmyung');
+    assert.equal(onlyDocument.status, '자료 없음');
+    // 「위임 전결사항 규정」처럼 띄어 쓴 이름도 전결 규정이다(서울대).
+    const spaced = (await run([rule('서울대학교 위임 전결사항 규정', '### 제3조(위임)\n총장은 과ㆍ팀ㆍ센터장에게 결재권을 위임한다.')])).rows.find(row => row.university === 'sookmyung');
+    assert.deepEqual([spaced.status, spaced.ruleName], ['quoted', '서울대학교 위임 전결사항 규정']);
+    // 다른 주제에는 전결 제목 검색어를 붙이지 않는다.
+    specs.length = 0;
+    await compareUniversityTopic({ topic: '여비', universities: ['sookmyung'] }, { index: { topics: [] }, cache: new Map(), loadDongguk: empty, loadExternalImpl: async (source, topic, terms, client, signal, spec) => { specs.push(spec); return { rules: [], failures: [], coverage: { complete: true } }; } });
+    assert.equal(specs[0].titleQueries, undefined);
+  });
+
+  await check('본부 규정을 부속 조직 규정보다 먼저 고르고, 표는 칸에 적힌 글자만 인용함', async () => {
+    const sub = rule('산학협력단 위임전결규정', '### 제3조(전결)\n단장은 1,000만원 이하의 집행을 전결한다. 팀장은 500만원 이하를 전결한다.');
+    const main = rule('위임전결규정', '### 제2조(위임전결)\n위임전결 사항은 별표와 같다.');
+    const pick = async rules => (await compareUniversityTopic({ topic: '위임전결', universities: ['ssu'] }, { index: { topics: [] }, cache: new Map(), loadDongguk: empty,
+      loadExternalImpl: async () => ({ rules, failures: [], coverage: { complete: true } }) })).rows.find(row => row.university === 'ssu');
+    assert.equal((await pick([sub, main])).ruleName, '위임전결규정');
+    // 본부 규정이 없으면 부속 조직 규정을 쓴다.
+    const onlySub = await pick([sub]);
+    assert.equal(onlySub.ruleName, '산학협력단 위임전결규정');
+    assert.ok(onlySub.quote.includes(onlySub.amountQuote));
+    const dump = ['[별표 2] 예산집행 전결사항', '| 행 | 열 | 행 병합 | 열 병합 | 내용 |', '| --- | --- | --- | --- | --- |', '| 3 | 1 | 1 | 5 | 아래 이외의 예산집행 |', '| 3 | 6 | 1 | 1 | 200만원 이하 |', '| 3 | 7 | 1 | 1 | 부서장<br><br>(학장) |', '| ? | ? | ? | ? | 값 a \\| b |', '| 12 | 3 | 1 | ', '본문 | 칸막이가 있는 보통 줄'].join('\n');
+    assert.equal(cellTextOnly(dump), ['[별표 2] 예산집행 전결사항', '아래 이외의 예산집행', '200만원 이하', '부서장\n\n(학장)', '값 a | b', '본문 | 칸막이가 있는 보통 줄'].join('\n'));
+    const table = rule('위임전결규정', '### 제2조(위임전결)\n별표와 같다.', { sourceText: '[별표] 전결사항\n| 행 | 열 | 행 병합 | 열 병합 | 내용 |\n| --- | --- | --- | --- | --- |\n| 3 | 1 | 1 | 5 | 예산집행 전결 |\n| 3 | 6 | 1 | 1 | 200만원 이하 |' });
+    const quoted = await pick([table]);
+    assert.equal(quoted.amountQuote, '200만원');
+    assert.equal(/\|\s*\d+\s*\|/.test(quoted.quote), false);
+    assert.ok(quoted.quote.includes('예산집행 전결\n200만원 이하'));
+  });
+
+  await check('저장된 조회 실패는 답으로 쓰지 않고 다시 조회함', async () => {
+    const index = { topics: [{ id: 'delegation_amount', label: '위임전결 금액', queries: ['위임전결'], schools: {
+      snu: { status: 'unavailable', name: '서울대학교', code: 'LAWGO_OC_NOT_CONFIGURED' },
+      korea: { status: '자료 없음', name: '고려대학교' },
+    } }] };
+    let calls = 0;
+    const data = await compareUniversityTopic({ topic: '위임전결', universities: ['snu', 'korea'] }, { index, cache: new Map(), loadDongguk: empty,
+      loadExternalImpl: async source => { calls += 1; assert.equal(source.key, 'snu'); return { rules: [rule('서울대학교 위임 전결사항 규정', '### 제3조(위임)\n총장은 과ㆍ팀ㆍ센터장에게 결재권을 위임한다.')], failures: [], coverage: { complete: true } }; } });
+    assert.equal(calls, 1);
+    assert.deepEqual(data.rows.filter(row => row.university !== 'dongguk').map(row => [row.university, row.status, row.code || null]), [['snu', 'quoted', null], ['korea', '자료 없음', null]]);
+    // 다시 조회해도 실패하면 그 시점의 사유를 그대로 알린다.
+    const failed = await compareUniversityTopic({ topic: '위임전결', universities: ['snu'] }, { index, cache: new Map(), loadDongguk: empty,
+      loadExternalImpl: async () => { throw Object.assign(new Error('x'), { code: 'LAWGO_OC_NOT_CONFIGURED' }); } });
+    assert.deepEqual([failed.rows[1].status, failed.rows[1].code], ['unavailable', 'LAWGO_OC_NOT_CONFIGURED']);
   });
 
   await check('근거가 깨진 색인 행은 쓰지 않음', async () => {

@@ -43,7 +43,9 @@ const SOURCES = Object.freeze([
   { key: 'kw', name: '광운대학교', origin: 'https://rule.kw.ac.kr', ext: 'do', mode: 'tree' },
   { key: 'mju', name: '명지대학교', origin: 'https://law.mju.ac.kr', ext: 'do', mode: 'tree' },
   // LawMaster가 아닌 자체 시스템(2026-11-24 확인). 전용 어댑터로 조문을 읽는다.
-  { key: 'sogang', name: '서강대학교', origin: 'https://www.sogang.ac.kr', mode: 'adapter', adapter: 'sogang_json', pathPrefixes: ['/api/api/v1/mainEn/rule/'] },
+  // 서강: 검색 JSON의 본문과, 같은 응답의 fileValue에 적힌 규정 전문 파일(/file-en/ruledata/{번호}_{순번}.hwp|pdf).
+  { key: 'sogang', name: '서강대학교', origin: 'https://www.sogang.ac.kr', mode: 'adapter', adapter: 'sogang_json', pathPrefixes: ['/api/api/v1/mainEn/rule/', '/file-en/ruledata/'],
+    documentPath: /^\/file-en\/ruledata\/\d{1,9}_[1-5]\.(?:hwp|pdf)$/ },
   { key: 'ewha', name: '이화여자대학교', origin: 'https://www.ewha.ac.kr', mode: 'adapter', adapter: 'ewha_html', pathPrefixes: ['/ewha/intro/rules.do'] },
   // 서울대(국립): 국가법령정보센터 DRF 학칙 채널. 운영자 OC 키(DONGGUK_LAWGO_OC) 필요.
   { key: 'snu', name: '서울대학교', origin: 'https://www.law.go.kr', mode: 'adapter', adapter: 'lawgo_school', institution: '서울대학교', pathPrefixes: ['/DRF/'] },
@@ -254,7 +256,19 @@ function rankByTitle(items, topic, terms, hints) {
 
 // 서강대: 자체 REST JSON. searchRuleData가 매칭 규정의 content(조문 HTML)까지 돌려준다.
 // 전체(pageSize=1000)는 3MB라 한도를 넘으므로 주제어를 title로 질의해 매칭분만 받는다.
-async function loadSogang(source, topic, terms, client, signal, spec = {}) {
+// 서강 검색 응답의 fileValue1~5 가운데 그 규정 번호로 된 전문 파일 경로. 같은 사이트의 정해진 꼴만 받는다.
+function sogangRuleFile(source, hit) {
+  for (const key of ['fileValue1', 'fileValue2', 'fileValue3', 'fileValue4', 'fileValue5']) {
+    let url;
+    try { url = new URL(String(hit?.[key] || '')); } catch { continue; }
+    if (url.origin !== source.origin) continue;
+    const match = /^\/file-en\/ruledata\/(\d{1,9})_[1-5]\.(?:hwp|pdf)$/.exec(url.pathname);
+    if (match && match[1] === String(hit.pkid)) return url.pathname;
+  }
+  return null;
+}
+
+async function loadSogang(source, topic, terms, client, signal, spec = {}, deps = {}) {
   const maxRules = ruleLimit(spec);
   const hints = spec.titleHints || terms;
   const queries = uniq([...(spec.searchTerms || []), ...hints, ...terms]).slice(0, 4);
@@ -273,10 +287,36 @@ async function loadSogang(source, topic, terms, client, signal, spec = {}) {
   const ranked = rankByTitle([...byId.values()], topic, terms, hints).slice(0, maxRules);
   const rules = [], failures = [];
   for (const hit of ranked) {
-    const markdown = htmlToArticleMarkdown(hit.content || '');
-    if (!listArticleBlocks(markdown).length) { failures.push({ lawId: hit.pkid, code: 'UPSTREAM_FORMAT_CHANGED' }); continue; }
-    const effectiveAt = latestAddendaEffective(markdown);
+    let markdown = htmlToArticleMarkdown(hit.content || '');
+    let fromFile = null;
+    const filePath = sogangRuleFile(source, hit);
+    // 본문이 문단 표시 없이 한 덩어리로 오고 조문 번호가 전각 숫자(제１조)인 규정은 본문만으로 조문을 나눌 수 없다.
+    // 문장 속 "제３조"를 조문 제목으로 추측해 자르지 않고, 같은 응답에 적힌 규정 전문 파일을 읽는다.
+    // 별표 칸을 인용하는 주제에서도 그 파일의 표를 읽는다.
+    if (filePath && (!listArticleBlocks(markdown).length || spec.retainAppendixText)) {
+      try {
+        if (signal?.aborted) throw error('TOTAL_TIMEOUT');
+        const buffer = await client.request(source, filePath, undefined, 20000, signal, { binary: true, formats: ['pdf', 'hwp'] });
+        const adapters = require('./university-adapters');
+        const options = { fullWidthHeadings: true, ...(spec.retainAppendixText ? { retainAppendixText: true } : {}) };
+        fromFile = adapters.isPdf(buffer)
+          ? { ...(await adapters.pdfArticles(buffer, signal, deps.extractPdf || require('./pdf-text').extractPdfText, options)), sourceType: 'PDF 텍스트 레이어' }
+          : { ...(await adapters.hwpArticles(buffer, deps.parseHwp || (bytes => require('./hwp-evidence.js').parseOriginalEvidence(bytes)), options)), sourceType: '한글 파일 본문' };
+      } catch (e) {
+        const code = safeCode(e);
+        if (['TOTAL_TIMEOUT', 'ACCESS_DENIED', 'SESSION_REQUIRED'].includes(code)) throw e;
+        if (!listArticleBlocks(markdown).length) { failures.push({ lawId: hit.pkid, code }); continue; }
+      }
+    }
+    const htmlHasArticles = listArticleBlocks(markdown).length > 0;
+    if (!htmlHasArticles && !fromFile) { failures.push({ lawId: hit.pkid, code: 'UPSTREAM_FORMAT_CHANGED' }); continue; }
+    if (!htmlHasArticles) markdown = fromFile.markdown;
+    const effectiveAt = !htmlHasArticles && fromFile.tailExcluded ? null : latestAddendaEffective(markdown);
+    const fileUrl = fromFile ? source.origin + filePath : null;
     rules.push({ title: String(hit.title).trim(), lawId: hit.pkid, historyId: 0, markdown,
+      ...(fromFile?.sourceText ? { sourceText: fromFile.sourceText } : {}),
+      ...(fromFile?.appendix ? { appendixFiles: [{ status: 'parsed', format: fromFile.appendix.format, url: fileUrl, amounts: fromFile.appendix.amounts, tables: fromFile.appendix.tables }] } : {}),
+      ...(!htmlHasArticles ? { originalPdfUrl: fileUrl, sourceType: fromFile.sourceType } : {}),
       url: `${source.origin}/ko/regulation/home`, revisedAt: ruleRevisedAt(markdown), effectiveAt: effectiveAt || null, effectiveSource: effectiveAt ? 'addenda' : null });
   }
   return { rules, failures, coverage: { mode: 'rest_json', queries, totalCandidates: byId.size, titleMatches: ranked.length, truncated: ranked.length > maxRules, complete: false } };
@@ -722,7 +762,7 @@ async function loadExternal(source, topic, terms, client, signal, spec = {}, pdf
     return {...result,coverage:{...result.coverage,scannedRules:result.rules.length,attemptedRules:result.rules.length+result.failures.length}};
   }
   if (source.adapter && ADAPTERS[source.adapter]) {
-    const result = await ADAPTERS[source.adapter](source, topic, terms, client, signal, spec);
+    const result = await ADAPTERS[source.adapter](source, topic, terms, client, signal, spec, pdfOptions);
     const reviewRules = [];
     for (const rule of result.rules) {
       const review = inspectArticleStructure(rule.markdown);

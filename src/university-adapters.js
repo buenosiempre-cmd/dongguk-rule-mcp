@@ -390,11 +390,22 @@ async function loadSejong(source, topic, terms, client, signal, spec, { rankByTi
 const GACHON_LIST = '/regltn/kor/2/5/listOperation';
 const isPdf = buffer => buffer.subarray(0, 5).toString('ascii') === '%PDF-';
 const isHwp = buffer => buffer.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]));
+// 문단 첫머리에 전각 숫자로 적힌 조문 번호(제１조, 제３조의２)와 바로 뒤의 괄호 제목이 있을 때만 조문 제목으로 바꾼다.
+// 바꾸는 것은 번호의 숫자뿐이고 나머지 글자는 그대로 둔다. 문장 속 "제３조에 따라" 같은 참조는 문단 첫머리가 아니므로 건드리지 않는다.
+function fullWidthArticleHeadings(markdown) {
+  const half = text => text.replace(/[０-９]/g, digit => String.fromCharCode(digit.charCodeAt(0) - 0xFEE0)).replace(/\s/g, '');
+  return String(markdown || '').split('\n').map(line => {
+    const match = /^(제\s*[０-９]{1,4}\s*조(?:\s*의\s*[０-９]{1,3})?)(\s*[(（][^)）\n]{1,60}[)）])/.exec(line);
+    return match ? `### ${half(match[1])}${line.slice(match[1].length)}` : line;
+  }).join('\n');
+}
 async function hwpArticles(buffer, parseHwp, options = {}) {
   let parsed;
   try { parsed = await parseHwp(buffer); } catch { throw error('HWP_PARSE_FAILED'); }
   // bodyMarkdown은 별표·서식을 뺀 본문이다(조문 비교 범위).
-  const markdown = [parsed?.bodyMarkdown, parsed?.markdown].find(text => text && listArticleBlocks(text).length);
+  let markdown = [parsed?.bodyMarkdown, parsed?.markdown].find(text => text && listArticleBlocks(text).length);
+  // 조문 번호를 전각 숫자로 적는 학교(서강): 문단 첫머리의 "제１조 (제목)"만 조문 제목으로 읽는다.
+  if (!markdown && options.fullWidthHeadings) markdown = [parsed?.bodyMarkdown, parsed?.markdown].map(fullWidthArticleHeadings).find(text => text && listArticleBlocks(text).length);
   if (!markdown) throw error('HWP_NO_ARTICLES');
   const tables = options.retainAppendixText ? parsed?.structure?.tables || [] : [];
   const amounts = tables.length ? require('./university-appendices').delegationAmountsFromTables(tables, { text: parsed?.markdown || '' }) : [];
@@ -425,4 +436,4 @@ async function loadGachon(source, topic, terms, client, signal, spec, { rankByTi
 
 const ADAPTERS = { hongik_html: loadHongik, hanyang_json: loadHanyang, skku_pdf: loadSkku, sejong_pdf: loadSejong, gachon_files: loadGachon };
 const DOCUMENT_KEYS = Object.freeze(['skku', 'sejong', 'gachon']);
-module.exports = { ADAPTERS, DOCUMENT_KEYS, DOCUMENT_NOTICE, htmlLines, dropUnreadArticles, isAppendixLabel, parseHongikTree, hanyangMarkdown, parseSkkuRows, currentSkkuRules, parseSejongList, isPdf, isHwp };
+module.exports = { ADAPTERS, DOCUMENT_KEYS, DOCUMENT_NOTICE, htmlLines, dropUnreadArticles, isAppendixLabel, parseHongikTree, hanyangMarkdown, parseSkkuRows, currentSkkuRules, parseSejongList, isPdf, isHwp, pdfArticles, hwpArticles, fullWidthArticleHeadings };

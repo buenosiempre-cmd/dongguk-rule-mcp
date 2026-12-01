@@ -216,6 +216,16 @@ async function main() {
     await assert.rejects(load('sejong', network([[/./, '<html>개편</html>']]).client), e => e.code === 'UPSTREAM_FORMAT_CHANGED');
   });
 
+  await check('전각 조문 번호는 문단 첫머리에 괄호 제목과 함께 있을 때만 조문 제목으로 읽음', async () => {
+    const { fullWidthArticleHeadings } = require('../src/university-adapters');
+    const text = ['제１조 (목적) 이 규정은 …', '제３조의２ （특례） 제１조에 따라 정한다.', '제４조에 따라 처리한다.', '   제５조 (들여쓴 문단) 은 그대로', '① 제６조 (준용) 을 따른다.', '제7조(반각) 은 원래대로', '제１２３４５조 (자릿수 초과) 는 그대로'].join('\n');
+    assert.deepEqual(fullWidthArticleHeadings(text).split('\n'), ['### 제1조 (목적) 이 규정은 …', '### 제3조의2 （특례） 제１조에 따라 정한다.', '제４조에 따라 처리한다.', '   제５조 (들여쓴 문단) 은 그대로', '① 제６조 (준용) 을 따른다.', '제7조(반각) 은 원래대로', '제１２３４５조 (자릿수 초과) 는 그대로']);
+    // 가천처럼 이 선택을 주지 않는 학교의 한글 파일은 전과 같이 조문 없음으로 남는다.
+    const parseHwp = async () => ({ bodyMarkdown: '제１조 (목적) 전각 번호뿐인 본문', markdown: '제１조 (목적) 전각 번호뿐인 본문' });
+    const failed = await load('gachon', network([[/\/191\/download$/, HWP], [/download$/, PDF], ['listOperation', gachonList]]).client, { parseHwp });
+    assert.ok(failed.failures.some(f => f.lawId === 191 && f.code === 'HWP_NO_ARTICLES'));
+  });
+
   await check('가천: 별표 칸을 인용하는 주제에서는 규정 파일 속 표도 읽어 첨부와 같은 모양으로 남김', async () => {
     const withAppendix = { ...expandTopic('여비'), retainAppendixText: true };
     const cell = (row, col, text, rowSpan = 1, colSpan = 1) => ({ row, col, rowSpan, colSpan, text });

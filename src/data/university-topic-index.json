@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "builtAt": "2026-12-01T07:49:50.168Z",
+  "builtAt": "2026-12-01T10:35:03.297Z",
   "notice": "인용문은 수집 시점의 공개 원문에서 그대로 잘라 저장한 문자열입니다. 금액은 계산하거나 바꾸지 않습니다. 자료 없음은 그 조회에서 규정을 찾지 못했다는 뜻입니다.",
   "topics": [
     {
@@ -486,33 +486,117 @@
           ]
         },
         "sookmyung": {
-          "status": "unavailable",
+          "status": "quoted",
           "name": "숙명여자대학교",
-          "ruleName": null,
-          "article": null,
-          "quote": null,
-          "quotes": [],
-          "amountQuote": null,
-          "amountQuotes": [],
-          "teamLeader": false,
+          "ruleName": "전결규정",
+          "article": "별표",
+          "quote": "4. 총금액 100만원 이하",
+          "quotes": [
+            "4. 총금액 100만원 이하",
+            "5. 간접경비 집행 및 관리(100만원 이하)",
+            "2. 200만원 이하",
+            "- 총금액 3,000만원 이하의 입찰(견적)공고",
+            "5. 일반폐기(3,000만원 미만)",
+            "3. 총금액 100만원 이하",
+            "3. 총금액 100만원 이하"
+          ],
+          "amountQuote": "100만원 이하",
+          "amountQuotes": [
+            "100만원 이하",
+            "200만원 이하",
+            "3,000만원 이하",
+            "3,000만원 미만"
+          ],
+          "teamLeader": true,
           "revisedAt": null,
-          "effectiveAt": null,
-          "url": null,
-          "code": "UPSTREAM_UNAVAILABLE",
+          "effectiveAt": "2026-10-01",
+          "url": "https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do",
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 머리칸 기준(전결권자) 7행",
+          "original": "4. 총금액 100만원 이하\n5. 간접경비 집행 및 관리(100만원 이하)\n2. 200만원 이하\n- 총금액 3,000만원 이하의 입찰(견적)공고\n5. 일반폐기(3,000만원 미만)\n3. 총금액 100만원 이하\n3. 총금액 100만원 이하\n○\n○\n○\n○\n○\n○\n◯",
           "appendix": {
             "status": "parsed",
-            "formats": [
-              "hwp"
-            ],
-            "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
-            "public": true,
-            "teamLeaderAmounts": 0,
-            "confirmed": 0,
-            "unconfirmed": 0,
+            "teamLeaderAmounts": 7,
+            "confirmed": 7,
             "confirmedByLegend": 0,
-            "confirmedByHeader": 0
+            "confirmedByHeader": 7,
+            "unconfirmed": 0
           },
-          "note": "별표 파일 조회 실패 (UPSTREAM_UNAVAILABLE)"
+          "delegationRows": [
+            {
+              "matter": "4. 총금액 100만원 이하",
+              "amountCondition": "100만원 이하",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "occurrences": 4,
+              "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+            },
+            {
+              "matter": "5. 간접경비 집행 및 관리(100만원 이하)",
+              "amountCondition": "100만원 이하",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+            },
+            {
+              "matter": "2. 200만원 이하",
+              "amountCondition": "200만원 이하",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "occurrences": 2,
+              "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+            },
+            {
+              "matter": "- 총금액 3,000만원 이하의 입찰(견적)공고",
+              "amountCondition": "3,000만원 이하",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+            },
+            {
+              "matter": "5. 일반폐기(3,000만원 미만)",
+              "amountCondition": "3,000만원 미만",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+            },
+            {
+              "matter": "3. 총금액 100만원 이하",
+              "amountCondition": "100만원 이하",
+              "mark": "○",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "occurrences": 3,
+              "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+            },
+            {
+              "matter": "3. 총금액 100만원 이하",
+              "amountCondition": "100만원 이하",
+              "mark": "◯",
+              "roleHeader": "팀장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전 결 권 자",
+              "occurrences": 2,
+              "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+            }
+          ]
         },
         "kw": {
           "status": "quoted",
@@ -633,33 +717,83 @@
           ]
         },
         "sogang": {
-          "status": "unavailable",
+          "status": "quoted",
           "name": "서강대학교",
-          "ruleName": null,
-          "article": null,
-          "quote": null,
-          "quotes": [],
-          "amountQuote": null,
-          "amountQuotes": [],
-          "teamLeader": false,
-          "revisedAt": null,
+          "ruleName": "위임전결 규정",
+          "article": "별표",
+          "quote": "② 100만원 미만의 물품",
+          "quotes": [
+            "② 100만원 미만의 물품",
+            "② 공사금액 500만원 미만",
+            "④ 구매가격 1,000만원 미만",
+            "‧ 변경금액 500만원 미만"
+          ],
+          "amountQuote": "100만원 미만",
+          "amountQuotes": [
+            "100만원 미만",
+            "500만원 미만",
+            "1,000만원 미만"
+          ],
+          "teamLeader": true,
+          "revisedAt": "2026.05.26",
           "effectiveAt": null,
-          "url": null,
-          "code": "UPSTREAM_FORMAT_CHANGED",
+          "url": "https://www.sogang.ac.kr/file-en/ruledata/496_1.hwp",
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 머리칸 기준(전결권자) 4행",
+          "original": "② 100만원 미만의 물품\n② 공사금액 500만원 미만\n④ 구매가격 1,000만원 미만\n‧ 변경금액 500만원 미만\n○\n○\n○\n○",
           "appendix": {
-            "status": "조회 실패",
-            "formats": [
-              "html"
-            ],
-            "pattern": "GET /api/api/v1/mainEn/rule/searchRuleData title=",
-            "public": true,
-            "teamLeaderAmounts": 0,
-            "confirmed": 0,
-            "unconfirmed": 0,
+            "status": "parsed",
+            "teamLeaderAmounts": 4,
+            "confirmed": 4,
             "confirmedByLegend": 0,
-            "confirmedByHeader": 0
+            "confirmedByHeader": 4,
+            "unconfirmed": 0
           },
-          "note": "별표 파일 조회 실패 (UPSTREAM_FORMAT_CHANGED)"
+          "delegationRows": [
+            {
+              "matter": "② 100만원 미만의 물품",
+              "amountCondition": "100만원 미만",
+              "mark": "○",
+              "roleHeader": "팀 장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "context": "공 통 사 항",
+              "citation": "별표 https://www.sogang.ac.kr/file-en/ruledata/496_1.hwp"
+            },
+            {
+              "matter": "② 공사금액 500만원 미만",
+              "amountCondition": "500만원 미만",
+              "mark": "○",
+              "roleHeader": "팀 장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "context": "공 통 사 항",
+              "citation": "별표 https://www.sogang.ac.kr/file-en/ruledata/496_1.hwp"
+            },
+            {
+              "matter": "④ 구매가격 1,000만원 미만",
+              "amountCondition": "1,000만원 미만",
+              "mark": "○",
+              "roleHeader": "팀 장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "context": "구 매 팀",
+              "citation": "별표 https://www.sogang.ac.kr/file-en/ruledata/496_1.hwp"
+            },
+            {
+              "matter": "‧ 변경금액 500만원 미만",
+              "amountCondition": "500만원 미만",
+              "mark": "○",
+              "roleHeader": "팀 장",
+              "legend": "전결",
+              "confirmBasis": "headerGroup",
+              "headerGroup": "전결권자",
+              "context": "구 매 팀",
+              "citation": "별표 https://www.sogang.ac.kr/file-en/ruledata/496_1.hwp"
+            }
+          ]
         },
         "ewha": {
           "status": "quoted",
@@ -692,33 +826,29 @@
           }
         },
         "snu": {
-          "status": "unavailable",
+          "status": "quoted",
           "name": "서울대학교",
-          "ruleName": null,
-          "article": null,
-          "quote": null,
-          "quotes": [],
+          "ruleName": "서울대학교 위임 전결사항 규정",
+          "article": "제3조",
+          "quote": "총장, 처ㆍ국ㆍ본부ㆍ단장, 실장, 부처장, 부본부장, 과ㆍ팀ㆍ센터장에게 결재권을 위임한다. 다만, 일상 반복되는 업무 등 신속처리를 필요로 하는 기타 사무에 대하여는 담당자에게 결재권을 위임할 수 있다. [개정 2002. 1. 7., 2017. 10. 13., 2024. 1. 1., 2024. 4. 15.]\n② 위임 전결사항은",
+          "quotes": [
+            "총장, 처ㆍ국ㆍ본부ㆍ단장, 실장, 부처장, 부본부장, 과ㆍ팀ㆍ센터장에게 결재권을 위임한다. 다만, 일상 반복되는 업무 등 신속처리를 필요로 하는 기타 사무에 대하여는 담당자에게 결재권을 위임할 수 있다. [개정 2002. 1. 7., 2017. 10. 13., 2024. 1. 1., 2024. 4. 15.]\n② 위임 전결사항은"
+          ],
           "amountQuote": null,
           "amountQuotes": [],
           "teamLeader": false,
-          "revisedAt": null,
-          "effectiveAt": null,
-          "url": null,
-          "code": "LAWGO_OC_NOT_CONFIGURED",
+          "revisedAt": "2026.02.24",
+          "effectiveAt": "2026-02-24",
+          "url": "https://www.law.go.kr/행정규칙/%EC%84%9C%EC%9A%B8%EB%8C%80%ED%95%99%EA%B5%90%EC%9C%84%EC%9E%84%EC%A0%84%EA%B2%B0%EC%82%AC%ED%95%AD%EA%B7%9C%EC%A0%95/(2682,20260224)",
+          "original": "총장, 처ㆍ국ㆍ본부ㆍ단장, 실장, 부처장, 부본부장, 과ㆍ팀ㆍ센터장에게 결재권을 위임한다. 다만, 일상 반복되는 업무 등 신속처리를 필요로 하는 기타 사무에 대하여는 담당자에게 결재권을 위임할 수 있다. [개정 2002. 1. 7., 2017. 10. 13., 2024. 1. 1., 2024. 4. 15.]\n② 위임 전결사항은",
           "appendix": {
-            "status": "조회 실패",
-            "formats": [
-              "xml"
-            ],
-            "pattern": "GET https://www.law.go.kr/DRF/",
-            "public": false,
+            "status": "첨부 없음",
             "teamLeaderAmounts": 0,
             "confirmed": 0,
-            "unconfirmed": 0,
             "confirmedByLegend": 0,
-            "confirmedByHeader": 0
-          },
-          "note": "별표 파일 조회 실패 (LAWGO_OC_NOT_CONFIGURED)"
+            "confirmedByHeader": 0,
+            "unconfirmed": 0
+          }
         },
         "yonsei": {
           "status": "quoted",
@@ -1030,7 +1160,7 @@
         "gachon": {
           "status": "quoted",
           "name": "가천대학교",
-          "ruleName": null,
+          "ruleName": "위임전결규정",
           "article": "별표",
           "quote": "100만원 이하",
           "quotes": [
@@ -1048,22 +1178,16 @@
           "revisedAt": null,
           "effectiveAt": null,
           "url": "https://www.gachon.ac.kr/regltn/kor/2/85/download",
-          "code": "UPSTREAM_FORMAT_CHANGED",
+          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 머리칸 기준(전결권자) 4행",
+          "original": "100만원 이하\n․예정가액 100만원 이하\n2,000만원 이하\n․ 100만원 이하\n○\n○\n○\n○",
           "appendix": {
             "status": "parsed",
-            "formats": [
-              "pdf",
-              "hwp"
-            ],
-            "pattern": "GET /regltn/kor/2/{seq}/download",
-            "public": true,
             "teamLeaderAmounts": 4,
             "confirmed": 4,
-            "unconfirmed": 0,
             "confirmedByLegend": 0,
-            "confirmedByHeader": 4
+            "confirmedByHeader": 4,
+            "unconfirmed": 0
           },
-          "note": "팀장 열의 표시를 같은 행 금액과 짝지었습니다. 머리칸 기준(전결권자) 4행",
           "delegationRows": [
             {
               "matter": "100만원 이하",
@@ -1107,8 +1231,7 @@
               "context": "장학금 접수",
               "citation": "별표 https://www.gachon.ac.kr/regltn/kor/2/85/download"
             }
-          ],
-          "original": "100만원 이하\n․예정가액 100만원 이하\n2,000만원 이하\n․ 100만원 이하\n○\n○\n○\n○"
+          ]
         }
       }
     },
@@ -1227,7 +1350,7 @@
           "original": "\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t 제5조(전결권한의 대행)\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\n\n\t\t\t\t\t\t\t조항\n\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t \n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\n\t\t\t\t\t\t\t\t\t\t\t "
         },
         "sookmyung": {
-          "status": "unavailable",
+          "status": "자료 없음",
           "name": "숙명여자대학교",
           "ruleName": null,
           "article": null,
@@ -1238,8 +1361,7 @@
           "teamLeader": false,
           "revisedAt": null,
           "effectiveAt": null,
-          "url": null,
-          "code": "UPSTREAM_UNAVAILABLE"
+          "url": null
         },
         "kw": {
           "status": "자료 없음",
@@ -1298,7 +1420,7 @@
           "url": null
         },
         "snu": {
-          "status": "unavailable",
+          "status": "자료 없음",
           "name": "서울대학교",
           "ruleName": null,
           "article": null,
@@ -1309,8 +1431,7 @@
           "teamLeader": false,
           "revisedAt": null,
           "effectiveAt": null,
-          "url": null,
-          "code": "LAWGO_OC_NOT_CONFIGURED"
+          "url": null
         },
         "yonsei": {
           "status": "자료 없음",
@@ -1397,7 +1518,7 @@
           "url": null
         },
         "gachon": {
-          "status": "unavailable",
+          "status": "자료 없음",
           "name": "가천대학교",
           "ruleName": null,
           "article": null,
@@ -1408,8 +1529,7 @@
           "teamLeader": false,
           "revisedAt": null,
           "effectiveAt": null,
-          "url": null,
-          "code": "UPSTREAM_FORMAT_CHANGED"
+          "url": null
         }
       }
     },
@@ -1541,19 +1661,21 @@
           "url": null
         },
         "sookmyung": {
-          "status": "unavailable",
+          "status": "quoted",
           "name": "숙명여자대학교",
-          "ruleName": null,
-          "article": null,
-          "quote": null,
-          "quotes": [],
+          "ruleName": "시설공사 계약규정",
+          "article": "제8조",
+          "quote": "                                   제8조 (예정가격 조서의 작성 비치)\n                                \n                            \n\n                                조항\n                              ",
+          "quotes": [
+            "                                   제8조 (예정가격 조서의 작성 비치)\n                                \n                            \n\n                                조항\n                              "
+          ],
           "amountQuote": null,
           "amountQuotes": [],
           "teamLeader": false,
           "revisedAt": null,
-          "effectiveAt": null,
-          "url": null,
-          "code": "UPSTREAM_UNAVAILABLE"
+          "effectiveAt": "1999-09-01",
+          "url": "https://rule.sookmyung.ac.kr/lmxsrv/law/lawFullView.do?SEQ=294&SEQ_HISTORY=1183",
+          "original": "                                   제8조 (예정가격 조서의 작성 비치)\n                                \n                            \n\n                                조항\n                              "
         },
         "kw": {
           "status": "자료 없음",
@@ -1612,7 +1734,7 @@
           "url": null
         },
         "snu": {
-          "status": "unavailable",
+          "status": "자료 없음",
           "name": "서울대학교",
           "ruleName": null,
           "article": null,
@@ -1623,8 +1745,7 @@
           "teamLeader": false,
           "revisedAt": null,
           "effectiveAt": null,
-          "url": null,
-          "code": "LAWGO_OC_NOT_CONFIGURED"
+          "url": null
         },
         "yonsei": {
           "status": "자료 없음",
@@ -1717,19 +1838,24 @@
           "url": null
         },
         "gachon": {
-          "status": "unavailable",
+          "status": "quoted",
           "name": "가천대학교",
-          "ruleName": null,
-          "article": null,
-          "quote": null,
-          "quotes": [],
-          "amountQuote": null,
-          "amountQuotes": [],
+          "ruleName": "용역계약규정",
+          "article": "제5조",
+          "quote": " 공동으로 구매하는 경우로서 주관기관이 본교가 아닌 경우 또는 주관기관이 정부·지방자치단체·공공기관인 경우\n\n9. 추정가격이 2,000만원 이하로서 다음 각 목의 어느 하나에 해당하는 경우\n\n가. 각종 시험 대비반 프로그램 및 교육 위탁 용역\n\n나. 홍보 관련 매체광고\n\n다. 의료기관의 건강검진권 ",
+          "quotes": [
+            " 공동으로 구매하는 경우로서 주관기관이 본교가 아닌 경우 또는 주관기관이 정부·지방자치단체·공공기관인 경우\n\n9. 추정가격이 2,000만원 이하로서 다음 각 목의 어느 하나에 해당하는 경우\n\n가. 각종 시험 대비반 프로그램 및 교육 위탁 용역\n\n나. 홍보 관련 매체광고\n\n다. 의료기관의 건강검진권 ",
+            "우에는 계약서의 작성을 생략하고 납품 및 시공약정서로 대체할 수 있다. (개정 2015.05.26.)\n\n   1. 계약금액이 2,000만원 이하인 용역계약 (개정 2026.08.24.)\n\n   2. 1주일 이내에 용역시행이 가능한 경우 \n\n④ 추정가격이 100만원 이하인 용역의 발주 시에는 납품약정"
+          ],
+          "amountQuote": "2,000만원",
+          "amountQuotes": [
+            "2,000만원"
+          ],
           "teamLeader": false,
           "revisedAt": null,
-          "effectiveAt": null,
-          "url": null,
-          "code": "UPSTREAM_FORMAT_CHANGED"
+          "effectiveAt": "2026-08-24",
+          "url": "https://www.gachon.ac.kr/kor/796/subview.do",
+          "original": " 공동으로 구매하는 경우로서 주관기관이 본교가 아닌 경우 또는 주관기관이 정부·지방자치단체·공공기관인 경우\n\n9. 추정가격이 2,000만원 이하로서 다음 각 목의 어느 하나에 해당하는 경우\n\n가. 각종 시험 대비반 프로그램 및 교육 위탁 용역\n\n나. 홍보 관련 매체광고\n\n다. 의료기관의 건강검진권 \n우에는 계약서의 작성을 생략하고 납품 및 시공약정서로 대체할 수 있다. (개정 2015.05.26.)\n\n   1. 계약금액이 2,000만원 이하인 용역계약 (개정 2026.08.24.)\n\n   2. 1주일 이내에 용역시행이 가능한 경우 \n\n④ 추정가격이 100만원 이하인 용역의 발주 시에는 납품약정"
         }
       }
     }

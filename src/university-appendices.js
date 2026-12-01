@@ -35,7 +35,7 @@ const APPENDIX_CATALOG = Object.freeze([
   { key: 'sookmyung', name: '숙명여자대학교', system: 'lawmaster', pattern: 'POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori', formats: ['hwp'], public: true, note: '같은 경로이나 이 환경에서는 검색이 시간 초과됐다.' },
   { key: 'kw', name: '광운대학교', system: 'lawmaster', pattern: 'POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori', formats: ['hwp'], public: true, note: '공개 트리의 규정 본문에 있는 fileDown만 받는다.' },
   { key: 'mju', name: '명지대학교', system: 'lawmaster', pattern: 'POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori', formats: ['hwp'], public: true, note: '공개 트리의 규정 본문에 있는 fileDown만 받는다.' },
-  { key: 'sogang', name: '서강대학교', system: 'sogang-json', pattern: 'GET /api/api/v1/mainEn/rule/searchRuleData title=', formats: ['html'], public: true, note: '검색 JSON의 본문 HTML. 별도 첨부 URL은 그 응답에 없다.' },
+  { key: 'sogang', name: '서강대학교', system: 'sogang-json', pattern: 'GET /api/api/v1/mainEn/rule/searchRuleData title= → GET /file-en/ruledata/{pkid}_{n}.hwp', formats: ['html', 'hwp'], public: true, note: '검색 JSON의 본문 HTML과, 같은 응답의 fileValue에 적힌 규정 전문 파일.' },
   { key: 'ewha', name: '이화여자대학교', system: 'ewha-html', pattern: 'GET /ewha/intro/rules.do', formats: ['html'], public: true, note: '공개 HTML 본문. 별도 파일 링크가 없으면 그 본문만 읽는다.' },
   { key: 'snu', name: '서울대학교', system: 'lawgo', pattern: 'GET https://www.law.go.kr/DRF/', formats: ['xml'], public: false, note: 'OC 키가 없으면 원문 첨부를 받지 않는다.' },
   { key: 'yonsei', name: '연세대학교', system: 'yonsei-rsc', pattern: 'GET /regulations', formats: ['html'], public: true, note: '공개 규정 본문. 별도 첨부 URL은 확인하지 못했다.' },
