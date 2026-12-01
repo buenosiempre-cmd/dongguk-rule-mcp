@@ -848,7 +848,8 @@ async function loadExternal(source, topic, terms, client, signal, spec = {}, pdf
       const html = await request(`/lmxsrv/law/lawFullContent.${source.ext}?SEQ=${hit.lawId}&SEQ_HISTORY=${hit.historyId}`);
       const parsed = validateExternalBody(html, source, hit);
       const fromAddenda = hit.effectiveAt ? null : latestAddendaEffective(parsed.markdown);
-      rules.push({ ...hit, ...parsed, url: sourceUrl(source, hit), revisedAt: hit.revisedAt || null,
+      const tableText = spec.retainAppendixText ? plainTableText(html) : '';
+      rules.push({ ...hit, ...parsed, ...(tableText ? { sourceText: tableText } : {}), url: sourceUrl(source, hit), revisedAt: hit.revisedAt || null,
         effectiveAt: hit.effectiveAt || fromAddenda || null, effectiveSource: hit.effectiveAt ? 'list' : fromAddenda ? 'addenda' : null });
     } catch (e) {
       failures.push({ lawId: hit.lawId, historyId: hit.historyId, code: safeCode(e),
@@ -970,6 +971,15 @@ const COLUMN_GUIDES = {
 };
 
 const publicClient = createPublicClient();
+function plainTableText(html) {
+  const $ = cheerio.load(`<div id="rule-tables">${html || ''}</div>`);
+  const chunks = [];
+  $('#rule-tables').find('table').each((_, table) => {
+    const text = $(table).text().replace(/\u00a0/g, ' ');
+    if (text.trim()) chunks.push(text);
+  });
+  return chunks.join('\n');
+}
 async function compareUniversityRules(a, { loadDongguk, client = publicClient, now = () => new Date(), totalTimeoutMs = TOTAL_TIMEOUT_MS, loadExternalImpl = loadExternal } = {}) {
   const invalid = validateArguments(a);
   if (invalid) throw Object.assign(new Error(invalid), { code: 'INVALID_ARGUMENT' });
@@ -1077,4 +1087,4 @@ function effectiveLabel(a) {
   return `시행일 ${a.effectiveAt} (${a.effectiveSource === 'list' ? '규정 목록 시행일자' : '마지막 부칙 명시 시행일'})`;
 }
 
-module.exports = { comparisonEnabled, SOURCES, TOPICS, FRAMES, MAX_RULES, TOTAL_TIMEOUT_MS, PUBLIC_ONLY_NOTICE, FRAME_NOTICE, parsePairs, parseFolderListing, parseTree, parseUniversitySearch, parseExternalContent, createPublicClient, validateArguments, selectArticles, compareUniversityRules, formatComparison, loadExternal, safeCode, expandTopic, cleanListTitle, latestAddendaEffective, ruleTitleScore, titleSpecificityBonus, titleMatchesTopic, htmlToArticleMarkdown, parseHtmlArticleContent, latestRevisionDate };
+module.exports = { comparisonEnabled, SOURCES, TOPICS, FRAMES, MAX_RULES, TOTAL_TIMEOUT_MS, PUBLIC_ONLY_NOTICE, FRAME_NOTICE, parsePairs, parseFolderListing, parseTree, parseUniversitySearch, parseExternalContent, createPublicClient, publicClient, validateArguments, selectArticles, compareUniversityRules, formatComparison, loadExternal, safeCode, expandTopic, cleanListTitle, latestAddendaEffective, ruleTitleScore, titleSpecificityBonus, titleMatchesTopic, htmlToArticleMarkdown, parseHtmlArticleContent, latestRevisionDate };

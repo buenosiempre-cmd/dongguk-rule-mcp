@@ -103,7 +103,7 @@ async function loadCau(source, topic, terms, client, signal, spec, { rankByTitle
       // addendum could be there. Never label an earlier date as the latest one.
       const tailExcluded = extracted.text.split(/\r?\n/).some(line => isAppendixHeading(line));
       const effectiveAt = tailExcluded ? null : latestAddendaEffective(markdown);
-      rules.push({ title: hit.title, lawId: hit.no, historyId: file.date, markdown,
+      rules.push({ title: hit.title, lawId: hit.no, historyId: file.date, markdown, ...(spec.retainAppendixText && extracted.text ? { sourceText: extracted.text } : {}),
         url: source.origin + detailPath, originalPdfUrl: source.origin + pdfPath, sourceType: 'PDF 텍스트 레이어',
         revisedAt: hit.maxDt.replace(/-/g, '.'), effectiveAt, effectiveSource: effectiveAt ? 'addenda' : null });
     } catch (e) {

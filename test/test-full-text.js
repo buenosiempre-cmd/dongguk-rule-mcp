@@ -69,7 +69,7 @@ async function main() {
   try {
     const tools = (await client.listTools()).tools;
     const tool = tools.find(t => t.name === 'get_rule_full_text');
-    check('공개 도구 등록·입력 계약', () => { assert.equal(tools.length, 15); assert.equal(tool.annotations.readOnlyHint, true); assert.deepEqual(tool.inputSchema.required, ['law_id']); });
+    check('공개 도구 등록·입력 계약', () => { assert.equal(tools.length, 16); assert.equal(tool.annotations.readOnlyHint, true); assert.deepEqual(tool.inputSchema.required, ['law_id']); });
     const info = (await client.callTool({ name: 'get_service_info', arguments: {} })).structuredContent.data;
     check('서비스 정보와 도구 목록 일치', () => { assert.equal(info.toolCount, tools.length); assert.equal(info.fullText.tool, tool.name); assert.equal(info.fullText.defaultMaxChars, tool.inputSchema.properties.max_chars.default); assert.equal(info.fullText.maxChars, tool.inputSchema.properties.max_chars.maximum); });
     const first = await call({ law_id: 1 }); const d = first.structuredContent.data;
@@ -147,7 +147,7 @@ async function main() {
       const privateResult = (await finance.client.callTool({ name: 'get_rule_full_text', arguments: { law_id: 9 } })).structuredContent.data;
       const financeInfo = (await finance.client.callTool({ name: 'get_service_info', arguments: {} })).structuredContent.data;
       check('공개·내부 캐시 경계 유지', () => { assert.equal(pub.contentMarkdown, '공개 전문'); assert.equal(privateResult.contentMarkdown, '내부 캐시 전문'); });
-      check('finance 도구 수 일치', () => assert.equal(financeInfo.toolCount, 17));
+      check('finance 도구 수 일치', () => assert.equal(financeInfo.toolCount, 18));
     } finally { await finance.client.close(); await finance.server.close(); }
   } finally { await client.close(); await server.close(); fs.rmSync(root, { recursive: true, force: true }); }
   console.log(`\n📊 규정 전문 조회 검증: ${passed}개 통과`);

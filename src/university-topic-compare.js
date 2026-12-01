@@ -1,0 +1,382 @@
+'use strict';
+
+// One topic across many universities. Quotes are slices of text the loader
+// already read (article markdown, appendix/table text, or a precomputed index
+// whose original field contains the quote). Amounts are never rewritten.
+const { SOURCES, loadExternal, expandTopic, selectArticles, safeCode, publicClient } = require('./university-rules');
+const INDEX = require('./data/university-topic-index.json');
+
+const amountPattern = () => /[0-9０-９][0-9０-９,，]{0,14}\s*(?:만\s*|억\s*)?원/g;
+const compact = value => String(value ?? '').replace(/\s+/g, '');
+const SCHOOLS = Object.freeze(SOURCES.filter(s => s.key !== 'dongguk').map(s => s.key));
+const SOURCE_BY_KEY = new Map(SOURCES.map(s => [s.key, s]));
+const CACHE_TTL_MS = 600000;
+const cacheDisabled = () => ['1', 'true', 'yes'].includes((process.env.DONGGUK_MCP_NO_CACHE || '').trim().toLowerCase());
+const resultCache = new Map();
+
+const PROFILES = Object.freeze([
+  {
+    id: 'delegation_amount',
+    label: '위임전결 금액',
+    queries: ['위임전결금액', '위임전결 금액', '전결금액', '전결 금액', '팀장 위임전결', '위임전결'],
+    title: /위임전결|전결처리|사무전결|전결규정/,
+    anchors: /위임전결|전결|결재/,
+    sentence: /위임전결|전결권|결재권/,
+    prefer: /팀장/,
+  },
+  {
+    id: 'approval_authority',
+    label: '결재권한',
+    queries: ['결재권한', '전결권', '결재권'],
+    title: /결재|전결|위임/,
+    requireTitle: true,
+    anchors: /결재|전결|위임/,
+    sentence: /결재권|전결권|위임전결/,
+    prefer: /팀장/,
+  },
+  {
+    id: 'contract_amount',
+    label: '계약 금액 기준',
+    queries: ['계약금액', '계약 금액', '수의계약'],
+    title: /구매|계약사무|공사계약|용역계약|조달|계약규정|계약업무|계약심의|입찰|회계/,
+    titleReject: /계약학과|계약직원|계약임용|계약정원|계약직/,
+    requireTitle: true,
+    anchors: /수의계약|추정가격|예정가격|계약금액|구매|입찰|낙찰/,
+    sentence: /수의계약|추정가격|예정가격|계약금액/,
+    prefer: /수의계약|추정가격|예정가격/,
+  },
+]);
+
+const NOTICE = '금액은 저장했거나 이번에 읽은 원문에서 그대로 잘라 낸 문장만 인용합니다. 원문에 없는 금액은 추정하거나 환산하지 않습니다. 팀장이 적히지 않은 금액 문장을 팀장 기준으로 바꾸지 않습니다. 자료 없음은 그 조회 범위에서 해당 규정을 찾지 못했다는 뜻이고, 접속 실패는 자료 없음이 아닙니다. 나란히 둔 문장이 대학 간 법적 동등성을 뜻하지 않습니다.';
+
+function validateTopicArguments(a) {
+  if (!a || typeof a.topic !== 'string' || !a.topic.trim() || a.topic.length > 100) return 'topic은 1~100자 주제어여야 합니다.';
+  if (a.universities !== undefined) {
+    if (!Array.isArray(a.universities) || a.universities.length < 1 || a.universities.length > SCHOOLS.length || a.universities.some(x => typeof x !== 'string' || !/^[a-z]{2,20}$/.test(x) || x === 'dongguk')) return `universities에는 타대학 키를 1~${SCHOOLS.length}개 넣으세요. 생략하면 등록된 대학 전체입니다. dongguk은 자동 포함됩니다.`;
+  }
+  if (a.refresh !== undefined && typeof a.refresh !== 'boolean') return 'refresh는 boolean이어야 합니다.';
+  return null;
+}
+
+function resolveProfile(topic) {
+  const c = compact(topic);
+  let best = null, len = 0;
+  for (const profile of PROFILES) {
+    for (const query of profile.queries) {
+      const cq = compact(query);
+      if (cq.length >= 2 && c.includes(cq) && cq.length > len) { best = profile; len = cq.length; }
+    }
+  }
+  return best;
+}
+
+function resolveIndexedTopic(index, topic) {
+  const profile = resolveProfile(topic);
+  const topics = index?.topics || [];
+  if (profile) {
+    const found = topics.find(item => item.id === profile.id);
+    if (found) return found;
+  }
+  const c = compact(topic);
+  let best = null, len = 0;
+  for (const item of topics) {
+    for (const query of item.queries || []) {
+      const cq = compact(query);
+      if (cq.length >= 2 && c.includes(cq) && cq.length > len) { best = item; len = cq.length; }
+    }
+  }
+  return best;
+}
+
+function emptyRow(university, name, status, extra = {}) {
+  return {
+    university, name: name || null, status,
+    ruleName: null, article: null, quote: null, amountQuote: null, amountQuotes: [],
+    teamLeader: false, revisedAt: null, effectiveAt: null, url: null,
+    ...extra,
+  };
+}
+
+function groundedQuotes(text, profile) {
+  const source = String(text || '').slice(0, 500000);
+  const found = [];
+  if (profile) {
+    for (const match of source.matchAll(amountPattern())) {
+      const aroundStart = Math.max(0, match.index - 180);
+      const aroundEnd = Math.min(source.length, match.index + match[0].length + 180);
+      const around = source.slice(aroundStart, aroundEnd);
+      if (profile.anchors && !profile.anchors.test(around)) continue;
+      const start = Math.max(0, match.index - 70);
+      const end = Math.min(source.length, match.index + match[0].length + 90);
+      const quote = source.slice(start, end);
+      const amountQuote = quote.slice(match.index - start, match.index - start + match[0].length);
+      if (amountQuote !== match[0] || !quote.includes(amountQuote)) continue;
+      found.push({ quote, amountQuote, teamLeader: profile.prefer ? profile.prefer.test(around) : false, at: match.index });
+    }
+  }
+  return found;
+}
+
+function sentenceQuote(text, profile) {
+  if (!profile?.sentence) return null;
+  const source = String(text || '').slice(0, 500000);
+  const match = profile.sentence.exec(source);
+  if (!match) return null;
+  const start = Math.max(0, match.index - 40);
+  const end = Math.min(source.length, match.index + match[0].length + 140);
+  const quote = source.slice(start, end);
+  if (!quote.includes(match[0])) return null;
+  const amount = amountPattern().exec(quote);
+  return { quote, amountQuote: amount ? quote.slice(amount.index, amount.index + amount[0].length) : null, teamLeader: profile.prefer ? profile.prefer.test(quote) : false, at: match.index };
+}
+
+function bodiesOf(rule) {
+  return [rule.sourceText, rule.appendixText, rule.markdown].filter(text => typeof text === 'string' && text.trim());
+}
+
+function articleLabel(rule, quote) {
+  const { listArticleBlocks } = require('./parsers');
+  const markdown = String(rule.markdown || '');
+  if (quote && markdown.includes(quote)) {
+    for (const block of listArticleBlocks(markdown)) {
+      if (!block.supplementary && block.content.includes(quote)) return block.canonical;
+    }
+  }
+  const heading = quote && /제\s*\d+\s*조(?:\s*의\s*\d+)?|별\s*표\s*\d*/.exec(quote);
+  return heading ? heading[0] : null;
+}
+
+function pickLiveRow(source, result, profile, topic, terms, spec) {
+  const name = source.name;
+  if (!result || !Array.isArray(result.rules)) return emptyRow(source.key, name, 'unavailable', { code: 'UPSTREAM_UNAVAILABLE' });
+  if (!result.rules.length) {
+    if (result.failures?.length) return emptyRow(source.key, name, 'unavailable', { code: result.failures[0].code || 'UPSTREAM_UNAVAILABLE' });
+    return emptyRow(source.key, name, '자료 없음', result.coverage?.publicOnly ? { note: '공개 목록에서 찾지 못했습니다. 비공개 규정은 확인하지 않았습니다.' } : {});
+  }
+  if (profile) {
+    const ranked = result.rules.map(rule => {
+      const amounts = bodiesOf(rule).flatMap(text => groundedQuotes(text, profile));
+      const sentence = amounts.length ? null : bodiesOf(rule).map(text => sentenceQuote(text, profile)).find(Boolean) || null;
+      const title = String(rule.title || '');
+      if (profile.titleReject?.test(title)) return { rule, amounts: [], sentence: null, titleHit: false, score: 0 };
+      const titleHit = profile.title.test(title);
+      if (profile.requireTitle && !titleHit) return { rule, amounts: [], sentence: null, titleHit: false, score: 0 };
+      const score = (amounts.some(q => q.teamLeader) ? 1000 : 0) + (amounts.length ? 400 : 0) + (titleHit ? 80 : 0) + (sentence ? 10 : 0);
+      return { rule, amounts, sentence, titleHit, score };
+    }).filter(item => item.score > 0);
+    ranked.sort((a, b) => b.score - a.score);
+    const best = ranked[0];
+    if (!best) return emptyRow(source.key, name, '자료 없음');
+    const amounts = [];
+    for (const quote of [...best.amounts].sort((a, b) => Number(b.teamLeader) - Number(a.teamLeader) || a.at - b.at)) {
+      if (amounts.some(item => item.amountQuote === quote.amountQuote && Math.abs(item.at - quote.at) < 40)) continue;
+      amounts.push(quote);
+      if (amounts.length >= 2) break;
+    }
+    const chosen = amounts[0] || best.sentence || (best.titleHit && best.rule.title ? { quote: best.rule.title, amountQuote: null, teamLeader: false } : null);
+    if (!chosen?.quote) return emptyRow(source.key, name, '자료 없음');
+    const amountQuotes = amounts.length ? amounts.map(item => item.amountQuote).filter(Boolean) : (chosen.amountQuote ? [chosen.amountQuote] : []);
+    const quotes = [...new Set((amounts.length ? amounts.map(item => item.quote) : [chosen.quote]).filter(Boolean))];
+    return {
+      university: source.key, name, status: 'quoted',
+      ruleName: best.rule.title || null,
+      article: articleLabel(best.rule, chosen.quote),
+      quote: chosen.quote,
+      quotes,
+      amountQuote: chosen.amountQuote,
+      amountQuotes,
+      teamLeader: profile.id === 'delegation_amount' && Boolean(chosen.teamLeader && chosen.amountQuote),
+      revisedAt: best.rule.revisedAt || null,
+      effectiveAt: best.rule.effectiveAt || null,
+      url: best.rule.url || null,
+      original: quotes.join('\n'),
+    };
+  }
+  const selected = selectArticles(result.rules, terms, 2, spec.titleHints, spec.frame, topic);
+  const article = selected.articles[0];
+  if (!article) return emptyRow(source.key, name, '자료 없음');
+  const window = amountWindow(article.text) || { quote: article.text.slice(0, 240), amountQuote: null };
+  if (!article.text.includes(window.quote)) return emptyRow(source.key, name, '자료 없음');
+  return {
+    university: source.key, name, status: 'quoted',
+    ruleName: article.universityRule, article: article.article,
+    quote: window.quote, amountQuote: window.amountQuote,
+    amountQuotes: window.amountQuote ? [window.amountQuote] : [],
+    teamLeader: false,
+    revisedAt: article.revisedAt || null, effectiveAt: article.effectiveAt || null, url: article.url || null,
+    original: window.quote,
+  };
+}
+
+function amountWindow(text) {
+  const source = String(text || '');
+  const match = amountPattern().exec(source);
+  if (!match) return null;
+  const start = Math.max(0, match.index - 70);
+  const end = Math.min(source.length, match.index + match[0].length + 90);
+  const quote = source.slice(start, end);
+  const amountQuote = quote.slice(match.index - start, match.index - start + match[0].length);
+  if (amountQuote !== match[0] || !quote.includes(amountQuote)) return null;
+  return { quote, amountQuote };
+}
+
+function indexRowIsGrounded(row) {
+  if (!row || row.status === '자료 없음' || row.status === 'unavailable') return row?.status === '자료 없음' || row?.status === 'unavailable';
+  if (row.status !== 'quoted' || typeof row.quote !== 'string' || !row.quote) return false;
+  if (row.amountQuote != null && (typeof row.amountQuote !== 'string' || !row.quote.includes(row.amountQuote))) return false;
+  if (typeof row.original === 'string' && !row.original.includes(row.quote)) return false;
+  if (Array.isArray(row.quotes) && typeof row.original === 'string' && row.quotes.some(item => typeof item !== 'string' || !row.original.includes(item))) return false;
+  const haystack = `${row.quote}\n${typeof row.original === 'string' ? row.original : ''}`;
+  if (Array.isArray(row.amountQuotes) && row.amountQuotes.some(item => typeof item !== 'string' || !haystack.includes(item))) return false;
+  return true;
+}
+
+function publicIndexRow(row) {
+  const { original, ...rest } = row;
+  return rest;
+}
+
+function recall(cache, key) {
+  if (!cache || cacheDisabled()) return null;
+  const hit = cache.get(key);
+  if (!hit || Date.now() - hit.at > CACHE_TTL_MS) return null;
+  return hit.row;
+}
+
+function remember(cache, key, row) {
+  if (!cache || cacheDisabled()) return;
+  if (row.status === 'quoted' || row.status === '자료 없음') cache.set(key, { at: Date.now(), row });
+}
+
+async function mapPool(items, limit, fn) {
+  const out = new Array(items.length);
+  let cursor = 0;
+  async function worker() {
+    for (;;) {
+      const index = cursor++;
+      if (index >= items.length) return;
+      out[index] = await fn(items[index], index);
+    }
+  }
+  const width = Math.max(1, Math.min(limit, items.length));
+  await Promise.all(Array.from({ length: width }, worker));
+  return out;
+}
+
+function withTimeout(run, ms, parent) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  const signal = parent ? AbortSignal.any([parent, controller.signal]) : controller.signal;
+  return Promise.resolve()
+    .then(() => run(signal))
+    .finally(() => clearTimeout(timer));
+}
+
+async function compareUniversityTopic(a, {
+  loadDongguk,
+  loadExternalImpl = loadExternal,
+  client = publicClient,
+  now = () => new Date(),
+  index = INDEX,
+  cache = resultCache,
+  concurrency = 4,
+  schoolTimeoutMs = 12000,
+  totalTimeoutMs = 28000,
+  keepOriginal = false,
+} = {}) {
+  const invalid = validateTopicArguments(a);
+  if (invalid) throw Object.assign(new Error(invalid), { code: 'INVALID_ARGUMENT' });
+  const topic = a.topic.trim();
+  const profile = resolveProfile(topic);
+  const spec = { ...expandTopic(topic), retainAppendixText: true };
+  const requested = a.universities ? [...new Set(a.universities)] : [...SCHOOLS];
+  const keys = ['dongguk', ...requested];
+  const indexed = a.refresh ? null : resolveIndexedTopic(index, topic);
+  const rows = new Array(keys.length);
+  const pending = [];
+  keys.forEach((key, position) => {
+    const source = SOURCE_BY_KEY.get(key);
+    if (!source) { rows[position] = emptyRow(key, null, 'unsupported'); return; }
+    const stored = indexed?.schools?.[key];
+    if (stored && indexRowIsGrounded(stored) && (stored.status === 'quoted' || stored.status === '자료 없음' || stored.status === 'unavailable')) {
+      rows[position] = { ...emptyRow(key, stored.name || source.name, stored.status), ...stored, university: key, name: stored.name || source.name };
+      return;
+    }
+    const cached = a.refresh ? null : recall(cache, `${compact(topic)}|${key}`);
+    if (cached) { rows[position] = { ...cached, university: key }; return; }
+    pending.push({ key, position, source });
+  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), totalTimeoutMs);
+  let liveLookups = 0;
+  try {
+    await mapPool(pending, concurrency, async item => {
+      liveLookups += 1;
+      const finish = row => {
+        rows[item.position] = row;
+        remember(cache, `${compact(topic)}|${item.key}`, row);
+      };
+      try {
+        if (controller.signal.aborted) throw Object.assign(new Error('TOTAL_TIMEOUT'), { code: 'TOTAL_TIMEOUT' });
+        const result = await withTimeout(signal => {
+          if (item.key === 'dongguk') {
+            if (!loadDongguk) throw Object.assign(new Error('UPSTREAM_UNAVAILABLE'), { code: 'UPSTREAM_UNAVAILABLE' });
+            return loadDongguk(topic, spec.terms, { signal, searchTerms: spec.searchTerms, titleHints: spec.titleHints, retainAppendixText: true });
+          }
+          return loadExternalImpl(item.source, topic, spec.terms, client, signal, spec);
+        }, schoolTimeoutMs, controller.signal);
+        finish(pickLiveRow(item.source, result, profile, topic, spec.terms, spec));
+      } catch (e) {
+        finish(emptyRow(item.key, item.source.name, 'unavailable', { code: safeCode(e) }));
+      }
+    });
+  } finally { clearTimeout(timer); }
+  const published = rows.map(row => keepOriginal ? row : publicIndexRow(row));
+  const quoted = published.filter(row => row.status === 'quoted').length;
+  return {
+    topic,
+    profile: profile ? { id: profile.id, label: profile.label } : null,
+    checkedAt: now().toISOString(),
+    source: liveLookups === 0 ? 'precomputed_index' : pending.length === keys.length ? 'live' : 'mixed',
+    status: published.every(row => row.status === 'quoted' || row.status === '자료 없음') ? (quoted ? 'retrieved' : 'no_results') : 'partial',
+    notice: NOTICE,
+    rows: published,
+    limits: {
+      schools: keys.length,
+      fromIndex: keys.length - liveLookups,
+      liveLookups,
+      concurrency,
+      schoolTimeoutMs,
+      totalTimeoutMs,
+    },
+  };
+}
+
+function formatTopicComparison(data) {
+  const esc = value => String(value ?? '—').replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
+  const lines = [`# 대학 주제 비교: ${data.topic}`, data.notice, `조회: ${data.checkedAt} / 경로: ${data.source} / 상태: ${data.status}`, '',
+    '| 대학 | 상태 | 규정 | 조문 | 금액 원문 | 개정일 | 시행일 | 원문 |',
+    '|---|---|---|---|---|---|---|---|'];
+  for (const row of data.rows) {
+    const amounts = row.quotes?.length && row.amountQuote ? row.quotes : (row.amountQuotes?.length ? row.amountQuotes : (row.amountQuote ? [row.amountQuote] : []));
+    const amountCell = row.status === '자료 없음' ? '자료 없음'
+      : row.status === 'unavailable' ? '조회 실패'
+      : row.status === 'unsupported' ? '미지원'
+      : amounts.length ? amounts.join('<br>')
+      : '저장 원문에 금액 문장 없음';
+    const link = row.url ? `[원문](${row.url})` : '—';
+    const status = row.status === 'quoted' ? (row.teamLeader ? '인용(팀장 문장)' : '인용') : row.status === 'unavailable' ? `조회 실패${row.code ? ` (${row.code})` : ''}` : row.status;
+    lines.push(`| ${esc(row.name || row.university)} | ${esc(status)} | ${esc(row.ruleName)} | ${esc(row.article)} | ${esc(amountCell)} | ${esc(row.revisedAt)} | ${esc(row.effectiveAt)} | ${link} |`);
+  }
+  if (data.rows.some(row => row.status === 'quoted' && row.amountQuote && !row.teamLeader && data.profile?.id === 'delegation_amount')) {
+    lines.push('', '팀장 문장이 없는 금액 원문은 원문에 적힌 다른 전결 금액입니다. 팀장 기준으로 바꿔 적지 않았습니다.');
+  }
+  const notes = data.rows.filter(row => row.note);
+  for (const row of notes) lines.push('', `- ${row.name || row.university}: ${row.note}`);
+  return lines.join('\n');
+}
+
+module.exports = {
+  PROFILES, SCHOOLS, NOTICE, validateTopicArguments, resolveProfile, compareUniversityTopic, formatTopicComparison,
+  groundedQuotes, indexRowIsGrounded, resultCache,
+};

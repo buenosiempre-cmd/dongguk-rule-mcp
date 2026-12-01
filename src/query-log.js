@@ -26,6 +26,7 @@ const QUERY_FIELDS = Object.freeze({
   search_rule_deep: ['query'],
   applicable_rule: ['query', 'rule_keyword'],
   compare_university_rules: ['topic'],
+  compare_university_topic: ['topic'],
   search_finance_handbook: ['query'],
   get_finance_context: ['query'],
   get_finance_evidence: ['query'],
