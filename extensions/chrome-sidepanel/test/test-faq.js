@@ -1,6 +1,8 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const pack = require('../faq.json');
 const { validate, matchFaq } = require('../lib/faq');
 const { extractAppendices } = require('../../../src/appendices');
@@ -109,6 +111,15 @@ check('typed questions hit FAQ before a live search would be needed', () => {
 check('a broken server payload is ignored', () => {
   assert.equal(validate({ version: 1, entries: [{ id: 'x' }] }), null);
   assert.equal(validate({ version: '1', entries: [] }), null);
+});
+
+check('the released package carries the file that /faq serves', () => {
+  // The server reads extensions/chrome-sidepanel/faq.json from its own package.
+  // A release built without this folder would answer /faq with 404.
+  const pkg = require('../../../package.json');
+  assert.ok(pkg.files.includes('extensions/chrome-sidepanel/'), 'package.json files must list extensions/chrome-sidepanel/');
+  const served = path.join(__dirname, '..', 'faq.json');
+  assert.equal(fs.existsSync(served), true);
 });
 
 console.log(`Extension FAQ: ${passed} passed`);
