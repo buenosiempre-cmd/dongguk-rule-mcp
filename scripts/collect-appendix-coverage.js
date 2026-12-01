@@ -4,6 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { SOURCES, loadExternal, publicClient } = require('../src/university-rules');
 const { APPENDIX_CATALOG, delegationAmountsFromLines } = require('../src/university-appendices');
+const { PROFILES } = require('../src/university-topic-compare');
+// 비교 도구와 같은 제목 검색어로 찾는다(「전결규정」처럼 '위임' 없는 이름 포함).
+const TITLE_QUERIES = PROFILES.find(profile => profile.id === 'delegation_amount').titleQueries;
 const { loadDonggukTopic } = require('../src/index');
 
 const OUT = path.join(__dirname, '../src/data/university-appendix-coverage.json');
@@ -31,6 +34,7 @@ function summarize(source, result, error) {
   else if (failed.length && !amounts.length && failed.length === files.length) status = '조회 실패';
   return {
     key: source.key, name: source.name, system: catalog.system, pattern: catalog.pattern,
+    ruleName: result?.rules?.[0]?.title || null,
     formats: formats.length ? formats : catalog.formats, public: catalog.public,
     status, code: failed[0]?.code || result?.failures?.[0]?.code || null,
     // teamLeaderAmounts는 서로 다른 행(사항·문맥·표시가 같은 것은 한 줄), tableRows는 표에서 센 행 수(되풀이 포함).
@@ -70,6 +74,7 @@ function applyCoverageToIndex(coverage) {
   if (!topic) return;
   for (const school of coverage.schools) {
     const row = topic.schools[school.key];
+    // 색인에 없는 학교(조회 실패로 저장하지 않은 학교)에는 별표 행만 따로 붙이지 않는다. 규정 이름·개정일 없는 반쪽 행이 된다.
     if (!row) continue;
     row.appendix = { ...(row.appendix || {}), status: school.status, teamLeaderAmounts: school.teamLeaderAmounts, confirmed: school.confirmed || 0, confirmedByLegend: school.confirmedByLegend || 0, confirmedByHeader: school.confirmedByHeader || 0, unconfirmed: school.unconfirmed || 0 };
     if (school.rows?.length) {
@@ -81,6 +86,8 @@ function applyCoverageToIndex(coverage) {
       row.amountQuotes = [...new Set(school.rows.flatMap(item => item.amountCondition.split(', ').filter(Boolean)))];
       row.article = '별표';
       row.status = 'quoted';
+      if (!row.ruleName && school.ruleName) row.ruleName = school.ruleName;
+      delete row.code;
       row.teamLeader = school.rows.some(item => item.confirmBasis);
       const byLegend = school.rows.filter(item => item.confirmBasis === 'legend').length;
       const byHeader = school.rows.filter(item => item.confirmBasis === 'headerGroup').length;
@@ -99,7 +106,7 @@ function applyCoverageToIndex(coverage) {
 (async () => {
   const schools = [];
   try {
-    const dongguk = await loadDonggukTopic('위임전결', ['위임전결'], { retainAppendixText: true, searchTerms: ['위임전결'], titleHints: ['위임전결'] });
+    const dongguk = await loadDonggukTopic('위임전결', ['위임전결'], { retainAppendixText: true, searchTerms: ['위임전결'], titleHints: TITLE_QUERIES });
     schools.push(summarize(SOURCES.find(source => source.key === 'dongguk'), dongguk));
   } catch (error) {
     schools.push(summarize(SOURCES.find(source => source.key === 'dongguk'), null, error));
@@ -107,7 +114,7 @@ function applyCoverageToIndex(coverage) {
   console.error(schools[0].key, schools[0].status, schools[0].teamLeaderAmounts, schools[0].code || '');
   for (const source of SOURCES.filter(item => item.key !== 'dongguk')) {
     try {
-      const result = await loadExternal(source, '위임전결', ['위임전결'], publicClient, undefined, { retainAppendixText: true, searchTerms: ['위임전결'], titleHints: ['위임전결'], maxRules: 1 });
+      const result = await loadExternal(source, '위임전결', ['위임전결'], publicClient, undefined, { retainAppendixText: true, searchTerms: ['위임전결'], titleHints: TITLE_QUERIES, titleQueries: TITLE_QUERIES, maxRules: 1 });
       const row = summarize(source, result);
       schools.push(row);
       console.error(row.key, row.status, 'files', row.files || 0, 'team', row.teamLeaderAmounts, row.code || '');

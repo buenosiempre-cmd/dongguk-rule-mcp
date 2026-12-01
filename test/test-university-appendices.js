@@ -221,6 +221,18 @@ const delegationHead = (team = '팀장', group = '전결권자') => [
     ]);
   });
 
+  await check('여러 직위를 묶은 머리칸(과·팀·센터장)도 팀장 열로 읽고 머리칸 글자를 그대로 남김', async () => {
+    const head = [cell(0, 0, '단위업무명', 2, 1), cell(0, 1, '세부사업명', 2, 1), cell(0, 2, '전결권자', 1, 3), cell(1, 2, '과·팀·센터장'), cell(1, 3, '실·부처·부본부장'), cell(1, 4, '처·국·본부·단장')];
+    const found = delegationAmountsFromTables([{ cells: [...head, cell(2, 0, '지출 품의', 3, 1), cell(2, 1, '◦1억원 이하'), cell(2, 3, '◦'), cell(3, 1, '◦2천만원 이하'), cell(3, 2, '◦'), cell(4, 1, '◦3억원 초과'), cell(4, 4, '◦')] }]);
+    assert.deepEqual(found.map(item => [item.matter, item.mark, item.roleHeader, item.headerGroup, item.legend, item.confirmBasis, item.context]), [['◦2천만원 이하', '◦', '과·팀·센터장', '전결권자', '전결', 'headerGroup', '지출 품의']]);
+    // 팀이 들지 않은 묶음(실·부처·부본부장)이나 과장 열은 팀장 열이 아니다.
+    const noTeam = [cell(0, 0, '세부사업명', 2, 1), cell(0, 1, '전결권자', 1, 2), cell(1, 1, '과장'), cell(1, 2, '실·부처·부본부장'), cell(2, 0, '◦2천만원 이하'), cell(2, 1, '◦'), cell(3, 0, '◦1억원 이하'), cell(3, 2, '◦')];
+    assert.deepEqual(delegationAmountsFromTables([{ cells: noTeam }]), []);
+    // 「기안자 및 전결권자」는 기안이 섞인 머리칸이라 원문 표기만 남긴다.
+    const mixed = [cell(0, 0, '세부사업명', 2, 1), cell(0, 1, '기안자 및 전결권자', 1, 2), cell(1, 1, '담당자'), cell(1, 2, '팀장'), cell(2, 0, '◦5천만원 이하 예산'), cell(2, 1, '기안'), cell(2, 2, '◦')];
+    assert.deepEqual(delegationAmountsFromTables([{ cells: mixed }]).map(item => [item.matter, item.roleHeader, item.headerGroup, item.legend, item.confirmBasis]), [['◦5천만원 이하 예산', '팀장', '기안자 및 전결권자', 'legend 미확인', undefined]]);
+  });
+
   await check('역할이 행 머리에 놓인 금액표는 팀장 행의 금액 칸만 인용', async () => {
     const cells = [cell(0, 0, '결재권자', 2, 1), cell(0, 1, '구분', 1, 2), cell(1, 1, '본부'), cell(1, 2, '부속기관'),
       cell(2, 0, '총장'), cell(2, 1, '50,000,000원 이상', 1, 2), cell(3, 0, '부서장'), cell(3, 1, '~ 50,000,000원 미만'), cell(3, 2, '~ 10,000,000원 미만'),
@@ -366,8 +378,9 @@ const delegationHead = (team = '팀장', group = '전결권자') => [
       const role = (school.sample.roleHeader || '').replace(/ /g, '');
       const mark = (school.sample.mark || '').replace(/ /g, '');
       assert.equal(text.includes(school.sample.amountQuote), true);
-      assert.match(role, /^(?:실[·․・.])?팀(?:\([^)]{1,12}\))?장$/);
-      assert.ok(/^[●○◎△▲□■◉◯〇•◻◼◇◆OoＯ]$/.test(mark) || /^(?:전결|기안|협조)$/.test(mark) || mark.includes(String(school.sample.amountQuote).replace(/ /g, '')));
+      // 팀장, 실·팀장, 팀(센터)장, 그리고 팀이 든 묶음 머리칸(과·팀·센터장)
+      assert.ok(/^(?:실[·․・.])?팀(?:\([^)]{1,12}\))?장$/.test(role) || (role.endsWith('장') && role.split(/[·․・ㆍ.,/]/).some(part => part === '팀' || part === '팀장')), role);
+      assert.ok(/^[●○◎△▲□■◉◯〇•◦◻◼◇◆OoＯ]$/.test(mark) || /^(?:전결|기안|협조)$/.test(mark) || mark.includes(String(school.sample.amountQuote).replace(/ /g, '')));
       assert.ok(['전결', '결재', '승인', 'legend 미확인'].includes(school.sample.legend));
       assert.equal(String(school.sample.citation || '').includes('별표'), true);
     }

@@ -16,7 +16,8 @@ const TOPICS = [
 function schoolsOf(data, profile) {
   const schools = {};
   for (const row of data.rows) {
-    if (row.status !== 'quoted' && row.status !== '자료 없음' && row.status !== 'unavailable') continue;
+    // 조회 실패는 저장하지 않는다. 색인에 없는 학교는 서버가 호출 시점에 다시 조회한다.
+    if (row.status !== 'quoted' && row.status !== '자료 없음') continue;
     const original = row.original || row.quote;
     if (row.status === 'quoted' && (!row.quote || !String(original).includes(row.quote))) throw new Error(`ungrounded quote: ${profile.id} ${row.university}`);
     if (row.amountQuote && !row.quote.includes(row.amountQuote)) throw new Error(`ungrounded amount: ${profile.id} ${row.university}`);

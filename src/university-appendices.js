@@ -11,12 +11,12 @@ const LEGEND_UNKNOWN = 'legend 미확인';
 const AMOUNT_NUMBER = '[0-9０-９][0-9０-９,，]{0,14}';
 const AMOUNT_SOURCE = `${AMOUNT_NUMBER}(?:\\s*[십백천])?(?:\\s*(?:만|억))?(?:\\s*${AMOUNT_NUMBER}(?:\\s*[십백천])?\\s*만)?\\s*원`;
 // 전결 표에 표시로 쓰이는 기호. 동그라미는 ○·◯·〇와 로마자 O를 같은 표시로 본다(경희대·가천대 원문이 섞어 쓴다).
-const MARK_CHARS = '●○◎△▲□■◉◯〇•◻◼◇◆';
+const MARK_CHARS = '●○◎△▲□■◉◯〇•◦◻◼◇◆';
 const CIRCLES = new Set(['○', '◯', '〇', 'O', 'o', 'Ｏ']);
 const TEAM_HEADER = /^(?:실[·․・.])?팀(?:\([^)]{1,12}\))?장$/;
 const OTHER_ROLE = /^(?:담당자|과장|부서장|부처장|처장|실장|센터장|학장|원장|관장|부장|부총장|총장|전결권자|기안|협조)$/;
 // 역할 열 묶음의 상위 머리칸. 어느 열이 역할 열인지와 원문 표기를 얻는다.
-const GROUP_HEADER = /^(?:기안및)?(?:전결권자|결재권자|전결권)$/;
+const GROUP_HEADER = /^(?:기안자?및)?(?:전결권자|결재권자|전결권)$/;
 // 머리칸이 정확히 '전결권자'일 때만 그 아래 팀장 열의 표시를 전결로 센다(대표 결정 2026-12-01). 결재권자·'기안 및 전결권자'는 원문 표기만 남긴다.
 const DECISION_HEADER = /^전결권자$/;
 const BASIS_LEGEND = 'legend';
@@ -35,9 +35,9 @@ const APPENDIX_CATALOG = Object.freeze([
   { key: 'sookmyung', name: '숙명여자대학교', system: 'lawmaster', pattern: 'POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori', formats: ['hwp'], public: true, note: '같은 경로이나 이 환경에서는 검색이 시간 초과됐다.' },
   { key: 'kw', name: '광운대학교', system: 'lawmaster', pattern: 'POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori', formats: ['hwp'], public: true, note: '공개 트리의 규정 본문에 있는 fileDown만 받는다.' },
   { key: 'mju', name: '명지대학교', system: 'lawmaster', pattern: 'POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori', formats: ['hwp'], public: true, note: '공개 트리의 규정 본문에 있는 fileDown만 받는다.' },
-  { key: 'sogang', name: '서강대학교', system: 'sogang-json', pattern: 'GET /api/api/v1/mainEn/rule/searchRuleData title=', formats: ['html'], public: true, note: '검색 JSON의 본문 HTML. 별도 첨부 URL은 그 응답에 없다.' },
+  { key: 'sogang', name: '서강대학교', system: 'sogang-json', pattern: 'GET /api/api/v1/mainEn/rule/searchRuleData title= → GET /file-en/ruledata/{pkid}_{n}.hwp', formats: ['html', 'hwp'], public: true, note: '검색 JSON의 본문 HTML과, 같은 응답의 fileValue에 적힌 규정 전문 파일.' },
   { key: 'ewha', name: '이화여자대학교', system: 'ewha-html', pattern: 'GET /ewha/intro/rules.do', formats: ['html'], public: true, note: '공개 HTML 본문. 별도 파일 링크가 없으면 그 본문만 읽는다.' },
-  { key: 'snu', name: '서울대학교', system: 'lawgo', pattern: 'GET https://www.law.go.kr/DRF/', formats: ['xml'], public: false, note: 'OC 키가 없으면 원문 첨부를 받지 않는다.' },
+  { key: 'snu', name: '서울대학교', system: 'lawgo', pattern: 'GET https://www.law.go.kr/DRF/lawService.do target=school → GET /LSW/flDownload.do?flSeq=', formats: ['xml', 'hwp'], public: false, note: '규정 본문 응답의 별표서식파일링크로 별표 파일을 받는다. OC 키가 없으면 본문 조회부터 되지 않는다.' },
   { key: 'yonsei', name: '연세대학교', system: 'yonsei-rsc', pattern: 'GET /regulations', formats: ['html'], public: true, note: '공개 규정 본문. 별도 첨부 URL은 확인하지 못했다.' },
   { key: 'cau', name: '중앙대학교', system: 'cau-pdf', pattern: 'GET /ajaxFile/FR_SVC/CampusRulePDFDownload2.do?FILE_PATH=&FILE_NM=', formats: ['pdf'], public: true },
   { key: 'hongik', name: '홍익대학교', system: 'hongik-html', pattern: 'GET /kr/introduction/regulations-book.do?mode=list&srCategoryId=', formats: ['html', 'image'], public: true, note: 'HTML 별표 글자. 그림만 있으면 OCR needed.' },
@@ -83,7 +83,13 @@ function amountConditions(text) {
 
 function isTeamHeader(text) {
   const compact = compactText(text);
-  return compact.length > 0 && compact.length <= 16 && TEAM_HEADER.test(compact) && !new RegExp(AMOUNT_SOURCE).test(compact);
+  if (!compact || compact.length > 16 || new RegExp(AMOUNT_SOURCE).test(compact)) return false;
+  if (TEAM_HEADER.test(compact)) return true;
+  // 여러 직위를 한 칸에 묶은 머리(서울대 "과·팀·센터장"): 가운뎃점으로 나눈 조각에 '팀'이 있으면 팀장이 드는 열이다.
+  // 머리칸 글자는 그대로 인용하므로 어떤 직위가 함께 묶였는지는 답에 보인다.
+  if (!compact.endsWith('장')) return false;
+  const parts = compact.split(/[·․・ㆍ.,/]/).filter(Boolean);
+  return parts.length >= 2 && parts.length <= 5 && parts.every(part => /^[가-힣]{1,6}$/.test(part)) && parts.some(part => part === '팀' || part === '팀장');
 }
 
 function isRoleHeader(text) {

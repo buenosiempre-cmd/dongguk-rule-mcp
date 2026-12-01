@@ -1,11 +1,12 @@
 {
-  "builtAt": "2026-12-01T07:49:50.166Z",
+  "builtAt": "2026-12-01T12:47:24.343Z",
   "topic": "위임전결",
   "teamLeaderRule": "팀장·실·팀장·팀(센터)장 열의 칸이 표시일 때, 같은 행 사항 칸의 금액 문장과 짝짓는다. 금액이 병합된 위 칸에만 있으면 그 칸을 그대로 인용한다. 표시의 뜻은 먼저 표 칸이나 표 주변 본문의 범례 문구(예: ○ - 결재, •(승인))를 따르고 confirmBasis=legend와 범례 원문(legendQuote)을 남긴다. 범례가 없고 팀장 열의 상위 머리칸이 전결권자이면 전결로 세고 confirmBasis=headerGroup으로 남긴다(같은 문서에서 범례 없는 기호가 한 종류일 때). 머리칸이 결재권자이거나 기안 및 전결권자이면 원문 표기만 headerGroup에 남기고 legend 미확인으로 둔다. 범례가 기안·협조·협의·보고 등이라고 한 표시는 세지 않는다.",
   "schools": [
     {
       "key": "dongguk",
       "name": "동국대학교",
+      "ruleName": "위임전결규정",
       "formats": [
         "hwp"
       ],
@@ -116,6 +117,7 @@
       "name": "고려대학교",
       "system": "lawmaster",
       "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+      "ruleName": null,
       "formats": [
         "hwp"
       ],
@@ -139,6 +141,7 @@
       "name": "서울시립대학교",
       "system": "lawmaster",
       "pattern": "POST /lmxsrv/fileDown.srv FILE_SEQ FILE_TYPE=attach|ori",
+      "ruleName": "서울시립대학교 사무전결처리규정",
       "formats": [
         "hwp"
       ],
@@ -162,6 +165,7 @@
       "name": "건국대학교",
       "system": "lawmaster",
       "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+      "ruleName": "학교법인 건국대학교 위임전결요강",
       "formats": [
         "hwp"
       ],
@@ -185,6 +189,7 @@
       "name": "국민대학교",
       "system": "lawmaster",
       "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+      "ruleName": "위임전결규정",
       "formats": [
         "hwp"
       ],
@@ -320,6 +325,7 @@
       "name": "숭실대학교",
       "system": "lawmaster",
       "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+      "ruleName": "산학협력단 위임전결규정",
       "formats": [
         "hwp"
       ],
@@ -389,6 +395,7 @@
       "name": "경희대학교",
       "system": "lawmaster",
       "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+      "ruleName": "위임전결규정",
       "formats": [
         "hwp"
       ],
@@ -436,22 +443,110 @@
       "name": "숙명여자대학교",
       "system": "lawmaster",
       "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+      "ruleName": "전결규정",
       "formats": [
         "hwp"
       ],
       "public": true,
       "status": "parsed",
       "code": null,
-      "files": 4,
-      "teamLeaderAmounts": 0,
-      "tableRows": 0,
-      "confirmed": 0,
+      "files": 1,
+      "teamLeaderAmounts": 7,
+      "tableRows": 14,
+      "confirmed": 7,
       "confirmedByLegend": 0,
-      "confirmedByHeader": 0,
+      "confirmedByHeader": 7,
       "unconfirmed": 0,
       "underOtherHeader": 0,
-      "rows": [],
-      "sample": null,
+      "rows": [
+        {
+          "matter": "4. 총금액 100만원 이하",
+          "amountCondition": "100만원 이하",
+          "mark": "○",
+          "roleHeader": "팀장",
+          "legend": "전결",
+          "confirmBasis": "headerGroup",
+          "headerGroup": "전 결 권 자",
+          "occurrences": 4,
+          "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+        },
+        {
+          "matter": "5. 간접경비 집행 및 관리(100만원 이하)",
+          "amountCondition": "100만원 이하",
+          "mark": "○",
+          "roleHeader": "팀장",
+          "legend": "전결",
+          "confirmBasis": "headerGroup",
+          "headerGroup": "전 결 권 자",
+          "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+        },
+        {
+          "matter": "2. 200만원 이하",
+          "amountCondition": "200만원 이하",
+          "mark": "○",
+          "roleHeader": "팀장",
+          "legend": "전결",
+          "confirmBasis": "headerGroup",
+          "headerGroup": "전 결 권 자",
+          "occurrences": 2,
+          "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+        },
+        {
+          "matter": "- 총금액 3,000만원 이하의 입찰(견적)공고",
+          "amountCondition": "3,000만원 이하",
+          "mark": "○",
+          "roleHeader": "팀장",
+          "legend": "전결",
+          "confirmBasis": "headerGroup",
+          "headerGroup": "전 결 권 자",
+          "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+        },
+        {
+          "matter": "5. 일반폐기(3,000만원 미만)",
+          "amountCondition": "3,000만원 미만",
+          "mark": "○",
+          "roleHeader": "팀장",
+          "legend": "전결",
+          "confirmBasis": "headerGroup",
+          "headerGroup": "전 결 권 자",
+          "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+        },
+        {
+          "matter": "3. 총금액 100만원 이하",
+          "amountCondition": "100만원 이하",
+          "mark": "○",
+          "roleHeader": "팀장",
+          "legend": "전결",
+          "confirmBasis": "headerGroup",
+          "headerGroup": "전 결 권 자",
+          "occurrences": 3,
+          "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+        },
+        {
+          "matter": "3. 총금액 100만원 이하",
+          "amountCondition": "100만원 이하",
+          "mark": "◯",
+          "roleHeader": "팀장",
+          "legend": "전결",
+          "confirmBasis": "headerGroup",
+          "headerGroup": "전 결 권 자",
+          "occurrences": 2,
+          "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577"
+        }
+      ],
+      "sample": {
+        "matter": "4. 총금액 100만원 이하",
+        "quote": "4. 총금액 100만원 이하",
+        "amountQuote": "100만원",
+        "amountCondition": "100만원 이하",
+        "mark": "○",
+        "roleHeader": "팀장",
+        "legend": "전결",
+        "confirmBasis": "headerGroup",
+        "citation": "별표 https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do FILE_SEQ=8577",
+        "article": "별표",
+        "url": "https://rule.sookmyung.ac.kr/lmxsrv/fileDown.do"
+      },
       "note": "같은 경로이나 이 환경에서는 검색이 시간 초과됐다."
     },
     {
@@ -459,6 +554,7 @@
       "name": "광운대학교",
       "system": "lawmaster",
       "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+      "ruleName": "위임전결 규정",
       "formats": [
         "hwp"
       ],
@@ -482,6 +578,7 @@
       "name": "명지대학교",
       "system": "lawmaster",
       "pattern": "POST /lmxsrv/fileDown.do FILE_SEQ FILE_TYPE=attach|ori",
+      "ruleName": "위임 전결 규정",
       "formats": [
         "hwp"
       ],
@@ -565,30 +662,90 @@
       "key": "sogang",
       "name": "서강대학교",
       "system": "sogang-json",
-      "pattern": "GET /api/api/v1/mainEn/rule/searchRuleData title=",
+      "pattern": "GET /api/api/v1/mainEn/rule/searchRuleData title= → GET /file-en/ruledata/{pkid}_{n}.hwp",
+      "ruleName": "위임전결 규정",
       "formats": [
-        "html"
+        "hwp",
+        "한글 파일 본문"
       ],
       "public": true,
-      "status": "조회 실패",
-      "code": "UPSTREAM_FORMAT_CHANGED",
-      "files": 0,
-      "teamLeaderAmounts": 0,
-      "tableRows": 0,
-      "confirmed": 0,
+      "status": "parsed",
+      "code": null,
+      "files": 1,
+      "teamLeaderAmounts": 4,
+      "tableRows": 4,
+      "confirmed": 4,
       "confirmedByLegend": 0,
-      "confirmedByHeader": 0,
+      "confirmedByHeader": 4,
       "unconfirmed": 0,
       "underOtherHeader": 0,
-      "rows": [],
-      "sample": null,
-      "note": "검색 JSON의 본문 HTML. 별도 첨부 URL은 그 응답에 없다."
+      "rows": [
+        {
+          "matter": "② 100만원 미만의 물품",
+          "amountCondition": "100만원 미만",
+          "mark": "○",
+          "roleHeader": "팀 장",
+          "legend": "전결",
+          "confirmBasis": "headerGroup",
+          "headerGroup": "전결권자",
+          "context": "공 통 사 항",
+          "citation": "별표 https://www.sogang.ac.kr/file-en/ruledata/496_1.hwp"
+        },
+        {
+          "matter": "② 공사금액 500만원 미만",
+          "amountCondition": "500만원 미만",
+          "mark": "○",
+          "roleHeader": "팀 장",
+          "legend": "전결",
+          "confirmBasis": "headerGroup",
+          "headerGroup": "전결권자",
+          "context": "공 통 사 항",
+          "citation": "별표 https://www.sogang.ac.kr/file-en/ruledata/496_1.hwp"
+        },
+        {
+          "matter": "④ 구매가격 1,000만원 미만",
+          "amountCondition": "1,000만원 미만",
+          "mark": "○",
+          "roleHeader": "팀 장",
+          "legend": "전결",
+          "confirmBasis": "headerGroup",
+          "headerGroup": "전결권자",
+          "context": "구 매 팀",
+          "citation": "별표 https://www.sogang.ac.kr/file-en/ruledata/496_1.hwp"
+        },
+        {
+          "matter": "‧ 변경금액 500만원 미만",
+          "amountCondition": "500만원 미만",
+          "mark": "○",
+          "roleHeader": "팀 장",
+          "legend": "전결",
+          "confirmBasis": "headerGroup",
+          "headerGroup": "전결권자",
+          "context": "구 매 팀",
+          "citation": "별표 https://www.sogang.ac.kr/file-en/ruledata/496_1.hwp"
+        }
+      ],
+      "sample": {
+        "matter": "② 100만원 미만의 물품",
+        "quote": "② 100만원 미만의 물품",
+        "amountQuote": "100만원",
+        "amountCondition": "100만원 미만",
+        "mark": "○",
+        "roleHeader": "팀 장",
+        "legend": "전결",
+        "confirmBasis": "headerGroup",
+        "citation": "별표 https://www.sogang.ac.kr/file-en/ruledata/496_1.hwp",
+        "article": "별표",
+        "url": "https://www.sogang.ac.kr/file-en/ruledata/496_1.hwp"
+      },
+      "note": "검색 JSON의 본문 HTML과, 같은 응답의 fileValue에 적힌 규정 전문 파일."
     },
     {
       "key": "ewha",
       "name": "이화여자대학교",
       "system": "ewha-html",
       "pattern": "GET /ewha/intro/rules.do",
+      "ruleName": "위임전결 규정",
       "formats": [
         "html"
       ],
@@ -611,21 +768,78 @@
       "key": "snu",
       "name": "서울대학교",
       "system": "lawgo",
-      "pattern": "GET https://www.law.go.kr/DRF/",
+      "pattern": "GET https://www.law.go.kr/DRF/lawService.do target=school → GET /LSW/flDownload.do?flSeq=",
+      "ruleName": "서울대학교 위임 전결사항 규정",
       "formats": [
-        "xml"
+        "hwp"
       ],
       "public": false,
-      "status": "조회 실패",
-      "code": "LAWGO_OC_NOT_CONFIGURED",
-      "teamLeaderAmounts": 0,
-      "note": "OC 키가 없으면 원문 첨부를 받지 않는다."
+      "status": "parsed",
+      "code": null,
+      "files": 2,
+      "teamLeaderAmounts": 3,
+      "tableRows": 3,
+      "confirmed": 3,
+      "confirmedByLegend": 0,
+      "confirmedByHeader": 3,
+      "unconfirmed": 0,
+      "underOtherHeader": 0,
+      "rows": [
+        {
+          "matter": "◦2천만원 이하",
+          "amountCondition": "2천만원 이하",
+          "mark": "◦",
+          "roleHeader": "과·팀·센터장",
+          "legend": "전결",
+          "confirmBasis": "headerGroup",
+          "headerGroup": "전결권자",
+          "context": "지출 품의 > 공사",
+          "citation": "[별표 1] 공통 위임전결 구분표 https://www.law.go.kr/LSW/flDownload.do?flSeq=167087581"
+        },
+        {
+          "matter": "◦2천만원 이하",
+          "amountCondition": "2천만원 이하",
+          "mark": "◦",
+          "roleHeader": "과·팀·센터장",
+          "legend": "전결",
+          "confirmBasis": "headerGroup",
+          "headerGroup": "전결권자",
+          "context": "지출 품의 > 용역/ 제조·구매/ 기타",
+          "citation": "[별표 1] 공통 위임전결 구분표 https://www.law.go.kr/LSW/flDownload.do?flSeq=167087581"
+        },
+        {
+          "matter": "◦50만원 이하",
+          "amountCondition": "50만원 이하",
+          "mark": "◦",
+          "roleHeader": "과·팀·센터장",
+          "legend": "전결",
+          "confirmBasis": "headerGroup",
+          "headerGroup": "전결권자",
+          "context": "지출 품의 > 업무 추진비",
+          "citation": "[별표 1] 공통 위임전결 구분표 https://www.law.go.kr/LSW/flDownload.do?flSeq=167087581"
+        }
+      ],
+      "sample": {
+        "matter": "◦2천만원 이하",
+        "quote": "◦2천만원 이하",
+        "amountQuote": "2천만원",
+        "amountCondition": "2천만원 이하",
+        "mark": "◦",
+        "roleHeader": "과·팀·센터장",
+        "legend": "전결",
+        "confirmBasis": "headerGroup",
+        "citation": "[별표 1] 공통 위임전결 구분표 https://www.law.go.kr/LSW/flDownload.do?flSeq=167087581",
+        "article": "별표",
+        "url": "https://www.law.go.kr/LSW/flDownload.do?flSeq=167087581"
+      },
+      "note": "규정 본문 응답의 별표서식파일링크로 별표 파일을 받는다. OC 키가 없으면 본문 조회부터 되지 않는다."
     },
     {
       "key": "yonsei",
       "name": "연세대학교",
       "system": "yonsei-rsc",
       "pattern": "GET /regulations",
+      "ruleName": "위임전결규정",
       "formats": [
         "html"
       ],
@@ -649,6 +863,7 @@
       "name": "중앙대학교",
       "system": "cau-pdf",
       "pattern": "GET /ajaxFile/FR_SVC/CampusRulePDFDownload2.do?FILE_PATH=&FILE_NM=",
+      "ruleName": "위임전결 규정",
       "formats": [
         "pdf",
         "PDF 텍스트 레이어"
@@ -759,6 +974,7 @@
       "name": "홍익대학교",
       "system": "hongik-html",
       "pattern": "GET /kr/introduction/regulations-book.do?mode=list&srCategoryId=",
+      "ruleName": "위임 전결 규정",
       "formats": [
         "html",
         "image"
@@ -783,6 +999,7 @@
       "name": "한양대학교",
       "system": "hanyang-xlsx",
       "pattern": "GET /huas/iycy/findGyujeongFile.do?strFileMasterNo=&strFileNo=",
+      "ruleName": "위임전결 규정",
       "formats": [
         "xlsx"
       ],
@@ -849,6 +1066,7 @@
       "name": "성균관대학교",
       "system": "pdf",
       "pattern": "GET /state/current/current_rulebook.do?mode=download&articleNo=&attachNo=",
+      "ruleName": "위임전결 규정",
       "formats": [
         "PDF 텍스트 레이어"
       ],
@@ -872,6 +1090,7 @@
       "name": "세종대학교",
       "system": "pdf",
       "pattern": "GET /app/board/regulations/pdf/{id}_M.do",
+      "ruleName": "위임전결 규정",
       "formats": [
         "PDF 텍스트 레이어"
       ],
@@ -895,6 +1114,7 @@
       "name": "가천대학교",
       "system": "gachon-file",
       "pattern": "GET /regltn/kor/2/{seq}/download",
+      "ruleName": "위임전결규정",
       "formats": [
         "hwp",
         "한글 파일 본문"
@@ -970,11 +1190,11 @@
       "note": null
     }
   ],
-  "teamLeaderSchools": 8,
+  "teamLeaderSchools": 11,
   "totals": {
-    "rows": 36,
+    "rows": 50,
     "confirmedByLegend": 9,
-    "confirmedByHeader": 26,
+    "confirmedByHeader": 40,
     "unconfirmed": 1
   }
 }
