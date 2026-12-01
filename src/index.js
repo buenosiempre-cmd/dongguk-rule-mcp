@@ -1630,9 +1630,9 @@ function normalizeLookupArguments(args={},catalog=null) {
 }
 
 // === MCP 서버 팩토리 (stdio: 1회 / HTTP: 요청당 1회 — stateless) ===
-function createServer({profile=PROFILE}={}) {
+function createServer({profile=PROFILE,iconBaseUrl}={}) {
 profile=normalizeProfile(profile);
-const server = new Server({ name:'dongguk-rule-mcp', version:VERSION }, { capabilities:{tools:{}}, instructions:DISCLAIMER });
+const server = new Server({ name:'dongguk-rule-mcp', version:VERSION, ...(iconBaseUrl?{icons:require('./connector-icons').serverIcons(iconBaseUrl)}:{}) }, { capabilities:{tools:{}}, instructions:DISCLAIMER });
 
 const availableTool=name=>(profile==='finance'||!FINANCE_TOOLS.has(name))&&(!FINANCE_CONTEXT_TOOLS.has(name)||financeContextEnabled());
 const listedTools=()=>[
@@ -1945,9 +1945,9 @@ function startHttp() {
   if (!validPort(argOf('--port') || process.env.DONGGUK_MCP_PORT || '3845')) throw new Error('HTTP port는 1~65535 범위의 정수여야 합니다.');
   const {createHttpServer}=require('./http-server.js');
   const server=createHttpServer({
-    createServer:()=>createServer({profile:PROFILE}),version:VERSION,host:HTTP_HOST,token:AUTH_TOKEN,
+    createServer:context=>createServer({profile:PROFILE,...context}),version:VERSION,host:HTTP_HOST,token:AUTH_TOKEN,
     tokenFile:argOf('--token-file')||process.env.DONGGUK_MCP_TOKEN_FILE,
-    endpointFactories:{'/mcp':()=>createServer({profile:PROFILE}),'/mcp/rules':()=>createServer({profile:'rules'})},
+    endpointFactories:{'/mcp':context=>createServer({profile:PROFILE,...context}),'/mcp/rules':context=>createServer({profile:'rules',...context})},
     publicPage:fs.readFileSync(path.join(__dirname,'../docs/quickstart.html'),'utf8'),
     maxConcurrent:Number(process.env.DONGGUK_MCP_MAX_CONCURRENT||8),
     maxQueue:Number(process.env.DONGGUK_MCP_MAX_QUEUE||32),

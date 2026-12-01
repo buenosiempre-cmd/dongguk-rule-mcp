@@ -291,3 +291,11 @@ url = "https://dgu.kr-univ-rules.com/mcp/rules"
 [Issues](https://github.com/buenosiempre-cmd/dongguk-rule-mcp/issues)에는 버전과 개인정보를 뺀 재현 질문을 남겨 주세요. 개인정보, 인증값, 내부 문서는 첨부하지 않습니다.
 
 순위 결합과 일상어 이름 사전은 기본으로 켜져 있습니다. 끄려면 `DONGGUK_MCP_RANKING=legacy`, `DONGGUK_MCP_LABELS=0`을 설정합니다. 의미검색은 런타임·벡터가 있으면 자동으로 사용합니다. 재무 프로필의 `get_finance_context`·`get_finance_evidence`는 기본 목록·실행에서 제외하며 `DONGGUK_FINANCE_CONTEXT_ENABLED=1`로만 켭니다. `search_finance_handbook`·`review_finance_case`는 재무 프로필에서 그대로 제공합니다.
+
+### HTTP 커넥터 아이콘
+
+HTTP 서버는 대표가 선택한 책+돋보기 이미지를 `/favicon.ico`(16·32·48), `/icon-192.png`, `/icon.png`(512)에서 인증 없이 제공합니다. 파일은 `assets/icons/`에 포함되며 외부에서 가져오지 않습니다. GET/HEAD 응답은 `Cache-Control: public, max-age=86400`을 사용합니다. 기존 MCP 경로의 인증 정책은 유지합니다.
+
+HTTP initialize의 `serverInfo.icons`에는 SDK 1.32.2가 지원하는 `src`, `mimeType`, `sizes`(문자열 배열)를 넣습니다. 기본 주소는 요청 Host를 사용하며 루프백은 HTTP, 외부 Host는 TLS 프록시를 전제로 HTTPS를 사용합니다. `X-Forwarded-*` 헤더는 사용하지 않습니다. 프록시가 내부 Host로 바꾸거나 외부 HTTP 평가 서버를 사용하는 경우 `DONGGUK_MCP_PUBLIC_BASE_URL`에 클라이언트가 접근할 수 있는 origin을 지정하세요. 공용 주소 설정 예는 `https://dgu.kr-univ-rules.com`입니다. 경로·쿼리·자격증명이 포함된 값은 거부합니다. stdio 서버 메타데이터는 바꾸지 않습니다.
+
+실제 커넥터 목록의 표시 및 갱신 시점은 클라이언트의 아이콘 선택·캐시 정책에 따릅니다. 학교 공식 로고가 아닌 개인 운영 도구의 아이콘입니다.
