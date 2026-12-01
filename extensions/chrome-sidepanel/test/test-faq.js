@@ -3,7 +3,9 @@
 const assert = require('node:assert/strict');
 const pack = require('../faq.json');
 const { validate, matchFaq } = require('../lib/faq');
+const { extractAppendices } = require('../../../src/appendices');
 const sources = require('../../../test/fixtures/law-tool-scoring/sources.json');
+const AMOUNT = /\d{1,3}(?:,\d{3})+\s*원|\d+\s*원|\d+(?:\.\d+)?%/g;
 
 let passed = 0;
 function check(label, fn) {
@@ -33,10 +35,23 @@ check('every excerpt is in the stored rule text and no won amount is invented', 
     assert.ok(text.includes(entry.source.article), entry.id);
     if (entry.status === 'needs_check') assert.match(entry.answer, /확인 필요/, entry.id);
     if (entry.status === 'quoted') assert.doesNotMatch(entry.answer, /확인 필요/, entry.id);
-    const amounts = entry.answer.match(/\d{1,3}(?:,\d{3})+\s*원|\d+\s*원/g) || [];
-    for (const amount of amounts) assert.ok(text.includes(amount.replace(/\s+/g, '')), entry.id + ' ' + amount);
-    assert.equal(entry.answer.includes('120,000'), false, entry.id);
+    for (const amount of `${entry.answer}\n${entry.source.excerpt}`.match(AMOUNT) || []) {
+      assert.ok(text.includes(amount.replace(/\s+/g, '')), entry.id + ' ' + amount);
+    }
   }
+});
+
+check('별표 금액은 저장 원문에서 파싱된 표 본문에 있을 때만 적는다', () => {
+  const unresolved = ['domestic-lodging', 'trip-purpose', 'meeting-fee', 'contract-principle'];
+  for (const id of unresolved) {
+    const entry = pack.entries.find(item => item.id === id);
+    const appendices = extractAppendices(storedText(entry));
+    assert.equal(entry.status, 'needs_check', id);
+    assert.match(entry.answer, /확인 필요/, id);
+    assert.deepEqual(`${entry.answer}\n${entry.source.excerpt}`.match(AMOUNT), null, id);
+    assert.equal(appendices.some(item => /원/.test(item.text)), false, id);
+  }
+  assert.deepEqual(extractAppendices(storedText(pack.entries.find(item => item.id === 'domestic-lodging'))), []);
 });
 
 check('typed questions hit FAQ before a live search would be needed', () => {
