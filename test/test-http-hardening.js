@@ -93,11 +93,50 @@ async function main() {
     assert.equal((await fetch(s.base + '/ready')).status, 200);
   });
   await check('Origin 기본 거절 및 명시 허용목록', async () => {
-    assert.equal((await rpc(s, undefined, { headers: { Origin: 'https://attacker.example' } })).status, 403);
+    const denied = await rpc(s, undefined, { headers: { Origin: 'https://attacker.example' } });
+    assert.equal(denied.status, 403);
+    assert.equal(denied.headers.get('access-control-allow-origin'), null);
+    assert.equal((await rpc(s, undefined, { headers: { Origin: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop' } })).status, 403);
     const allow = await start({ allowedOrigins: ['https://cop.example.edu'] });
-    assert.equal((await rpc(allow, undefined, { headers: { Origin: 'https://cop.example.edu' } })).status, 200);
+    const allowed = await rpc(allow, undefined, { headers: { Origin: 'https://cop.example.edu' } });
+    assert.equal(allowed.status, 200);
+    assert.equal(allowed.headers.get('access-control-allow-origin'), 'https://cop.example.edu');
     assert.equal((await rpc(allow, undefined, { headers: { Origin: 'null' } })).status, 403);
     await stop(allow);
+  });
+  await check('공개 규정 경로는 Chrome/Edge 확장 출처만 CORS 허용', async () => {
+    const origin = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
+    const pub = await start({ token: '', endpointFactories: { '/mcp': factory('finance'), '/mcp/rules': factory('rules') } });
+    const preflight = await fetch(pub.base + '/mcp/rules', { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type, accept' } });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get('access-control-allow-origin'), origin);
+    assert.match(preflight.headers.get('access-control-allow-methods') || '', /POST/);
+    assert.match(preflight.headers.get('access-control-allow-headers') || '', /Content-Type/);
+    assert.doesNotMatch(preflight.headers.get('access-control-allow-headers') || '', /Authorization/i);
+    const post = await rpc(pub, undefined, { endpoint: '/mcp/rules', headers: { Origin: origin, Authorization: '' } });
+    assert.equal(post.status, 200);
+    assert.equal(post.headers.get('access-control-allow-origin'), origin);
+    assert.equal((await post.json()).result.tools[0].name, 'rules');
+    assert.equal((await rpc(pub, undefined, { endpoint: '/mcp', headers: { Origin: origin, Authorization: '' } })).status, 403);
+    for (const bad of ['chrome-extension://abcdefghijklmnopqrstuvwxyzabcdef', 'chrome-extension://abcdefghijklmnopabcdefghijklmno', 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/', 'https://chrome-extension.example']) {
+      const rejected = await rpc(pub, undefined, { endpoint: '/mcp/rules', headers: { Origin: bad, Authorization: '' } });
+      assert.equal(rejected.status, 403, bad);
+      assert.equal(rejected.headers.get('access-control-allow-origin'), null);
+    }
+    const bare = await fetch(pub.base + '/mcp/rules', { method: 'OPTIONS' });
+    assert.equal(bare.status, 403);
+    const faq = await fetch(pub.base + '/faq', { headers: { Origin: origin } });
+    assert.equal(faq.status, 200);
+    assert.equal(faq.headers.get('access-control-allow-origin'), origin);
+    const pack = await faq.json();
+    assert.equal(pack.version, 1);
+    assert.ok(pack.entries.some(entry => entry.id === 'domestic-lodging'));
+    assert.equal((await fetch(pub.base + '/faq', { method: 'POST', headers: { Origin: origin } })).status, 405);
+    assert.equal((await fetch(pub.base + '/faq', { headers: { Origin: 'https://attacker.example' } })).status, 403);
+    const faqPreflight = await fetch(pub.base + '/faq', { method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'GET' } });
+    assert.equal(faqPreflight.status, 204);
+    assert.match(faqPreflight.headers.get('access-control-allow-methods') || '', /GET/);
+    await stop(pub);
   });
   await check('공개 정적 연결 안내는 CSP 적용, MCP 인증 유지', async () => {
     const page = await start({ publicPage: '<!doctype html><html lang="ko"><title>CoP</title><p>연결 안내</p></html>' });

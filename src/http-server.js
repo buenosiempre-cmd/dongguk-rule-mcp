@@ -18,6 +18,49 @@ function isLoopback(host) {
   return value === 'localhost' || value === '::1' || (net.isIPv4(value) && value.startsWith('127.'));
 }
 
+// Chrome and Edge (Chromium) extension pages send this origin. The id is 32
+// characters from a-p. Unpacked loads get a new id per path, so the public
+// rules route allows the pattern instead of one baked-in id. The token route
+// stays closed to extension pages.
+const EXTENSION_ORIGIN = /^chrome-extension:\/\/[a-p]{32}$/;
+
+const PUBLIC_EXTENSION_PATHS = new Set(['/mcp/rules', '/faq']);
+
+function originAllowed(origin, pathname, allowedOrigins) {
+  if (allowedOrigins.includes(origin)) return true;
+  return PUBLIC_EXTENSION_PATHS.has(pathname) && EXTENSION_ORIGIN.test(origin);
+}
+
+function applyCors(res, origin, pathname) {
+  res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Vary', 'Origin');
+  res.setHeader('Access-Control-Allow-Methods', pathname === '/faq' ? 'GET, HEAD, OPTIONS' : 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+  res.setHeader('Access-Control-Max-Age', '600');
+}
+
+const DEFAULT_FAQ_FILE = path.join(__dirname, '..', 'extensions', 'chrome-sidepanel', 'faq.json');
+const FAQ_MAX_BYTES = 256 * 1024;
+
+function createFaqReader(options = {}) {
+  const file = typeof options.faqFile === 'string' && options.faqFile.trim() ? options.faqFile.trim() : DEFAULT_FAQ_FILE;
+  let cache = { mtimeMs: Number.NaN, body: '' };
+  return async function readFaq() {
+    let st;
+    try { st = await fs.promises.stat(file); }
+    catch { return null; }
+    if (!st.isFile() || st.size > FAQ_MAX_BYTES) return null;
+    if (cache.mtimeMs === st.mtimeMs && cache.body) return cache.body;
+    let parsed;
+    try { parsed = JSON.parse(await fs.promises.readFile(file, 'utf8')); }
+    catch { return null; }
+    if (!parsed || !Number.isInteger(parsed.version) || !Array.isArray(parsed.entries)) return null;
+    const body = JSON.stringify(parsed);
+    cache = { mtimeMs: st.mtimeMs, body };
+    return body;
+  };
+}
+
 function parseExpiry(value) {
   if (typeof value !== 'string') return NaN;
   const match = value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/);
@@ -198,6 +241,7 @@ function createHttpServer(options = {}) {
   const counters = { requests: 0, completed: 0, unauthorized: 0, forbidden: 0, rejected: 0, rateLimited: 0, errors: 0 };
   const limiter = createRateLimiter({ perMinute: config.rateLimitPerMinute, perDay: config.rateLimitPerDay });
   const readSlides = createSlidesReader(options);
+  const readFaq = createFaqReader(options);
 
   function authenticate(header) {
     if (!config.configuredAuth) return null;
@@ -272,17 +316,37 @@ function createHttpServer(options = {}) {
     try { pathname = new URL(req.url, 'http://localhost').pathname; }
     catch { rejectRequest(req, res, problem(400, 'Invalid URL')); return; }
 
-    const origin = req.headers.origin;
-    if (origin && !config.allowedOrigins.includes(origin)) {
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
+    if (origin && !originAllowed(origin, pathname, config.allowedOrigins)) {
       counters.forbidden++;
       rejectRequest(req, res, problem(403, 'Origin is not allowed')); return;
     }
+    if (origin) applyCors(res, origin, pathname);
     if (!config.configuredAuth && isLoopback(config.host)) {
       let hostname;
       try { hostname = new URL(`http://${req.headers.host}`).hostname; } catch {}
       if (!hostname || !isLoopback(hostname)) {
         rejectRequest(req, res, problem(403, 'Host is not allowed')); return;
       }
+    }
+    // Browser preflight for the extension. It carries no tool call, so it does
+    // not consume a rate-limit slot or require a token.
+    if (req.method === 'OPTIONS' && (pathname === '/faq' || Object.prototype.hasOwnProperty.call(config.endpointFactories, pathname))) {
+      if (!origin) { counters.forbidden++; rejectRequest(req, res, problem(403, 'Origin is not allowed')); return; }
+      res.writeHead(204, { 'Content-Length': '0', 'Cache-Control': 'no-store' });
+      res.end();
+      return;
+    }
+    if (pathname === '/faq') {
+      if (!['GET', 'HEAD'].includes(req.method)) { json(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD, OPTIONS' }); return; }
+      const body = await readFaq();
+      if (body == null) { json(res, 404, { error: 'not found' }); return; }
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(req.method === 'HEAD' ? undefined : body);
+      return;
     }
 
     const icon = iconAssets.get(pathname);
@@ -422,4 +486,4 @@ function createHttpServer(options = {}) {
   return httpServer;
 }
 
-module.exports = { createHttpServer, validateConfiguration, readTokenFile, isLoopback };
+module.exports = { createHttpServer, validateConfiguration, readTokenFile, isLoopback, originAllowed };

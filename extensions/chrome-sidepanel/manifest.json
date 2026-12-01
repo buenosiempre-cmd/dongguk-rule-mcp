@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "동국대 규정 검색",
+  "version": "0.1.0",
+  "description": "그룹웨어와 nDRIMS 화면 옆에서 동국대학교 공개 규정을 검색합니다. AI를 사용하지 않습니다.",
+  "minimum_chrome_version": "116",
+  "action": {
+    "default_title": "동국대 규정 검색",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "permissions": ["sidePanel", "contextMenus", "storage"],
+  "host_permissions": ["https://dgu.kr-univ-rules.com/*"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src 'self' https://dgu.kr-univ-rules.com"
+  }
+}

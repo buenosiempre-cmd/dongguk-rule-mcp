@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "updated": "2026-12-01",
+  "notice": "답은 저장소에 모아 둔 규정 발췌만 옮긴 것입니다. 발췌에 없는 금액은 확인 필요로 적습니다. 적용 판단이 아닙니다.",
+  "sourceNote": "국내 출장 금액은 공용 서버가 HWP로 파싱한 여비규정 [별표 1]을 test/fixtures/dongguk-hwp-appendix-20261201.json에 남긴 칸입니다. 회의비·계약은 같은 날 get_rule_full_text 전문에 기준 금액이 없어 확인 필요를 유지합니다.",
+  "entries": [
+    {
+      "id": "travel-kinds",
+      "question": "출장비(여비)는 어떤 항목으로 나뉘나요?",
+      "keywords": [
+        "출장비",
+        "여비의 종류",
+        "여비 항목"
+      ],
+      "status": "quoted",
+      "answer": "여비규정 제3조는 여비를 운임, 일비, 숙박비, 식비, 출장목적경비 등으로 구분합니다.",
+      "source": {
+        "ruleName": "여비규정",
+        "article": "제3조",
+        "articleTitle": "여비의 종류",
+        "lawId": 184,
+        "historyId": 3856,
+        "revisedAt": "2026.03.13",
+        "sourceUrl": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=184&SEQ_HISTORY=3856",
+        "excerpt": "여비는 운임, 일비, 숙박비, 식비, 출장목적경비 등으로 구분한다."
+      }
+    },
+    {
+      "id": "domestic-lodging",
+      "question": "국내 출장 숙박비·일비·식비는 얼마인가요?",
+      "keywords": [
+        "숙박비",
+        "국내 출장",
+        "별표 1",
+        "별표1",
+        "출장 숙박"
+      ],
+      "status": "quoted",
+      "answer": "여비규정 제7조는 국내출장을 [별표 1] 국내 여비지급 구분표에 따라 지급한다고 합니다. HWP로 읽은 그 표의 칸 병합 기준입니다. 일비 20,000원은 총장, 부총장·교무위원, 부서장·교원(교수,부교수), 팀장(센터,실,부 등의 장을 포함)·교원(조교수 이하), 팀원(일반직, 기술직, 학사운영직), 기타 교직원(계약직, 연구원, 조교 등) 네 줄에 공통입니다. 숙박비 실비는 총장, 부총장과 교무위원, 부서장 두 줄입니다. 숙박비 120,000원은 교원(교수,부교수), 팀장(센터,실,부 등의 장을 포함)과 그 아래 줄인 교원(조교수 이하), 팀원(일반직, 기술직, 학사운영직), 기타 교직원(계약직, 연구원, 조교 등)입니다. 식비 36,000원(1일), 12,000원(1식)은 네 줄에 공통입니다.",
+      "source": {
+        "ruleName": "여비규정",
+        "article": "제7조",
+        "articleTitle": "운임의 지급 · [별표 1] 국내 여비지급 구분표",
+        "lawId": 184,
+        "historyId": 3856,
+        "revisedAt": "2026.03.13",
+        "sourceUrl": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=184&SEQ_HISTORY=3856",
+        "excerpt": "[별표 1] 국내 여비지급 구분표\n\n| 행 | 열 | 행 병합 | 열 병합 | 내용 |\n| --- | --- | --- | --- | --- |\n| 1 | 1 | 2 | 1 | 구분 |\n| 1 | 2 | 1 | 4 | 운 임 |\n| 1 | 6 | 2 | 1 | 일비 |\n| 1 | 7 | 2 | 1 | 숙박비 |\n| 1 | 8 | 2 | 1 | 식비 |\n| 2 | 2 | 1 | 1 | 철도 |\n| 2 | 3 | 1 | 1 | 선박 |\n| 2 | 4 | 1 | 1 | 버스 |\n| 2 | 5 | 1 | 1 | 항공 |\n| 3 | 1 | 1 | 1 | 총장, 부총장 |\n| 3 | 2 | 3 | 1 | 1등급 |\n| 3 | 3 | 4 | 1 | 1등급 |\n| 3 | 4 | 4 | 1 | 1등급 |\n| 3 | 5 | 1 | 1 | Busi.C |\n| 3 | 6 | 4 | 1 | 20,000원 |\n| 3 | 7 | 2 | 1 | 실비 |\n| 3 | 8 | 4 | 1 | 36,000원<br><br>(1일)<br><br>12,000원<br><br>(1식) |\n| 4 | 1 | 1 | 1 | 교무위원, <br><br>부서장 |\n| 4 | 5 | 1 | 1 | Econ.C |\n| 5 | 1 | 1 | 1 | 교원(교수,부교수), <br><br>팀장(센터,실,부 등의 장을 포함) |\n| 5 | 5 | 1 | 1 | Econ.C |\n| 5 | 7 | 2 | 1 | 120,000원 |\n| 6 | 1 | 1 | 1 | 교원(조교수 이하), <br><br>팀원(일반직, 기술직, 학사운영직), <br><br>기타 교직원(계약직, 연구원, 조교 등) |\n| 6 | 2 | 1 | 1 | 2등급 |\n| 6 | 5 | 1 | 1 | Econ.C |"
+      }
+    },
+    {
+      "id": "per-diem-scope",
+      "question": "출장 일비에는 무엇이 포함되나요?",
+      "keywords": [
+        "일비",
+        "통신비",
+        "출장지 교통비"
+      ],
+      "status": "quoted",
+      "answer": "여비규정 제9조는 일비에 출장지에서의 교통비, 통신비 등 제반활동에 소요되는 비용이 포함된다고 합니다. 일비의 원 단위 금액은 이 발췌에 없습니다.",
+      "source": {
+        "ruleName": "여비규정",
+        "article": "제9조",
+        "articleTitle": "일비 등의 지급",
+        "lawId": 184,
+        "historyId": 3856,
+        "revisedAt": "2026.03.13",
+        "sourceUrl": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=184&SEQ_HISTORY=3856",
+        "excerpt": "일비는 출장지에서의 교통비, 통신비 등 제반활동에 소요되는 비용을 포함한다."
+      }
+    },
+    {
+      "id": "pay-by-days",
+      "question": "일비·식비·숙박비는 며칠을 기준으로 지급하나요?",
+      "keywords": [
+        "여행일수",
+        "숙박하는 일수",
+        "실비 정산"
+      ],
+      "status": "quoted",
+      "answer": "여비규정 제9조는 일비와 식비는 여행일수에 따라, 숙박비는 숙박하는 일수에 따라 지급한다고 합니다. 실비로 정산할 때는 법인카드를 쓰고, 출장지에서 법인카드를 쓸 수 없는 특별한 사유가 있으면 증명서류로 정산합니다. 하루 금액은 이 발췌에 없습니다.",
+      "source": {
+        "ruleName": "여비규정",
+        "article": "제9조",
+        "articleTitle": "일비 등의 지급",
+        "lawId": 184,
+        "historyId": 3856,
+        "revisedAt": "2026.03.13",
+        "sourceUrl": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=184&SEQ_HISTORY=3856",
+        "excerpt": "일비 및 식비는 여행일수에 따라, 숙박비는 숙박하는 일수에 따라 지급한다."
+      }
+    },
+    {
+      "id": "adjacent-half",
+      "question": "근무지와 가까운 지역으로 출장하면 일비는 어떻게 되나요?",
+      "keywords": [
+        "인접",
+        "근무지역",
+        "국내일비"
+      ],
+      "status": "quoted",
+      "answer": "여비규정 제10조는 근무지역(시, 군) 또는 그 지역과 경계가 맞닿은 지역으로 가는 국내일비를, 부득이한 경우를 빼면 2분의 1만 지급한다고 합니다.",
+      "source": {
+        "ruleName": "여비규정",
+        "article": "제10조",
+        "articleTitle": "일비 등의 감액",
+        "lawId": 184,
+        "historyId": 3856,
+        "revisedAt": "2026.03.13",
+        "sourceUrl": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=184&SEQ_HISTORY=3856",
+        "excerpt": "근무지역(시, 군) 또는 근무지역과 인접한 지역(시, 군) 출장의 국내일비는 형편상 부득이 한 경우를 제외하고는 2분의 1에 상당한 액을 지급한다."
+      }
+    },
+    {
+      "id": "long-stay",
+      "question": "한 지역에 오래 머무는 출장의 일비와 숙박비는 줄어드나요?",
+      "keywords": [
+        "장기",
+        "체재",
+        "15일",
+        "30일",
+        "60일"
+      ],
+      "status": "quoted",
+      "answer": "여비규정 제10조는 같은 지역에 오래 머무르면 도착한 다음 날부터 세어, 15일을 넘긴 날에는 10%, 30일을 넘긴 날에는 20%, 60일을 넘긴 날에는 30%를 일비·숙박비에서 빼고 지급한다고 합니다. 원 단위 금액은 이 발췌에 없습니다.",
+      "source": {
+        "ruleName": "여비규정",
+        "article": "제10조",
+        "articleTitle": "일비 등의 감액",
+        "lawId": 184,
+        "historyId": 3856,
+        "revisedAt": "2026.03.13",
+        "sourceUrl": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=184&SEQ_HISTORY=3856",
+        "excerpt": "같은 지역에 장기간 체재하는 경우의 일비 및 숙박비는 그 장소에 도착한 다음날부터 기산하여 15일을 초과한 때에는 초과일수에 대하여 실액의 10%, 30일을 초과한 때에는 그 초과일수에 대하여 정액의 20%, 60일을 초과한 때에는 그 초과일수에 대하여 정액의 30%에 상당한 액을 공제하고 지급한다."
+      }
+    },
+    {
+      "id": "official-vehicle",
+      "question": "업무용 차량으로 출장하면 운임과 일비는 어떻게 되나요?",
+      "keywords": [
+        "업무용차량",
+        "업무용 차량"
+      ],
+      "status": "quoted",
+      "answer": "여비규정 제11조는 업무용 차량으로 여행하면 운임을 지급하지 않고, 일비는 제10조제1항 지급기준의 2분의 1을 지급한다고 합니다.",
+      "source": {
+        "ruleName": "여비규정",
+        "article": "제11조",
+        "articleTitle": "여비지급의 예외",
+        "lawId": 184,
+        "historyId": 3856,
+        "revisedAt": "2026.03.13",
+        "sourceUrl": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=184&SEQ_HISTORY=3856",
+        "excerpt": "업무용차량을 이용하여 여행할 경우에는 운임을 지급하지 않으며, 일비는 제10조제1항의 지급기준의 2분의 1을 지급한다."
+      }
+    },
+    {
+      "id": "trip-purpose",
+      "question": "비자나 여행자보험 같은 출장목적경비는 어떻게 지급하나요?",
+      "keywords": [
+        "출장목적경비",
+        "여행자보험",
+        "비자",
+        "수화물"
+      ],
+      "status": "needs_check",
+      "answer": "확인 필요. 여비규정 제13조에는 별표와 한도 금액이 없습니다. 비자, 추가 수화물, 여행자보험 등 출장목적경비는 증명자료를 근거로 실비로 지급할 수 있고, 필요시에는 법인카드로 집행합니다.",
+      "source": {
+        "ruleName": "여비규정",
+        "article": "제13조",
+        "articleTitle": "출장목적경비",
+        "lawId": 184,
+        "historyId": 3856,
+        "revisedAt": "2026.03.13",
+        "sourceUrl": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=184&SEQ_HISTORY=3856",
+        "excerpt": "출장업무 중 필요한 비자, 추가 수화물, 여행자보험 등의 출장목적경비는 증명자료를 근거로 실비를 지급할 수 있다."
+      }
+    },
+    {
+      "id": "meeting-fee",
+      "question": "회의비는 누구에게, 얼마를 지급하나요?",
+      "keywords": [
+        "회의비",
+        "위원회 회의"
+      ],
+      "status": "needs_check",
+      "answer": "확인 필요. 교직원 수당에 관한 규정 전문(HISTORY_ID 3760)에는 회의비 별표와 원 단위 금액이 없습니다. 제4조는 회의비 지급 기준은 예산편성지침으로 따로 정한다고 합니다. 같은 조는 위원회 위원에게 필요한 경우 회의비를 지급할 수 있고, 해당 사무를 담당하는 교직원에게는 지급하지 않습니다.",
+      "source": {
+        "ruleName": "교직원 수당에 관한 규정",
+        "article": "제4조",
+        "articleTitle": "회의비",
+        "lawId": 543,
+        "historyId": 3760,
+        "revisedAt": "2026.03.18",
+        "sourceUrl": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=543&SEQ_HISTORY=3760",
+        "excerpt": "회의비 지급 기준은 예산편성지침으로 따로 정한다."
+      }
+    },
+    {
+      "id": "contract-principle",
+      "question": "구매·용역 계약은 언제 일반경쟁이고, 언제 수의계약인가요?",
+      "keywords": [
+        "수의계약",
+        "일반경쟁",
+        "계약 기준",
+        "계약의 원칙"
+      ],
+      "status": "needs_check",
+      "answer": "확인 필요. 재무회계규정 전문(HISTORY_ID 3758)의 제45조에는 계약 별표와 일반경쟁·수의계약을 가르는 원 단위 금액이 없고, 「국가를 당사자로 하는 계약에 관한 법률 시행령」 제26조의 금액을 가리킵니다. 같은 조는 그 금액을 초과하는 공사·제조·구매·용역 계약은 일반경쟁입찰에 따르고, 경쟁이 본교의 이익에 명백히 불리하거나 성질상 일반경쟁입찰에 부칠 수 없으면 수의계약으로 할 수 있다고 합니다. 제42조의 200만원 이하의 지불준비금은 일상소액 지출 보관액이며 계약 기준 금액이 아닙니다.",
+      "source": {
+        "ruleName": "재무회계규정",
+        "article": "제45조",
+        "articleTitle": "계약의 원칙",
+        "lawId": 180,
+        "historyId": 3758,
+        "revisedAt": "2026.03.18",
+        "sourceUrl": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=180&SEQ_HISTORY=3758",
+        "excerpt": "경쟁에 부치는 것이 본교의 이익에 명백히 불리한 경우 또는 그 성질상 일반경쟁입찰에 부칠 수 없는 경우에는 수의계약으로 할 수 있다."
+      }
+    }
+  ]
+}
