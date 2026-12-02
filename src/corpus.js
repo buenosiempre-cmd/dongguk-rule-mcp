@@ -25,6 +25,39 @@ function blocksOf(markdown) {
   return text ? [{ article: null, supplementary: false, supplementaryHeading: null, content: text }] : [];
 }
 
+// What the page shows outside the indexed blocks: preamble, chapter headings and
+// addenda without article headings. Ranking ignores it; it only answers whether
+// a word is on any current page at all.
+function textOutside(markdown, blocks) {
+  let rest = String(markdown || '').trim();
+  for (const block of blocks) rest = rest.replace(block.content, () => '\n');
+  return rest.replace(/\n\s*\n+/g, '\n').trim();
+}
+
+// Spacing, middle dots and markup never decide that a word is absent.
+const squash = text => String(text || '').toLowerCase().replace(/[\s·ㆍ‧・•∙|*_#`]+/g, '');
+const pageTexts = new WeakMap();
+function pageText(corpus) {
+  let text = pageTexts.get(corpus);
+  if (text === undefined) {
+    const whole = !corpus.failed?.length && corpus.rules.length === corpus.catalogTotal && corpus.rules.every(rule => typeof rule.outside === 'string');
+    text = whole ? corpus.rules.map(rule => [rule.title, ...rule.blocks.map(block => block.content), rule.outside].map(squash).join('\0')).join('\0') : null;
+    pageTexts.set(corpus, text);
+  }
+  return text;
+}
+
+// True only when the index proves that no current rule page holds every word of
+// `query`: it has the whole text of every edition in `catalog`, and at least one
+// word is nowhere in it. Anything it cannot prove is false.
+function corpusLacks(corpus, catalog, query) {
+  const text = corpus ? pageText(corpus) : null;
+  if (text === null || !catalog?.length) return false;
+  const have = new Set(corpus.rules.map(rule => `${rule.lawId}_${rule.historyId}`));
+  if (!catalog.every(entry => have.has(`${entry.lawId}_${entry.historyId}`))) return false;
+  return String(query || '').split(/\s+/).map(squash).filter(Boolean).some(word => !text.includes(word));
+}
+
 async function buildCorpus({ catalog, loadContent, previous = null, onProgress = () => {}, now = () => new Date() }) {
   if (previous?.catalogTotal && catalog.length < previous.catalogTotal * 0.8) {
     throw new Error(`규정 목록이 이전 색인(${previous.catalogTotal}건)보다 크게 줄었습니다(${catalog.length}건). 원문 사이트 응답을 확인하세요.`);
@@ -37,18 +70,22 @@ async function buildCorpus({ catalog, loadContent, previous = null, onProgress =
   for (let i = 0; i < catalog.length; i++) {
     const entry = catalog[i];
     const kept = reusable.get(`${entry.lawId}_${entry.historyId}`);
-    if (kept) {
-      rules.push({ ...kept, title: entry.title, code: entry.code, revisedAt: entry.revisedAt });
-      reused++;
-    } else {
+    const keep = () => { rules.push({ ...kept, title: entry.title, code: entry.code, revisedAt: entry.revisedAt }); reused++; };
+    // An entry saved before `outside` existed is read once more to fill it in.
+    if (typeof kept?.outside === 'string') keep();
+    else {
+      let code = null;
       try {
         const content = await loadContent(entry.lawId, entry.historyId);
         const blocks = blocksOf(content?.markdown);
-        if (!blocks.length) failed.push({ lawId: entry.lawId, title: entry.title, code: 'CONTENT_UNAVAILABLE' });
-        else rules.push({ ...entry, blocks });
+        if (!blocks.length) code = 'CONTENT_UNAVAILABLE';
+        else rules.push({ ...entry, blocks, outside: textOutside(content.markdown, blocks) });
       } catch (error) {
-        failed.push({ lawId: entry.lawId, title: entry.title, code: 'FETCH_FAILED' });
+        code = 'FETCH_FAILED';
       }
+      // A failed re-read must not drop a rule the previous index already had.
+      if (code && kept) keep();
+      else if (code) failed.push({ lawId: entry.lawId, title: entry.title, code });
     }
     onProgress({ done: i + 1, total: catalog.length, failed: failed.length, reused });
   }
@@ -465,4 +502,4 @@ function searchCorpus(corpus, query, { top = 3, perDoc = 5, keywords = null, sem
   };
 }
 
-module.exports = { CORPUS_VERSION, blocksOf, buildCorpus, saveCorpus, loadCorpus, corpusPath, corpusCoverage, matchBlocks, searchCorpus, rewriteMissingToken };
+module.exports = { CORPUS_VERSION, blocksOf, buildCorpus, saveCorpus, loadCorpus, corpusPath, corpusCoverage, corpusLacks, matchBlocks, searchCorpus, rewriteMissingToken };
