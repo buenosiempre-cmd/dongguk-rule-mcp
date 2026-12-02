@@ -640,12 +640,26 @@ async function findRule(name, seq) {
   return { ...found, candidates };
 }
 
+// The final consonant of a word's last syllable, 0 when it has none.
+function finalOf(word) {
+  const code = String(word || '').trim().slice(-1).charCodeAt(0);
+  return code >= 0xac00 && code <= 0xd7a3 ? (code - 0xac00) % 28 : 0;
+}
+
 // "「여비규정」으로", "「연구비 관리 내규」로".
 function towards(title) {
-  const last = String(title || '').trim().slice(-1);
-  const code = last.charCodeAt(0);
-  const closed = code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 !== 0 && (code - 0xac00) % 28 !== 8;
-  return `「${title}」${closed ? '으로' : '로'}`;
+  const final = finalOf(title);
+  return `「${title}」${final !== 0 && final !== 8 ? '으로' : '로'}`;
+}
+
+// "‘타대학’을", "‘타교’를".
+function quotedObject(word) {
+  return `‘${word}’${finalOf(word) ? '을' : '를'}`;
+}
+
+// The ordinary search found no rule at all.
+function foundNothing(parsed) {
+  return parsed.ok ? !parsed.rules.length : parsed.code === 'NOT_FOUND' && !parsed.candidates.length;
 }
 
 function toolFailure(result, rule, ask) {
@@ -826,11 +840,16 @@ function renderCandidates(candidates, pick, hint) {
 
 // "타대학 학점 인정 기준" is about Dongguk's own rule, so the ordinary search
 // answers it. The comparison is one press away for the reader who meant it.
-function offerComparison(queryText, wanted) {
+// `missed` says the search of Dongguk's rules found nothing: the button is
+// there all the same.
+function offerComparison(queryText, wanted, missed) {
   const asked = { ...wanted, compare: true, offered: false };
   if (!compare.plan(asked)) return;
   const card = el('article', 'card tools offer');
-  card.appendChild(el('p', 'meta', `동국대 규정을 묻는 말로 보고 동국대 규정에서 찾았습니다. 다른 대학의 「${asked.topic}」 규정과 견주어 보려면 누르세요. 각 대학 사이트를 읽어 1분까지 걸릴 수 있습니다.`));
+  const lead = missed
+    ? `동국대 규정을 묻는 말로 보고 찾았으나 찾지 못했습니다. 다른 대학의 「${asked.topic}」 규정을 보려면 누르세요.`
+    : `동국대 규정을 묻는 말로 보고 동국대 규정에서 찾았습니다. 다른 대학의 「${asked.topic}」 규정과 견주어 보려면 누르세요.`;
+  card.appendChild(el('p', 'meta', `${lead} 각 대학 사이트를 읽어 1분까지 걸릴 수 있습니다.`));
   const row = el('div', 'row');
   const button = el('button', 'ghost small', '타대학과 비교');
   button.type = 'button';
@@ -1166,27 +1185,46 @@ async function runSearch(rawQuery, lawId, options = {}) {
   const args = api.lookupArguments(normalized.text);
   if (lawId) args.law_id = lawId;
   let result;
-  try { result = await callTool('lookup_dongguk_rule', args, seq); }
-  catch {
+  // "타대학 교류학생 등록금 납부": Dongguk's rules seldom say 타대학, so the
+  // question as written may find nothing. Then it is searched once more
+  // without that word, and the status line says so.
+  let again = null;
+  try {
+    result = await callTool('lookup_dongguk_rule', args, seq);
+    const retry = result && seq === requestSeq && foundNothing(result.parsed) ? compare.withoutOthers(wanted, normalized.text) : null;
+    if (retry) {
+      setStatus(`${quotedObject(retry.word)} 빼고 다시 찾는 중입니다.`);
+      const second = await callTool('lookup_dongguk_rule', api.lookupArguments(retry.query), seq);
+      if (!second) return;
+      // The second answer stands unless it found nothing either.
+      again = { ...retry, used: !foundNothing(second.parsed) };
+      if (again.used) result = second;
+    }
+  } catch {
     if (seq === requestSeq) setStatus('네트워크에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.', true);
     return;
   }
   if (!result || seq !== requestSeq) return;
+  const without = again?.used ? `${quotedObject(again.word)} 빼고 찾았습니다.` : '';
   if (!result.parsed.ok) {
     if (result.parsed.candidates?.length) {
-      setStatus(result.parsed.message || '여러 규정 후보가 있습니다.');
-      renderCandidates(result.parsed.candidates);
+      setStatus([without, result.parsed.message || '여러 규정 후보가 있습니다.'].filter(Boolean).join(' '), Boolean(without));
+      renderCandidates(result.parsed.candidates, again?.used ? candidate => runSearch(again.query, candidate.lawId) : undefined);
       if (wanted?.offered) offerComparison(normalized.text, wanted);
       return;
     }
-    setStatus(describeError(result.status, result.parsed), true);
+    const tried = again && !again.used ? `${quotedObject(again.word)} 빼고 다시 찾아도 없었습니다.` : '';
+    setStatus([describeError(result.status, result.parsed), tried].filter(Boolean).join(' '), true);
+    // Nothing found in Dongguk's rules: the comparison is still one press
+    // away. Not after another failure, such as too many calls.
+    if (wanted?.offered && foundNothing(result.parsed)) offerComparison(normalized.text, wanted, true);
     return;
   }
   const count = result.parsed.rules.reduce((sum, rule) => sum + rule.articles.length, 0);
   const found = count ? `조문 ${count}곳을 찾았습니다.` : '규정은 찾았으나 일치하는 조문 발췌가 없습니다. 아래 ‘다른 도구로 보기’로 목차나 전문을 볼 수 있습니다.';
-  setStatus([options.note, found].filter(Boolean).join(' '));
-  renderRules(result.parsed.rules, normalized.text);
-  if (wanted?.offered) offerComparison(normalized.text, wanted);
+  setStatus([options.note, without, found].filter(Boolean).join(' '), Boolean(without));
+  renderRules(result.parsed.rules, again?.used ? again.query : normalized.text);
+  if (wanted?.offered) offerComparison(normalized.text, wanted, !result.parsed.rules.length);
 }
 
 // A question that names other universities, or asks about "other

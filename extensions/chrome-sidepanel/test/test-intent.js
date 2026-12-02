@@ -288,6 +288,20 @@ check('인용 점검 글은 줄바꿈을 남겨 보내고, 서버 판정이 원�
   assert.deepEqual(folded.floating, []);
 });
 
+check('빈 줄 없이 줄만 바꾼 글은 그대로 보내고 문단이 없다고 알린다', () => {
+  // 재검수 신규 1의 재현 글. 서버는 빈 줄만 문단으로 보므로 '제3조'가 앞의 규정에 물린다.
+  const lines = '인용 점검: 국내 여비는 「여비규정」에 따라 지급한다.\n붙임 사업계획서 제3조 참조.';
+  const ask = intent.detect(lines);
+  assert.equal(ask.id, 'verify');
+  assert.equal(api.toolArguments(ask, {}).args.text, lines);
+  assert.equal(api.normalizeDraft(lines).paragraphs, false);
+  assert.deepEqual(verdictOf(lines), { cited: ['여비규정 제3조'], floating: [] });
+  // 빈 줄로 나누면 '제3조'가 규정명 미상으로 나온다. 패널은 글을 바꾸지 않으므로 카드에 안내를 적는다(test-cards.js).
+  const parted = lines.replace('\n', '\n\n');
+  assert.equal(api.normalizeDraft(parted).paragraphs, true);
+  assert.deepEqual(verdictOf(parted), { cited: ['「여비규정」'], floating: ['제3조: 같은 문단에 규정명 없음'] });
+});
+
 check('인용 점검 글 다듬기: 줄 안의 공백만 접고, 문단과 잘림을 알려 준다', () => {
   const draft = api.normalizeDraft(' 가  나\t다 \r\n\r\n\r\n\r\n 라\u2028마 ');
   assert.deepEqual(draft, { text: '가 나 다\n\n라\n마', truncated: false, total: 10, paragraphs: true });

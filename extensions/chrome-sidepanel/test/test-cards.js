@@ -255,10 +255,20 @@ check('인용 점검: 잘린 글과 문단 없는 글은 카드 위쪽에 그 �
   const both = cards.build('verify_rule_citations', data, { draft: { total: 5000, sent: 4000, truncated: true, paragraphs: false, selection: true } });
   assert.equal(both.cautions.length, 2);
   assert.ok(both.cautions[0].startsWith('앞 4,000자만 점검했습니다(전체 5,000자).'));
-  // 문단이 나뉜 글, 인용이 하나뿐인 글에는 문단 안내가 없다.
+  // 문단이 나뉜 글에는 문단 안내가 없다.
   assert.deepEqual(cards.build('verify_rule_citations', data, { draft: { total: 300, sent: 300, truncated: false, paragraphs: true, selection: false } }).cautions, []);
-  const one = { summary: { total: 1, exists: 1 }, citations: [data.citations[0]] };
-  assert.deepEqual(cards.build('verify_rule_citations', one, { draft: { total: 30, sent: 30, truncated: false, paragraphs: false, selection: true } }).cautions, []);
+  // 재검수 신규 1: 인용이 하나뿐이어도 적는다. "「여비규정」에 따라 지급한다.(줄바꿈)붙임 사업계획서
+  // 제3조 참조."는 문단이 없어 글에 없는 '여비규정 제3조'가 ✓로 나온다.
+  const one = { summary: { total: 1, exists: 1 }, citations: [{ raw: '여비규정 제3조', symbol: '✓', note: '제3조(여비의 종류) 실존', article: '제3조', rule: { lawId: 184, title: '여비규정' } }] };
+  const typed = cards.build('verify_rule_citations', one, { draft: { total: 52, sent: 52, truncated: false, paragraphs: false, selection: false } });
+  assert.deepEqual(typed.cautions, [cards.NOTICE.oneParagraph]);
+  assert.equal(typed.sections[0].items[0].title, '✓ 여비규정 제3조');
+  assert.ok(cards.bundle(typed).text.includes(cards.NOTICE.oneParagraph));
+  assert.deepEqual(cards.build('verify_rule_citations', one, { draft: { total: 52, sent: 52, truncated: false, paragraphs: false, selection: true } }).cautions, [cards.NOTICE.selectionParagraph]);
+  assert.deepEqual(cards.build('verify_rule_citations', one, { draft: { total: 53, sent: 53, truncated: false, paragraphs: true, selection: false } }).cautions, []);
+  // 규정에 붙은 인용이 하나도 없으면 물려 읽은 것이 없으므로 적지 않는다.
+  const none = { summary: { total: 0 }, citations: [], floating: [{ raw: '제3조', reason: '같은 문단에 규정명 없음' }] };
+  assert.deepEqual(cards.build('verify_rule_citations', none, { draft: { total: 20, sent: 20, truncated: false, paragraphs: false, selection: true } }).cautions, []);
   // 다른 카드에는 이 칸이 비어 있다.
   assert.deepEqual(build('toc').cautions, []);
 });

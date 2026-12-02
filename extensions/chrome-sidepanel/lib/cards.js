@@ -346,11 +346,13 @@
   // verdicts: it was cut, or it had no paragraphs for the server to go by.
   // `draft` is { total, sent, truncated, paragraphs, selection } from the panel.
   // Without paragraphs the server reads every "제N조" as an article of the
-  // rule named before it, so the note matters once two citations came back.
+  // rule named before it, so the note matters as soon as one citation came
+  // back: "「여비규정」에 따라 지급한다. 붙임 사업계획서 제3조 참조." gives
+  // 여비규정 제3조, which the text does not cite.
   function draftNotes(draft, cited) {
     const notes = [];
     if (draft.truncated) notes.push(`앞 ${count(draft.sent).toLocaleString('en-US')}자만 점검했습니다(전체 ${count(draft.total).toLocaleString('en-US')}자). 뒷부분의 인용은 점검하지 않았습니다.`);
-    if (draft.paragraphs === false && cited >= 2) notes.push(draft.selection ? NOTICE.selectionParagraph : NOTICE.oneParagraph);
+    if (draft.paragraphs === false && cited >= 1) notes.push(draft.selection ? NOTICE.selectionParagraph : NOTICE.oneParagraph);
     return notes;
   }
 

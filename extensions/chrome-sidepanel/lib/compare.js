@@ -44,14 +44,39 @@
   // Those words also occur in questions about Dongguk's own rules ("타대학
   // 학점 인정", "대학별 학생회비"). Without a university's name they ask for a
   // comparison only together with a word that asks for one.
-  const ASKS = new RegExp(`비교|차이|대조|견주|견줘|${ALL_OTHERS.source}(?:들)?(?:은|는|에서는|에선|도|의\\s*경우)(?![가-힣])`);
+  //
+  // 비교, 차이 and 대조 ask only as words of their own, with an ending such as
+  // 해, 하면, 를, 가, 점 or 표. Inside another word they do not: 비교과, 비교법,
+  // 차이나는, 대조군.
+  const ASK_WORD = '(?:비교|차이|대조)(?:(?:해|하|한|할|합|함|했)[가-힣]*|(?:점|표)?(?:을|를|이|가|은|는|도|만|의|와)?)(?![가-힣])';
+  const ASKS_BY_WORD = new RegExp(`${ASK_WORD}|견주|견줘`);
+  // "다른 대학은 회의비를 어떻게 정하나": the particle sets other universities
+  // against Dongguk. A sentence that states something says so of its own
+  // subject: "타대학은 학점교류 협정에 따라 인정한다" is a rule's text, not a question.
+  const ASKS_BY_PARTICLE = new RegExp(`${ALL_OTHERS.source}(?:들)?(?:은|는|에서는|에선|도|의\\s*경우)(?![가-힣])`);
+  const STATEMENT = /다[.!\s]*$/;
 
   // Particles that may follow a university's name, longer ones first. A name
   // followed by any other Hangul is part of another word: 고려대상, 세종대왕,
   // 서울대학교병원.
   const NAME_PARTICLES = ['에서는', '에서도', '에서', '에는', '이랑', '하고', '보다', '처럼', '와', '과', '랑', '의', '은', '는', '이', '가', '을', '를', '도', '만', '에', '및'];
-  // Words that only ask, at the end of what is left: "타대학은 어때?" names no subject.
-  const ASKING_TAIL = /^(?:어때|어떤|어떻|어떠|어떡|뭐|뭔|무엇|알려|보여|궁금)[가-힣]*$|^(?:좀|혹시|해|해요|하나|하나요|하죠|합니까|할까|할까요|돼|되나|되나요|됩니까|인가요|일까요)$/;
+  // Words that only ask and name no subject: "타대학은 어때?", "얼마야",
+  // "그래?", "있어?". 몇 goes with the word it counts: "몇 학점이야".
+  const ASKING = new RegExp('^(?:' + [
+    '(?:어때|어떤|어떻|어떠|어떡|뭐|뭔|뭘|무엇|알려|보여|궁금|얼마)[가-힣]*',
+    '좀|혹시|무슨|왜',
+    '해|해요|하나|하나요|하니|하죠|하는지|하는가|하는가요|한다|합니다|합니까|할까|할까요|했어|했나|했나요|인가요|일까요',
+    '돼|돼요|되나|되나요|되니|되는지|될까|될까요|됩니까',
+    '그래|그래요|그런가|그런가요|그런지|그렇습니까',
+    '있어|있어요|있나|있나요|있니|있는지|있을까|있을까요|있습니까',
+    '없어|없어요|없나|없나요|없니|없는지|없을까|없을까요|없습니까',
+    '줘|줘요|주나|주나요|줍니까',
+  ].join('|') + ')$');
+  const COUNTING = /^몇/;
+  // Words that say how, not what: alone they name no subject either
+  // ("타대학은 다르게 해?", "타대학도 마찬가지야?"). Beside a subject they stay
+  // in it ("겸직 가능 여부").
+  const NOT_A_NAME = /^(?:그렇게|이렇게|저렇게|마찬가지|똑같|같[아은나지]|다르|다른|달라|비슷|맞[아나는]|가능|아니|아닌|많이|조금)[가-힣]*$/;
   const TOPIC_MIN = 2;
 
   // Subjects the server knows by a short name. `indexed` ones are answered
@@ -84,10 +109,16 @@
   // only ask for a comparison are taken out. 과 and 와 are taken as particles
   // only where a name was removed (a word left alone), never off the end of
   // a word: 전과, 학과, 연구성과 and 결과 stay whole.
+  // 비교, 차이 and 대조 go out only where they are words of their own:
+  // "비교과 프로그램" keeps its 비교.
+  // The word about other universities with what hangs on it: 들, 생 (타교생:
+  // students from elsewhere), a particle, 요. The first group is the word itself.
+  const OTHERS_WORD = new RegExp(`(${ALL_OTHERS.source}(?:들|생(?=$|[^가-힣]|(?:은|는|이|가|을|를|의|도|만|에|과|와)(?:$|[^가-힣])))?)(?:(?:${NAME_PARTICLES.join('|')})요?(?![가-힣]))?`);
+  const ASKED_WORD = new RegExp(`(?:(?<=[가-힣]{2})[을를])?\\s*(?:서로\\s*)?${ASK_WORD}(?:\\s*(?:해\\s*)?(?:줘요?|주세요|봐요?|줄래요?))?`, 'g');
   function restOf(text) {
     return String(text || '')
-      .replace(new RegExp(`${ALL_OTHERS.source}(?:들)?(?:(?:${NAME_PARTICLES.join('|')})(?![가-힣]))?`), ' ')
-      .replace(/(?:(?<=[가-힣]{2})[을를])?\s*(?:서로\s*)?비교\s*(?:해\s*줘요?|해\s*주세요|해\s*봐|해\s*줄래|해서|하면|해)?/g, ' ')
+      .replace(OTHERS_WORD, ' ')
+      .replace(ASKED_WORD, ' ')
       .replace(/(?:^|\s)(?:와|과|랑|하고|이랑|및|그리고|,)(?=\s|$)/g, ' ')
       .replace(/[.?!,·]+/g, ' ')
       .replace(/\s+/g, ' ')
@@ -153,11 +184,31 @@
     return spots.sort((a, b) => a.at - b.at);
   }
 
-  // The subject without the words that only ask: "여비 기준은 어때" → "여비 기준은".
+  // The subject without the words that only ask: "여비 기준은 어때" → "여비
+  // 기준은". What is left names a subject only when a word of two characters
+  // or more is among it; otherwise there is none: "얼마 줘", "몇 학점이야".
   function subjectOf(rest) {
     const words = String(rest || '').split(' ').filter(Boolean);
-    while (words.length && ASKING_TAIL.test(words[words.length - 1])) words.pop();
-    return words.join(' ');
+    const kept = [];
+    for (let index = 0; index < words.length; index++) {
+      if (COUNTING.test(words[index])) {
+        if (words[index] === '몇') index++;
+        continue;
+      }
+      if (!ASKING.test(words[index])) kept.push(words[index]);
+    }
+    const names = word => !NOT_A_NAME.test(word) && word.replace(/[^가-힣A-Za-z0-9]/g, '').length >= TOPIC_MIN;
+    return kept.some(names) ? kept.join(' ') : '';
+  }
+
+  // What to search Dongguk's rules for when the question as written finds
+  // nothing: the same words without the one about other universities, which
+  // Dongguk's rules seldom use ("타대학 교류학생 등록금 납부" → "교류학생 등록금
+  // 납부"). Only where the rest names a subject, as for the button.
+  function withoutOthers(detection, query) {
+    if (!detection || !detection.offered || !detection.word) return null;
+    if (compact(detection.topic).length < TOPIC_MIN || compact(detection.rest) === compact(query)) return null;
+    return { query: detection.rest, word: detection.word };
   }
 
   // `compare` says the question asks for a comparison. `offered` says it only
@@ -176,8 +227,9 @@
       from = span.stop;
     }
     remaining += text.slice(from);
-    const others = ALL_OTHERS.test(text);
-    const asked = ASKS.test(text);
+    const word = OTHERS_WORD.exec(text);
+    const others = Boolean(word);
+    const asked = ASKS_BY_WORD.test(text) || (ASKS_BY_PARTICLE.test(text) && !STATEMENT.test(text));
     const rest = restOf(remaining);
     const known = topicOf(rest);
     const topic = known ? known.topic : subjectOf(rest).slice(0, TOPIC_MAX);
@@ -187,6 +239,8 @@
       universities: found.map(item => item.key),
       names: found.map(item => item.name),
       others,
+      // The word about other universities as written, without its particle: "타대학", "타교생".
+      word: word ? word[1].replace(/\s+/g, ' ') : '',
       rest,
       topic,
       indexed: Boolean(known && known.indexed),
@@ -229,5 +283,5 @@
     return part.key === tab;
   }
 
-  return { UNIVERSITIES, TOPICS, ARTICLE_TOOL_MAX, TOPIC_MIN, detect, plan, topicOf, restOf, tabsFor, visibleIn };
+  return { UNIVERSITIES, TOPICS, ARTICLE_TOOL_MAX, TOPIC_MIN, detect, plan, topicOf, restOf, withoutOthers, tabsFor, visibleIn };
 });
