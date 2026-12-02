@@ -35,9 +35,10 @@
   //   total       the length before the cut
   //   paragraphs  whether the text sent has an empty line between paragraphs
   //   oneSentence whether the text sent is one line holding one sentence. A
-  //               period after a digit is not an end: "2026. 3. 1.".
+  //               period after a digit is not an end: "2026. 3. 1.". The next
+  //               sentence may open with a mark: "[붙임]", "※", "○".
   const DRAFT_CUT_BACK = 200;
-  const SENTENCE_BREAK = /[가-힣)\]」』”’"'][.?!。](?=\s*[0-9A-Za-z가-힣「『(])/;
+  const SENTENCE_BREAK = /[가-힣)\]」』”’"'][.?!。](?=\s*[^\s.?!。,)\]」』”’"'])/;
   function normalizeDraft(value, max = DRAFT_MAX) {
     const whole = String(value || '')
       .replace(/\r\n?|[\u2028\u2029\u0085\v\f]/g, '\n')
