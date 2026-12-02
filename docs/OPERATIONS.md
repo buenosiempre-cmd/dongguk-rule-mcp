@@ -389,3 +389,7 @@ node scripts/prune-query-log.js --dir "$DONGGUK_MCP_QUERY_LOG_DIR"
 노션 동기화를 실제 등록한 뒤 서비스 정보 표시도 `DONGGUK_MCP_QUERY_LOG_EXTERNAL_SYNC=1`로 맞춥니다. 이 값 자체로 전송을 시작하지 않습니다. 노션은 archive 요청일 뿐 영구 삭제가 확인된 것이 아닙니다. 비공개 상위 페이지 권한·통합 연결 범위는 대표가 UI에서 확인합니다.
 
 장애 확인은 `prune-status.json`, `notion-sync-status.json`, `notion-prune-status.json`, 서비스의 고정 중단 코드로 합니다. 첫 파기 성공 없음/48시간 초과/3회 이상 실패면 신규 수집만 중단하고 조회는 유지합니다. 잠금·미완성 행·생성 intent 복구에는 실행 중인 프로세스와 노션 페이지의 ID를 확인하는 별도 운영 검토가 필요합니다. 운영 데이터를 공개 이슈나 평가 폴더로 복사하지 않습니다. 로그 on/off 성능 측정의 기록 경로도 Git 밖의 전용 합성 폴더로 둡니다.
+
+## 개인정보처리방침 페이지(`/privacy`)
+
+`docs/privacy.html`은 공용 서버 `dgu.kr-univ-rules.com`의 코드 동작과 운영 설정을 적은 고정 문서입니다. 기록 항목·가림·보관 기간·호출 제한·외부 전달·확장 권한을 바꾸면 이 문서와 기준일을 함께 고칩니다. `test/test-privacy-page.js`는 코드에서 확인할 수 있는 항목(질문 기록 대상 도구, 저장 필드, 보관 일수, 글자 수 한도, 확장 권한)만 대조합니다. 파기·노션 동기화 예약, 분당 제한 설정, 디스크 암호화는 운영자가 직접 확인합니다.

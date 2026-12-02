@@ -1970,6 +1970,7 @@ function startHttp() {
     tokenFile:argOf('--token-file')||process.env.DONGGUK_MCP_TOKEN_FILE,
     endpointFactories:{'/mcp':context=>createServer({profile:PROFILE,...context}),'/mcp/rules':context=>createServer({profile:'rules',...context})},
     publicPage:fs.readFileSync(path.join(__dirname,'../docs/quickstart.html'),'utf8'),
+    privacyPage:fs.readFileSync(path.join(__dirname,'../docs/privacy.html'),'utf8'),
     maxConcurrent:Number(process.env.DONGGUK_MCP_MAX_CONCURRENT||8),
     maxQueue:Number(process.env.DONGGUK_MCP_MAX_QUEUE||32),
     rateLimitPerMinute:Number(process.env.DONGGUK_MCP_RATE_LIMIT_PER_MINUTE??60),

@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="동국대학교의 공식 서비스가 아닌 동국 규정 MCP 공용 서버와 '동국대 규정 검색' 브라우저 확장의 개인정보처리방침입니다.">
+  <title>개인정보처리방침 · 동국 규정 MCP (비공식)</title>
+  <style>
+    :root { --ink:#172c38; --muted:#52616a; --paper:#f6f5f0; --white:#fff; --line:#d9dfdf; --accent:#a94b13; --wash:#fff1df; --teal:#1c6265; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--paper); color:var(--ink); font-family:system-ui,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif; line-height:1.75; word-break:keep-all; overflow-wrap:anywhere; }
+    a { color:var(--teal); text-underline-offset:4px; }
+    a:focus-visible { outline:3px solid var(--accent); outline-offset:4px; }
+    .wrap { max-width:860px; margin:auto; padding:0 24px; }
+    header { padding:44px 0 8px; }
+    h1 { margin:0; font-size:clamp(27px,4vw,38px); line-height:1.3; letter-spacing:-.04em; }
+    h2 { margin:40px 0 10px; font-size:21px; letter-spacing:-.03em; }
+    h3 { margin:22px 0 6px; font-size:16px; }
+    p, ul { margin:8px 0; }
+    ul { padding-left:20px; }
+    code { font-size:.92em; background:#eaf0ef; border-radius:5px; padding:1px 5px; }
+    .meta { color:var(--muted); font-size:14px; }
+    .note { margin:18px 0 0; padding:16px 20px; border-left:4px solid var(--accent); border-radius:10px; background:var(--wash); }
+    .scroll { overflow-x:auto; margin:10px 0; border:1px solid var(--line); border-radius:12px; background:var(--white); }
+    table { width:100%; min-width:520px; border-collapse:collapse; font-size:14px; }
+    th, td { padding:10px 13px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+    th { background:#eef3f2; }
+    tr:last-child td { border-bottom:0; }
+    footer { margin-top:48px; padding:20px 0 40px; border-top:1px solid var(--line); color:var(--muted); font-size:13px; }
+  </style>
+</head>
+<body>
+  <header class="wrap">
+    <h1>개인정보처리방침</h1>
+    <p class="meta">동국 규정 MCP 공용 서버(<code>dgu.kr-univ-rules.com</code>)와 브라우저 확장 '동국대 규정 검색' · 기준일 2026-12-02</p>
+    <div class="note">
+      <p><strong>동국대학교의 공식 서비스가 아닙니다.</strong> 개인이 운영하는 비공식 도구이며, 동국대학교가 만들었거나 승인·보증한 것이 아닙니다.</p>
+      <p><strong>질문에 개인정보를 넣지 마세요.</strong> 질문은 개인정보 가림 처리를 거쳐 품질 개선 목적으로 기록될 수 있습니다. 이름·사건 경위는 자동으로 걸러지지 않습니다.</p>
+    </div>
+    <p>이 방침은 위 공용 서버와 확장에 적용됩니다. 공개 소스를 내려받아 직접 설치·운영하는 서버에는 적용되지 않습니다.</p>
+  </header>
+  <main class="wrap">
+    <h2 id="collect">1. 서버에 전달되는 정보</h2>
+    <ul>
+      <li>부른 도구의 이름과 입력값: 검색어·질문, 규정 이름과 번호, 조문·기준일, 인용을 점검할 글 등</li>
+      <li>접속 IP 주소 등 인터넷 접속에 따라오는 정보</li>
+    </ul>
+    <p>로그인과 회원 가입이 없고, 이 서버는 쿠키를 만들지 않습니다. 구성원 토큰을 발급받아 쓰는 경우 서버에는 토큰의 해시값, 구분용 이름, 만료일과 허용 범위가 등록되며, 질문 기록과 사용 기록에는 토큰이나 그 이름을 남기지 않습니다.</p>
+    <h3>민감한 형식의 입력은 거절합니다</h3>
+    <p>주민·외국인등록번호, 전화번호, 이메일, 계좌·카드번호, 비밀번호·인증값 형식으로 판정되면 조회하지 않고 거절하며 질문 기록에 남기지 않습니다. 모든 형식을 찾아내지는 못합니다. 구분 기호 없는 전화번호 모양처럼 일부 형식은 거절하지 않고 질문 기록에서만 가립니다.</p>
+
+    <h2 id="query-log">2. 질문 기록</h2>
+    <p>목적은 검색 품질 개선이며, 운영자가 가린 질문을 직접 읽고 확인할 수 있습니다.</p>
+    <h3>기록하는 도구와 입력값</h3>
+    <div class="scroll"><table>
+      <thead><tr><th>도구</th><th>기록 대상</th></tr></thead>
+      <tbody>
+        <tr><td><code>lookup_dongguk_rule</code></td><td>질문(없으면 규정 이름), 핵심어</td></tr>
+        <tr><td><code>search_rule</code></td><td>검색어</td></tr>
+        <tr><td><code>search_rule_deep</code></td><td>질문</td></tr>
+        <tr><td><code>applicable_rule</code></td><td>질문 또는 규정 이름</td></tr>
+        <tr><td><code>compare_university_rules</code></td><td>비교 주제</td></tr>
+        <tr><td><code>compare_university_topic</code></td><td>비교 주제</td></tr>
+        <tr><td><code>search_finance_handbook</code></td><td>질문 (구성원 토큰 전용 도구)</td></tr>
+        <tr><td><code>get_finance_context</code></td><td>질문 (구성원 토큰 전용 도구)</td></tr>
+        <tr><td><code>get_finance_evidence</code></td><td>질문 (구성원 토큰 전용 도구)</td></tr>
+      </tbody>
+    </table></div>
+    <p>그 밖의 도구에 넣은 값(예: 인용을 점검할 기안문 글)은 질문 기록에 남기지 않습니다.</p>
+    <h3>남기는 항목</h3>
+    <ul>
+      <li>무작위로 만든 행 번호, 시각, 도구 이름, 접수 경로</li>
+      <li>가린 질문과 가린 핵심어(각각 최대 200자와 말줄임표), 가린 항목의 종류, 잘렸는지 여부</li>
+      <li>찾은 상위 3개 규정의 이름과 첫 조문 번호, 결과 상태와 건수, 응답 시간, 검색 방식, 서버 버전</li>
+    </ul>
+    <p>기록 전에 주소(URL), 이메일, 주민등록번호, 전화번호, 카드·계좌번호, 사업자등록번호, 긴 숫자와 긴 영숫자 문자열 형식을 가립니다. 가리기 전의 원문, IP 주소, 접속 헤더, 쿠키, 토큰, 회원 식별자, 답변 본문, 위에 적지 않은 입력값은 질문 기록에 저장하지 않습니다. 민감 입력으로 거절한 호출과 응답을 판독하지 못한 호출은 기록하지 않습니다.</p>
+
+    <h2 id="usage-log">3. 사용 기록</h2>
+    <p>도구 호출마다 운영 상태를 보기 위해 시각, 도구 이름(정해진 목록의 이름만 적고 나머지는 <code>other</code>), 응답 시간, HTTP 상태, 성공·오류 구분, 응답 판독 상태, 타대학 비교의 대학별 상태와 오류 코드를 남깁니다. 질문, 입력값, 답변 본문, IP 주소는 남기지 않습니다.</p>
+    <p><strong>이전 판이 남긴 기록:</strong> 2026-11-11부터 2026-11-22 사이의 옛 사용 기록 180건에는 접속 IP 주소가 있고 대부분 조회어도 들어 있습니다. 지금 판은 사용 기록에 이 두 항목을 남기지 않습니다. 이 옛 기록에는 자동 삭제 기한이 없습니다.</p>
+
+    <h2 id="ip">4. 접속 횟수 제한과 IP 주소</h2>
+    <p>토큰 없이 쓰는 공개 조회는 접속 주소마다 분당 60회로 제한합니다. 이를 위해 IP 주소(IPv6는 앞 64비트 묶음)와 호출 횟수를 서버 메모리에만 둡니다. 파일에 쓰지 않으며, 제한 시간이 지난 항목은 이후 요청을 처리할 때 지우고 서버를 다시 시작하면 모두 사라집니다.</p>
+
+    <h2 id="retention">5. 보관 기간과 삭제</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>자료</th><th>보관과 삭제</th></tr></thead>
+      <tbody>
+        <tr><td>질문 기록(운영 서버)</td><td>90일. 지난 행은 매일 한 번 도는 파기 작업이 지웁니다(최대 하루 지연). 파기 작업이 48시간 넘게 성공하지 못하면 새 질문을 기록하지 않습니다.</td></tr>
+        <tr><td>질문 기록의 노션 사본</td><td>90일이 지난 행은 노션에서 보관(archive) 처리합니다. 노션의 휴지통·백업 사본이 완전히 지워지는 시점은 확인하지 못했습니다.</td></tr>
+        <tr><td>삭제 관리 목록</td><td>지운 행이 다시 전송되지 않도록 행 번호와 삭제 시각(질문 없음)을 두고, 120일이 지나면 다음 정리 때 지웁니다.</td></tr>
+        <tr><td>사용 기록</td><td>자동 삭제 기한이 없습니다.</td></tr>
+        <tr><td>IP 주소별 호출 횟수</td><td>서버 메모리에만 있습니다(4항).</td></tr>
+        <tr><td>조회 결과 임시 저장(캐시)</td><td>원문 사이트 검색 결과(규정 목록)와 법령 조회 결과(조회한 법령 이름·조문 번호 포함)를 서버에 저장합니다. 검색 결과의 파일 이름은 검색 조건을 바꿔 만든 해시값입니다. 유효 시간이 지나면 새로 받지만 파일을 자동으로 지우지는 않습니다.</td></tr>
+      </tbody>
+    </table></div>
+
+    <h2 id="share">6. 정보를 전달받는 곳</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>받는 곳</th><th>전달되는 것</th><th>언제</th></tr></thead>
+      <tbody>
+        <tr><td>Cloudflare(접속 중계)</td><td>접속 IP 주소와 주고받는 요청·응답. Cloudflare 쪽의 처리와 보관은 Cloudflare 정책을 따르며 이 방침이 정하지 못합니다.</td><td>모든 접속</td></tr>
+        <tr><td>Notion(운영자의 비공개 데이터베이스)</td><td>질문 기록 가운데 행 번호, 시각, 가린 질문, 가린 핵심어, 도구, 찾은 규정·조문, 결과 상태, 응답 시간, 검색 방식, 버전</td><td>약 5분마다</td></tr>
+        <tr><td>동국대학교 통합규정관리시스템(<code>rule.dongguk.edu</code>)</td><td>규정 검색어와 규정 번호(인용 점검 글에 적힌 규정 이름에서 만든 검색어 포함)</td><td>원문을 조회할 때</td></tr>
+        <tr><td>다른 대학의 규정 사이트, 국가법령정보센터(<code>law.go.kr</code>)</td><td>비교 주제에서 만든 검색어</td><td>타대학 비교를 조회할 때</td></tr>
+        <tr><td>국가법령정보센터(<code>law.go.kr</code>)</td><td>법령 이름과 조문 번호(인용 점검 글에 적힌 것 포함)</td><td>상위 법령·법령 조문을 확인할 때</td></tr>
+      </tbody>
+    </table></div>
+    <p>원문 사이트와 법령 조회는 서버가 대신 요청하며 이용자의 IP 주소를 함께 보내지 않습니다. 서버는 질문을 생성형 AI 서비스에 보내지 않습니다. 광고에 쓰거나 판매하지 않습니다. AI 앱에서 이 서버에 연결해 쓰는 경우, 그 앱 안의 대화는 앱 제공자의 방침을 따릅니다.</p>
+
+    <h2 id="extension">7. 브라우저 확장 '동국대 규정 검색'</h2>
+    <ul>
+      <li>패널을 열면 서버에서 '자주 묻는 질문' 목록을 받습니다. 이때 입력한 글은 보내지 않습니다.</li>
+      <li>직접 입력해 검색한 글, 또는 선택한 뒤 우클릭 메뉴로 넘긴 문장만 규정 서버로 HTTPS로 보냅니다. 넘기면 바로 검색합니다.</li>
+      <li>웹 페이지의 본문, 방문 기록, 쿠키를 읽지 않고, 서버 요청에 쿠키를 싣지 않습니다.</li>
+      <li>브라우저를 닫으면 사라지는 저장 공간(<code>storage.session</code>)에, 우클릭으로 넘긴 문장(패널이 읽으면 삭제)과 개정 여부를 확인한 규정 번호·개정본 번호·확인 시각(최대 300건)을 둡니다. 민감 형식으로 판정한 선택 문장은 저장하지도 보내지도 않습니다.</li>
+      <li>복사 단추를 누를 때만 클립보드에 씁니다.</li>
+      <li>원문 링크를 누르면 해당 사이트가 새 탭에서 열리며 그 사이트의 방침을 따릅니다.</li>
+    </ul>
+    <div class="scroll"><table>
+      <thead><tr><th>권한</th><th>쓰는 곳</th></tr></thead>
+      <tbody>
+        <tr><td><code>sidePanel</code></td><td>브라우저 옆 패널에 검색 화면을 띄웁니다.</td></tr>
+        <tr><td><code>contextMenus</code></td><td>선택한 글을 검색하는 우클릭 메뉴를 만듭니다.</td></tr>
+        <tr><td><code>storage</code></td><td>위의 임시 저장에 씁니다.</td></tr>
+        <tr><td><code>https://dgu.kr-univ-rules.com/*</code></td><td>검색 요청을 보내는 규정 서버 한 곳입니다.</td></tr>
+      </tbody>
+    </table></div>
+
+    <h2 id="security">8. 보호 방법과 한계</h2>
+    <ul>
+      <li>공용 서버와의 통신은 HTTPS를 씁니다.</li>
+      <li>운영 서버의 질문 기록과 사용 기록은 운영자 계정만 읽고 쓰도록 파일 권한을 두며, 서버 디스크는 FileVault로 암호화되어 있습니다(2026-12-02 확인). 기록 파일을 따로 암호화하지는 않습니다.</li>
+      <li>서버를 돌리는 같은 계정의 다른 프로그램은 기록 파일을 읽을 수 있습니다. 노션의 관리자 접근, 공유 설정 실수, 백업 사본은 이 도구가 통제하지 못합니다.</li>
+    </ul>
+
+    <h2 id="contact">9. 문의와 삭제 요청</h2>
+    <p><a href="https://github.com/buenosiempre-cmd/dongguk-rule-mcp/issues" rel="noopener noreferrer">GitHub 이슈</a>로 알려 주세요. 공개 게시판이므로 질문 내용이나 개인정보는 적지 마세요. 질문 기록에는 이용자를 식별하는 값이 없어 본인의 기록을 가려내지 못할 수 있습니다.</p>
+
+    <h2 id="change">10. 방침 변경</h2>
+    <p>기록 항목이나 전달받는 곳이 달라지면 이 페이지와 기준일을 고칩니다. 변경 이력은 <a href="https://github.com/buenosiempre-cmd/dongguk-rule-mcp/commits/main/docs/privacy.html" rel="noopener noreferrer">공개 저장소</a>에 남습니다.</p>
+  </main>
+  <footer><div class="wrap">동국 규정 MCP · 동국대학교의 공식 서비스가 아닌 개인 운영 도구 · <a href="/guide">시작 안내</a></div></footer>
+</body>
+</html>
