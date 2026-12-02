@@ -34,7 +34,10 @@
   // so that no citation is cut in two ("제45조의2" must not be sent as "제45조").
   //   total       the length before the cut
   //   paragraphs  whether the text sent has an empty line between paragraphs
+  //   oneSentence whether the text sent is one line holding one sentence. A
+  //               period after a digit is not an end: "2026. 3. 1.".
   const DRAFT_CUT_BACK = 200;
+  const SENTENCE_BREAK = /[가-힣)\]」』”’"'][.?!。](?=\s*[0-9A-Za-z가-힣「『(])/;
   function normalizeDraft(value, max = DRAFT_MAX) {
     const whole = String(value || '')
       .replace(/\r\n?|[\u2028\u2029\u0085\v\f]/g, '\n')
@@ -48,7 +51,7 @@
       if (!/\s/.test(whole[max]) && edge >= max - DRAFT_CUT_BACK) text = text.slice(0, edge);
       text = text.trimEnd();
     }
-    return { text, truncated: whole.length > max, total: whole.length, paragraphs: /\n\n/.test(text) };
+    return { text, truncated: whole.length > max, total: whole.length, paragraphs: /\n\n/.test(text), oneSentence: !text.includes('\n') && !SENTENCE_BREAK.test(text) };
   }
 
   // How many names a search for a rule may try: the words as written, then

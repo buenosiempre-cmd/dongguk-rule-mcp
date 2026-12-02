@@ -173,6 +173,41 @@ check('비교·차이·대조는 혼자 선 낱말일 때만 비교를 청하는
   }
 });
 
+// 재검수 후속의 P2: 비교에 말을 붙여 쓴 요청.
+check('비교·차이·대조에 청하는 말을 붙여 써도 비교다', () => {
+  const joined = [
+    ['타대학 여비 비교분석', '여비'], ['타대학 등록금 비교검토', '등록금'], ['타대학 장학금 비교자료', '장학금'], ['타대학 등록금 비교현황', '등록금'],
+    ['타대학 위임전결 비교분석', '위임전결'], ['타대학 겸직 허가 비교조사', '겸직'], ['타대학 여비 비교바랍니다', '여비'], ['타대학 여비 비교바람', '여비'],
+    ['타대학 여비 비교요청', '여비'], ['타대학 여비 비교부탁', '여비'], ['타대학 여비 비교좀', '여비'], ['타대학 여비 비교좀 해줘', '여비'],
+    ['타대학 여비 비교요', '여비'], ['타대학 여비 비교까지 해줘', '여비'], ['타대학 여비 비교로 보여줘', '여비'], ['타대학 여비 비교가능해?', '여비'],
+    ['타대학 여비와 비교되나', '여비'], ['타대학 여비 차이분석', '여비'], ['타대학 여비 차이점알려줘', '여비'], ['타대학 여비 대조검토', '여비'],
+    ['대학별 등록금 비교분석', '등록금'], ['대학별 수당 비교분석 자료', '수당 자료'], ['다른 대학 여비 비교분석', '여비'],
+    ['대학별 도서관 이용 시간 비교분석', '도서관 이용 시간'], ['대학별 도서관 이용 시간 비교검토해 주세요', '도서관 이용 시간'],
+  ];
+  for (const [query, topic] of joined) {
+    const found = compare.detect(query);
+    assert.deepEqual([found.compare, found.offered], [true, false], query);
+    assert.equal(compare.plan(found).tool, 'compare_university_topic', query);
+    if (topic !== null) assert.equal(found.topic, topic, query);
+    assert.doesNotMatch(found.topic, /비교|차이|대조/, query);
+  }
+  assert.deepEqual(compare.detect('서울대 여비 비교분석').universities, ['snu']);
+  // 청하는 말만 붙여 쓰고 주제가 없으면 서버를 부르지 않는다.
+  assert.equal(compare.plan(compare.detect('타대학 비교바랍니다')), null);
+});
+
+check('낱말의 일부인 비교견적과 원인을 말하는 차이로는 비교를 청하지 않는다', () => {
+  // 비교견적은 견적을 여럿 받는 구매 절차의 이름이다. 낱말을 남긴 채 동국대 규정을 찾고 단추를 둔다.
+  for (const [query, rest] of [['타대학 비교견적 절차', '비교견적 절차'], ['대학별 비교대상 선정', '비교대상 선정'], ['타대학 학점 차이로 인한 불이익', '학점 차이로 인한 불이익']]) {
+    const found = compare.detect(query);
+    assert.deepEqual([found.compare, found.offered], [false, true], query);
+    assert.equal(found.rest, rest, query);
+  }
+  // 비교를 따로 청하면 낱말을 남긴 주제로 비교한다.
+  const asked = compare.detect('타대학 비교견적 기준 비교');
+  assert.deepEqual([asked.compare, asked.topic], [true, '비교견적 기준']);
+});
+
 check('"타대학은 …한다"처럼 서술하는 문장은 조사만으로 비교로 보지 않는다', () => {
   for (const query of ['타대학은 학점교류 협정에 따라 인정한다', '타대학도 포함하여 학점을 인정한다', '다른 대학은 별도의 규정으로 정하고 있다.', '타대학에서는 학점을 인정하지 않습니다']) {
     const found = compare.detect(query);

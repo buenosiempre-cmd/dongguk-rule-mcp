@@ -344,16 +344,28 @@
   // ── verify_rule_citations ──────────────────────────────────────────────
   // What the reader must know about the text that was checked, before the
   // verdicts: it was cut, or it had no paragraphs for the server to go by.
-  // `draft` is { total, sent, truncated, paragraphs, selection } from the panel.
+  // `draft` is { total, sent, truncated, paragraphs, oneSentence, selection }
+  // from the panel.
   // Without paragraphs the server reads every "제N조" as an article of the
-  // rule named before it, so the note matters as soon as one citation came
-  // back: "「여비규정」에 따라 지급한다. 붙임 사업계획서 제3조 참조." gives
-  // 여비규정 제3조, which the text does not cite.
+  // rule named before it: "「여비규정」에 따라 지급한다. 붙임 사업계획서 제3조
+  // 참조." gives 여비규정 제3조, which the text does not cite. So the note
+  // matters as soon as one citation came back, except for a single sentence
+  // typed on one line. A selection from a page has lost its line breaks, so
+  // its one line says nothing about it.
+  function cutNote(draft) {
+    return `앞 ${count(draft.sent).toLocaleString('en-US')}자만 점검했습니다(전체 ${count(draft.total).toLocaleString('en-US')}자). 뒷부분의 인용은 점검하지 않았습니다.`;
+  }
   function draftNotes(draft, cited) {
     const notes = [];
-    if (draft.truncated) notes.push(`앞 ${count(draft.sent).toLocaleString('en-US')}자만 점검했습니다(전체 ${count(draft.total).toLocaleString('en-US')}자). 뒷부분의 인용은 점검하지 않았습니다.`);
-    if (draft.paragraphs === false && cited >= 1) notes.push(draft.selection ? NOTICE.selectionParagraph : NOTICE.oneParagraph);
+    if (draft.truncated) notes.push(cutNote(draft));
+    const single = cited === 1 && draft.oneSentence === true && !draft.selection;
+    if (draft.paragraphs === false && cited >= 1 && !single) notes.push(draft.selection ? NOTICE.selectionParagraph : NOTICE.oneParagraph);
     return notes;
+  }
+  // The server answers a text with no citation with an error, not a card. When
+  // only the front of a long text was sent, that answer is about the front.
+  function failureNote(draft, code) {
+    return draft && draft.truncated && code === 'NOT_FOUND' ? cutNote(draft) : '';
   }
 
   function verify(data, context = {}) {
@@ -724,5 +736,5 @@
   }
 
   const WORDS = { RELATION, IDENTITY, ARTICLE_STATE, LEVEL, SCOPE, UPDATE, CHANGE };
-  return { NOTICE, WORDS, LAW_HEAD, build, deep, fullText, revisions, bundle, summaryBundle, when };
+  return { NOTICE, WORDS, LAW_HEAD, build, deep, fullText, revisions, bundle, summaryBundle, when, failureNote };
 });

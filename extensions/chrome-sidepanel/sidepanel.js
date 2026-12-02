@@ -663,7 +663,8 @@ function foundNothing(parsed) {
 }
 
 function toolFailure(result, rule, ask) {
-  setStatus(describeError(result.status, result.parsed), true);
+  const cut = ask.id === 'verify' ? cards.failureNote(ask.draft, result.parsed?.code) : '';
+  setStatus([cut, describeError(result.status, result.parsed)].filter(Boolean).join(' '), true);
   viewEl.replaceChildren(toolsCard(rule ? [rule] : [], ask.text, ask.id));
 }
 
@@ -1149,7 +1150,7 @@ async function runSearch(rawQuery, lawId, options = {}) {
   if (routed) {
     if (draft?.id === 'verify') {
       // A selection from a page arrives on one line: the browser gives no line breaks.
-      const state = { total: kept.total, sent: kept.text.length, truncated: kept.truncated, paragraphs: kept.paragraphs, selection: Boolean(options.selection) };
+      const state = { total: kept.total, sent: kept.text.length, truncated: kept.truncated, paragraphs: kept.paragraphs, oneSentence: kept.oneSentence, selection: Boolean(options.selection) };
       await runTool({ ...draft, text: kept.text, rest: kept.text, draft: state });
       return;
     }

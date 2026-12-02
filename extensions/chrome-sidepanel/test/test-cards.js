@@ -267,6 +267,19 @@ check('인용 점검: 잘린 글과 문단 없는 글은 카드 위쪽에 그 �
   assert.deepEqual(cards.build('verify_rule_citations', one, { draft: { total: 52, sent: 52, truncated: false, paragraphs: false, selection: true } }).cautions, [cards.NOTICE.selectionParagraph]);
   assert.deepEqual(cards.build('verify_rule_citations', one, { draft: { total: 53, sent: 53, truncated: false, paragraphs: true, selection: false } }).cautions, []);
   // 규정에 붙은 인용이 하나도 없으면 물려 읽은 것이 없으므로 적지 않는다.
+  // 한 줄에 적은 한 문장의 인용 1건에는 안내를 붙이지 않는다. 앱의 예시가 이 경우다.
+  const line = { total: 31, sent: 31, truncated: false, paragraphs: false, oneSentence: true, selection: false };
+  assert.deepEqual(cards.build('verify_rule_citations', one, { draft: line }).cautions, []);
+  // 줄이 바뀌었거나 문장이 둘 이상이면, 우클릭이면, 인용이 2건 이상이면 붙인다.
+  assert.deepEqual(cards.build('verify_rule_citations', one, { draft: { ...line, oneSentence: false } }).cautions, [cards.NOTICE.oneParagraph]);
+  assert.deepEqual(cards.build('verify_rule_citations', one, { draft: { ...line, selection: true } }).cautions, [cards.NOTICE.selectionParagraph]);
+  assert.deepEqual(cards.build('verify_rule_citations', data, { draft: line }).cautions, [cards.NOTICE.oneParagraph]);
+  // 앞부분만 보냈는데 서버가 인용이 없다고 답하면(카드가 없다) 잘렸다는 말을 함께 적는다.
+  assert.match(cards.failureNote(draft, 'NOT_FOUND'), /^앞 3,998자만 점검했습니다\(전체 4,674자\)\. 뒷부분의 인용은 점검하지 않았습니다\.$/);
+  assert.equal(cards.failureNote(draft, 'UPSTREAM_ERROR'), '');
+  assert.equal(cards.failureNote(draft, undefined), '');
+  assert.equal(cards.failureNote({ ...draft, truncated: false }, 'NOT_FOUND'), '');
+  assert.equal(cards.failureNote(undefined, 'NOT_FOUND'), '');
   const none = { summary: { total: 0 }, citations: [], floating: [{ raw: '제3조', reason: '같은 문단에 규정명 없음' }] };
   assert.deepEqual(cards.build('verify_rule_citations', none, { draft: { total: 20, sent: 20, truncated: false, paragraphs: false, selection: true } }).cautions, []);
   // 다른 카드에는 이 칸이 비어 있다.

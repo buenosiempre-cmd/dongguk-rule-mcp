@@ -304,10 +304,17 @@ check('빈 줄 없이 줄만 바꾼 글은 그대로 보내고 문단이 없다�
 
 check('인용 점검 글 다듬기: 줄 안의 공백만 접고, 문단과 잘림을 알려 준다', () => {
   const draft = api.normalizeDraft(' 가  나\t다 \r\n\r\n\r\n\r\n 라\u2028마 ');
-  assert.deepEqual(draft, { text: '가 나 다\n\n라\n마', truncated: false, total: 10, paragraphs: true });
+  assert.deepEqual(draft, { text: '가 나 다\n\n라\n마', truncated: false, total: 10, paragraphs: true, oneSentence: false });
   assert.equal(api.normalizeDraft('한 줄\n두 줄').paragraphs, false);
   assert.equal(api.normalizeDraft('우클릭으로 고른 글은 한 줄이다').paragraphs, false);
-  assert.deepEqual(api.normalizeDraft(''), { text: '', truncated: false, total: 0, paragraphs: false });
+  assert.deepEqual(api.normalizeDraft(''), { text: '', truncated: false, total: 0, paragraphs: false, oneSentence: true });
+  // 한 줄에 한 문장인지. 숫자 뒤의 점(날짜·번호)은 문장의 끝이 아니다.
+  for (const text of ['인용 점검: 「여비규정」 제7조에 따라 지급한다', '「여비규정」 제7조에 따라 지급한다.', '「여비규정」(2026. 3. 1. 개정) 제7조에 따라 지급한다.']) {
+    assert.equal(api.normalizeDraft(text).oneSentence, true, text);
+  }
+  for (const text of ['「여비규정」에 따라 지급한다. 붙임 사업계획서 제3조 참조.', '「여비규정」에 따라 지급한다.붙임 계획서 제3조', '「여비규정」에 따라 지급함(국내). 「재무회계규정」 제3조', '「여비규정」에 따라 지급한다\n붙임 계획서 제3조']) {
+    assert.equal(api.normalizeDraft(text).oneSentence, false, text);
+  }
   // 4,000자를 넘으면 자르되 낱말을 쪼개지 않는다: '제45조의2'가 '제45조'로 가지 않는다.
   const head = `${'가'.repeat(3990)} 「여비규정」`;
   const long = `${head} 제45조의2에 따른다. ${'나'.repeat(700)}`;
@@ -384,6 +391,10 @@ check('패널 화면: 줄바꿈을 남긴 글로 점검하고, 규정을 추정�
   assert.ok(panel.includes("const normalized = draft?.id === 'verify' ? kept : api.normalizeQuery(rawQuery, api.QUERY_MAX);"));
   assert.ok(panel.includes('runSearch(pending.text, null, { selection: true })'));
   assert.ok(panel.includes('draft: ask.draft'));
+  assert.ok(panel.includes('oneSentence: kept.oneSentence'));
+  // 서버가 오류로 답해 카드가 없을 때도 잘린 글은 잘렸다고 적는다.
+  assert.ok(panel.includes("const cut = ask.id === 'verify' ? cards.failureNote(ask.draft, result.parsed?.code) : '';"));
+  assert.ok(panel.includes("setStatus([cut, describeError(result.status, result.parsed)].filter(Boolean).join(' '), true);"));
   // 개인정보 관문은 줄을 이은 글로도 본다.
   assert.ok(panel.includes("sensitive.hasSensitiveInput(normalized.text.replace(/\\s+/g, ' '))"));
   // 규정 이름은 이름 검색으로만 정한다. 보통 검색의 첫 규정을 채택하지 않는다.

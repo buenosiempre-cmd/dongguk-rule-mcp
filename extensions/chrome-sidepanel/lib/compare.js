@@ -46,9 +46,11 @@
   // comparison only together with a word that asks for one.
   //
   // 비교, 차이 and 대조 ask only as words of their own, with an ending such as
-  // 해, 하면, 를, 가, 점 or 표. Inside another word they do not: 비교과, 비교법,
-  // 차이나는, 대조군.
-  const ASK_WORD = '(?:비교|차이|대조)(?:(?:해|하|한|할|합|함|했)[가-힣]*|(?:점|표)?(?:을|를|이|가|은|는|도|만|의|와)?)(?![가-힣])';
+  // 해, 하면, 를, 가, 점 or 표, or with a word of asking written onto them:
+  // 비교분석, 비교검토, 차이점알려줘, 비교바랍니다, 비교되나. Inside another word
+  // they do not ask: 비교과, 비교법, 비교견적, 차이나는, 대조군. 로 follows only
+  // 비교 ("비교로 보여줘"): "학점 차이로 인한" states a cause.
+  const ASK_WORD = '(?:비교|차이|대조)(?:점?(?:분석|검토|조사|자료|현황|요청|부탁|바람|바랍|알려|좀|가능|되)[가-힣]*|(?:해|하|한|할|합|함|했)[가-힣]*|(?:요|까지|(?<=비교)로)(?![가-힣])|(?:점|표)?(?:을|를|이|가|은|는|도|만|의|와)?)(?![가-힣])';
   const ASKS_BY_WORD = new RegExp(`${ASK_WORD}|견주|견줘`);
   // "다른 대학은 회의비를 어떻게 정하나": the particle sets other universities
   // against Dongguk. A sentence that states something says so of its own
