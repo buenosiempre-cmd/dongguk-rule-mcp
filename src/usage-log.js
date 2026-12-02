@@ -10,6 +10,15 @@ const keys = new Set(SOURCES.filter(s => s.key !== 'dongguk').map(s => s.key));
 const statuses = new Set(['retrieved', 'partial', 'unavailable', 'no_match_in_scope', 'unsupported']);
 const kst = ms => new Date(ms + 9 * 3600000).toISOString().replace('Z', '+09:00');
 const code = value => safeCode({ code: value });
+// The only tool names ever written. Anything else is text a client chose, so it is stored as 'other'.
+const TOOL_NAMES = Object.freeze([
+  'get_service_info', 'lookup_dongguk_rule', 'search_rule', 'search_rule_deep', 'get_rule_content', 'get_rule_full_text', 'get_rule_toc',
+  'list_rule_history', 'compare_rule_versions', 'applicable_rule', 'check_rule_updates', 'verify_rule_citations', 'get_rule_references',
+  'get_rule_upper_laws', 'compare_university_rules', 'compare_university_topic',
+  'search_finance_handbook', 'review_finance_case', 'get_finance_context', 'get_finance_evidence',
+]);
+const knownTools = new Set(TOOL_NAMES);
+const toolName = value => knownTools.has(value) ? value : 'other';
 function summarizeComparison(data) {
   if (!Array.isArray(data?.columns)) return [];
   return data.columns.filter(c => keys.has(c?.university)).slice(0, 19).map(c => ({
@@ -23,7 +32,7 @@ function createUsageLog({ dir } = {}) {
   function track(req, res, endpoint, startedAt, body) {
     try {
       if (body?.method !== 'tools/call' || Array.isArray(body)) return;
-      const tool = body.params?.name === 'compare_university_rules' ? 'compare_university_rules' : 'other';
+      const tool = toolName(body.params?.name);
       let chunks = [], size = 0, overflow = false, done = false;
       const keep = (chunk, encoding) => {
         if (overflow || chunk == null || typeof chunk === 'function') return;
@@ -96,4 +105,4 @@ async function aggregateUsage({ dir, since, until = Date.now() } = {}) {
   result.universities = [...groups.values()].sort((a,b) => a.university.localeCompare(b.university));
   return result;
 }
-module.exports = { createUsageLog, summarizeComparison, aggregateUsage, kst };
+module.exports = { TOOL_NAMES, createUsageLog, summarizeComparison, aggregateUsage, kst };

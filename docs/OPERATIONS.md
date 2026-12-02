@@ -332,7 +332,7 @@ npm run university-watch -- --usage-only --usage-dir /local/private/usage --days
 
 Slack은 `scripts/weekly-updates.js`와 같은 `postToSlack` 함수와 `DONGGUK_SLACK_WEBHOOK_URL`을 사용합니다. HTTPS `hooks.slack.com`만 허용하고 리다이렉트·URL 출력은 금지합니다. **`--post`를 명시해야만 실제 게시**합니다. 이 기능의 설치·검증 단계에서는 `--post` 없이 출력만 확인합니다. 새 채널·웹훅은 필요하지 않습니다.
 
-HTTP 서버에 `DONGGUK_MCP_USAGE_LOG_DIR`가 설정되어 있을 때만 파싱된 `tools/call` 응답 종료 후 `usage-YYYY-MM.jsonl`을 비동기로 기록합니다(디렉터리 0700·신규 파일 0600). 시각·소요 시간·HTTP/처리 상태·대학 키·대학별 실패 코드만 남깁니다. 비교 도구 외 이름은 `other`로 묶고 입력 인자·IP·토큰·쿠키·웹훅·규정 제목·본문은 남기지 않습니다. 인증/요청 파싱 전에 거절된 호출은 대상에서 제외됩니다. 8MiB 초과 응답은 캡처하지 않고 `unobserved`로 표시합니다. 로그 쓰기 실패·큐 포화는 응답에 영향을 주지 않으며 감시 목적상 기록 누락이 있을 수 있습니다.
+HTTP 서버에 `DONGGUK_MCP_USAGE_LOG_DIR`가 설정되어 있을 때만 파싱된 `tools/call` 응답 종료 후 `usage-YYYY-MM.jsonl`을 비동기로 기록합니다(디렉터리 0700·신규 파일 0600). 시각·도구 이름·소요 시간·HTTP/처리 상태·대학 키·대학별 실패 코드만 남깁니다(대학 항목은 `compare_university_rules`만). 도구 이름은 `src/usage-log.js`의 고정 목록(`TOOL_NAMES`, 서버가 등록한 도구 전체)에 있는 값만 그대로 적고, 그 밖의 값은 클라이언트가 보낸 글이므로 `other`로 적습니다. 질문 문장을 비롯한 입력 인자·IP·토큰·쿠키·웹훅·규정 제목·본문은 남기지 않습니다. 이 목록을 도입하기 전의 줄은 `compare_university_rules` 외의 도구가 모두 `other`입니다. 인증/요청 파싱 전에 거절된 호출은 대상에서 제외됩니다. 8MiB 초과 응답은 캡처하지 않고 `unobserved`로 표시합니다. 로그 쓰기 실패·큐 포화는 응답에 영향을 주지 않으며 감시 목적상 기록 누락이 있을 수 있습니다.
 
 집계는 기본 7일(`--days 1..366`)이며 환경변수 디렉터리를 쓰거나 `--usage-dir`로 지정합니다. 한 대학의 같은 실패 코드는 호출당 한 번만 셉니다. 파일/기간 내 비교 로그가 없으면 “로그 없음”, 손상 줄과 대학 결과가 없는 구버전 로그는 별도 건수로 표시합니다. 권한 오류는 빈 로그로 숨기지 않습니다. 로그는 운영자가 로컬 보관·삭제 정책을 정하며 본 CLI는 기존 로그를 수정하지 않습니다.
 
