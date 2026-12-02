@@ -11,7 +11,8 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const ENDPOINT = 'https://dgu.kr-univ-rules.com/mcp/rules';
   const FAQ_URL = 'https://dgu.kr-univ-rules.com/faq';
-  const TOOLS = new Set(['lookup_dongguk_rule', 'search_rule', 'get_rule_content']);
+  const TOOLS = new Set(['lookup_dongguk_rule', 'search_rule', 'get_rule_content', 'get_rule_full_text', 'compare_university_topic', 'compare_university_rules']);
+  const FULL_TEXT_PAGE = 60000;
   const QUERY_MAX = 800;
 
   function normalizeQuery(value) {
@@ -63,5 +64,11 @@
     return args;
   }
 
-  return { ENDPOINT, FAQ_URL, TOOLS, QUERY_MAX, normalizeQuery, buildRequest, lookupArguments, articleArguments };
+  // The whole rule, appendices included. Used to show an appendix in full.
+  function fullTextArguments(rule) {
+    const { law_id, history_id } = articleArguments(rule, '');
+    return { law_id, ...(history_id ? { history_id } : {}), max_chars: FULL_TEXT_PAGE };
+  }
+
+  return { ENDPOINT, FAQ_URL, TOOLS, QUERY_MAX, normalizeQuery, buildRequest, lookupArguments, articleArguments, fullTextArguments };
 });

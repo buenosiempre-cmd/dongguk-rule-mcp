@@ -10,7 +10,8 @@
     root.DonggukRules.parse = api;
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
-  const PUBLIC_TOOLS = new Set(['lookup_dongguk_rule', 'search_rule', 'get_rule_content']);
+  const PUBLIC_TOOLS = new Set(['lookup_dongguk_rule', 'search_rule', 'get_rule_content', 'get_rule_full_text', 'compare_university_topic', 'compare_university_rules']);
+  const COMPARISON_TOOLS = new Set(['compare_university_topic', 'compare_university_rules']);
   const RULE_URL = /^https:\/\/rule\.dongguk\.edu\/lmxsrv\/law\/lawFullView\.srv\?SEQ=\d+&SEQ_HISTORY=\d+$/;
 
   function positiveInt(value) {
@@ -26,6 +27,46 @@
 
   function ruleLink(url) {
     return RULE_URL.test(String(url || '')) ? String(url) : '';
+  }
+
+  // A link to another university's site or to law.go.kr. The address comes
+  // from the server; only plain web addresses are turned into links.
+  function externalLink(url) {
+    try {
+      const parsed = new URL(String(url || ''));
+      if (!['https:', 'http:'].includes(parsed.protocol) || parsed.username || parsed.password) return '';
+      return parsed.href;
+    } catch {
+      return '';
+    }
+  }
+
+  // "[별표 1]" → "1", "<별표1의2>" → "1의2", "[별표]" → "", "제7조" → null.
+  function annexKey(label) {
+    const match = /별\s*표\s*(\d+(?:\s*의\s*\d+)?)?/.exec(String(label || ''));
+    return match ? (match[1] || '').replace(/\s+/g, '') : null;
+  }
+
+  // The appendices an article points to, in the order it names them.
+  function annexRefs(text) {
+    const keys = [];
+    for (const match of String(text || '').matchAll(/별\s*표\s*(\d+(?:\s*의\s*\d+)?)?/g)) {
+      const key = (match[1] || '').replace(/\s+/g, '');
+      if (!keys.includes(key)) keys.push(key);
+    }
+    return keys;
+  }
+
+  // Appendix blocks of a full text that match the keys. A bare "별표" matches
+  // only when the rule has a single appendix.
+  function annexSections(sections, keys) {
+    const annexes = (Array.isArray(sections) ? sections : []).filter(section => annexKey(section.label) !== null && /^[\[〔<]/.test(section.label));
+    const wanted = Array.isArray(keys) ? keys : [];
+    return annexes.filter(section => {
+      const key = annexKey(section.label);
+      if (wanted.includes(key)) return true;
+      return wanted.includes('') && annexes.length === 1;
+    });
   }
 
   function headingOf(line) {
@@ -117,6 +158,120 @@
     };
   }
 
+  const SCHOOL_STATES = {
+    quoted: 'found', retrieved: 'found', partial: 'found',
+    '자료 없음': 'none', no_match_in_scope: 'none',
+    unavailable: 'failed', unsupported: 'unsupported',
+  };
+
+  function text(value) {
+    return typeof value === 'string' ? value : '';
+  }
+
+  // One appendix row of a delegation table, as a sentence the panel can list.
+  function appendixRowOf(row) {
+    if (!row || typeof row !== 'object') return null;
+    const matter = [text(row.context), text(row.matter)].filter(Boolean).join(' > ');
+    if (!matter) return null;
+    const column = [text(row.headerGroup).replace(/\s+/g, ''), text(row.roleHeader)].filter(Boolean).join(' > ');
+    const basis = row.confirmBasis === 'legend' ? '범례 확인' : row.confirmBasis === 'headerGroup' ? '머리칸 기준' : '뜻 미확인';
+    const mark = text(row.mark) ? `표시 ${text(row.mark)}${column ? ` (${column})` : ''}` : '';
+    const meaning = text(row.legend) ? `${text(row.legend)} · ${basis}` : basis;
+    const citation = text(row.citation).replace(/\s*https?:\/\/\S+/g, '').trim();
+    return { matter, mark, meaning, citation };
+  }
+
+  function schoolBase(entry) {
+    const state = SCHOOL_STATES[entry.status] || 'failed';
+    return {
+      key: text(entry.university),
+      name: text(entry.name) || text(entry.university) || '대학',
+      state,
+      partial: entry.status === 'partial',
+      code: state === 'failed' ? text(entry.code) || text(entry.failures?.[0]?.code) : '',
+      ruleName: '',
+      items: [],
+      amounts: [],
+      appendixRows: [],
+      note: text(entry.note) || text(entry.notice),
+    };
+  }
+
+  function comparisonItem(ruleName, article, body, entry) {
+    const parsed = articleOf({ article, content: body });
+    if (!parsed) return null;
+    return {
+      ruleName: text(ruleName),
+      label: parsed.label,
+      title: parsed.title,
+      text: parsed.text,
+      url: externalLink(entry.url),
+      revisedAt: text(entry.revisedAt),
+      effectiveAt: text(entry.effectiveAt),
+    };
+  }
+
+  // compare_university_topic: one row per university.
+  function schoolFromRow(row) {
+    const school = schoolBase(row);
+    school.ruleName = text(row.ruleName);
+    const item = text(row.quote) ? comparisonItem(row.ruleName, row.article, row.quote, row) : null;
+    if (item) school.items.push(item);
+    else if (school.state === 'found' && school.ruleName) {
+      school.items.push({ ruleName: school.ruleName, label: text(row.article), title: '', text: '', url: externalLink(row.url), revisedAt: text(row.revisedAt), effectiveAt: text(row.effectiveAt) });
+    }
+    const amounts = Array.isArray(row.amountQuotes) ? row.amountQuotes : [];
+    for (const amount of amounts) {
+      const sentence = text(typeof amount === 'string' ? amount : amount?.quote || amount?.amountQuote).replace(/\s+/g, ' ').trim();
+      if (sentence && !school.amounts.includes(sentence) && school.amounts.length < 8) school.amounts.push(sentence);
+    }
+    for (const entry of Array.isArray(row.delegationRows) ? row.delegationRows : []) {
+      const line = appendixRowOf(entry);
+      if (line && school.appendixRows.length < 12) school.appendixRows.push(line);
+    }
+    return school;
+  }
+
+  // compare_university_rules: one column per university, several articles.
+  function schoolFromColumn(column) {
+    const school = schoolBase(column);
+    for (const article of Array.isArray(column.articles) ? column.articles : []) {
+      const item = comparisonItem(article.universityRule, article.article, article.text, article);
+      if (item) school.items.push(item);
+    }
+    school.ruleName = school.items[0]?.ruleName || '';
+    return school;
+  }
+
+  function parseComparison(tool, data) {
+    const entries = tool === 'compare_university_topic' ? data.rows : data.columns;
+    const schools = (Array.isArray(entries) ? entries : [])
+      .filter(entry => entry && typeof entry === 'object')
+      .map(tool === 'compare_university_topic' ? schoolFromRow : schoolFromColumn);
+    return {
+      tool,
+      topic: text(data.topic),
+      checkedAt: text(data.checkedAt),
+      stored: data.source === 'precomputed_index',
+      frame: text(data.issueFrame?.label),
+      schools,
+    };
+  }
+
+  // A page of get_rule_full_text, split into articles and appendices.
+  function parseFullText(data) {
+    const coverage = data.textCoverage && typeof data.textCoverage === 'object' ? data.textCoverage : {};
+    const next = coverage.nextArguments && typeof coverage.nextArguments === 'object' ? coverage.nextArguments : null;
+    const more = Boolean(coverage.hasMore) && next && positiveInt(next.law_id) && typeof next.cursor === 'string';
+    return {
+      lawId: positiveInt(data.lawId),
+      historyId: positiveInt(data.historyId),
+      sourceUrl: ruleLink(data.sourceUrl),
+      markdown: text(data.contentMarkdown),
+      next: more ? { law_id: positiveInt(next.law_id), ...(positiveInt(next.history_id) ? { history_id: positiveInt(next.history_id) } : {}), ...(positiveInt(next.max_chars) ? { max_chars: positiveInt(next.max_chars) } : {}), cursor: next.cursor } : null,
+    };
+  }
+
   function failure(code, message, extra = {}) {
     return { ok: false, code, message, hint: extra.hint || '', candidates: extra.candidates || [] };
   }
@@ -139,6 +294,8 @@
       return failure(error.code || 'ERROR', error.message || '조회에 실패했습니다.', { hint: error.hint || '', candidates });
     }
     const data = structured.data && typeof structured.data === 'object' ? structured.data : {};
+    if (COMPARISON_TOOLS.has(structured.tool)) return { ok: true, kind: 'comparison', comparison: parseComparison(structured.tool, data) };
+    if (structured.tool === 'get_rule_full_text') return { ok: true, kind: 'fulltext', fullText: parseFullText(data) };
     if (structured.tool === 'lookup_dongguk_rule') {
       const rules = Array.isArray(data.rules) ? data.rules.map(parseRule).filter(Boolean) : [];
       return { ok: true, kind: 'lookup', rules };
@@ -162,5 +319,5 @@
     };
   }
 
-  return { PUBLIC_TOOLS, parseRpcPayload, parseToolResult, splitExcerpt, ruleLink, collapseSpacedTitle };
+  return { PUBLIC_TOOLS, parseRpcPayload, parseToolResult, splitExcerpt, ruleLink, externalLink, annexKey, annexRefs, annexSections, collapseSpacedTitle };
 });

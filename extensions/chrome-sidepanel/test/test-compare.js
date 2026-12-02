@@ -1,0 +1,303 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const compare = require('../lib/compare');
+const parse = require('../lib/parse');
+const api = require('../lib/api');
+const server = require('../../../src/university-rules');
+const topicServer = require('../../../src/university-topic-compare');
+const rulesAnswer = require('./fixtures/compare-rules-travel-20261202.json');
+const topicAnswer = require('./fixtures/compare-topic-delegation-20261202.json');
+const snapshot = require('../../../test/fixtures/dongguk-hwp-appendix-20261201.json');
+
+let passed = 0;
+function check(label, fn) {
+  fn();
+  passed++;
+  console.log(`  ok ${label}`);
+}
+
+const ASKED = '서울대 건국대 연세대와 비교해줘. 일반직원이 출장갔을때 여비 기준을';
+const answer = structuredContent => ({ result: { structuredContent } });
+
+check('패널의 대학 목록이 서버에 등록된 타대학 19곳과 같다', () => {
+  const registered = server.SOURCES.filter(source => source.key !== 'dongguk');
+  assert.deepEqual(compare.UNIVERSITIES.map(item => item.key).sort(), registered.map(source => source.key).sort());
+  assert.deepEqual(compare.UNIVERSITIES.map(item => item.key).sort(), topicServer.SCHOOLS.slice().sort());
+  for (const source of registered) {
+    const mine = compare.UNIVERSITIES.find(item => item.key === source.key);
+    assert.equal(mine.name, source.name, source.key);
+    assert.ok(mine.aliases.includes(source.name), source.key);
+  }
+});
+
+check('대표 질문에서 대학 셋과 주제 여비를 읽는다', () => {
+  const found = compare.detect(ASKED);
+  assert.equal(found.compare, true);
+  assert.deepEqual(found.universities, ['snu', 'konkuk', 'yonsei']);
+  assert.deepEqual(found.names, ['서울대학교', '건국대학교', '연세대학교']);
+  assert.equal(found.topic, '여비');
+  assert.equal(found.rest, '일반직원이 출장갔을때 여비 기준을');
+  assert.equal(found.others, false);
+});
+
+check('이름을 든 대학이 다섯 곳 이하이면 조문을 나란히 놓는 도구를 고른다', () => {
+  const step = compare.plan(compare.detect(ASKED));
+  assert.deepEqual(step, { tool: 'compare_university_rules', args: { topic: '여비', universities: ['snu', 'konkuk', 'yonsei'], max_articles: 3 } });
+  assert.equal(server.validateArguments(step.args), null);
+  assert.ok(api.buildRequest(step.tool, step.args).url.endsWith('/mcp/rules'));
+});
+
+check('보통 검색어는 비교로 읽지 않는다', () => {
+  for (const query of ['국내 출장 숙박비', '개정 전후 비교', '이대로 진행하면 연대책임인가요', '성대한 행사의 회의비', '고대 유물 구매 절차', '동국대 여비규정']) {
+    const found = compare.detect(query);
+    assert.equal(found.compare, false, query);
+    assert.equal(compare.plan(found), null, query);
+  }
+});
+
+check('"타대학"처럼 이름 없이 물으면 등록된 대학 전체를 한 번에 본다', () => {
+  for (const query of ['타대학 위임전결 금액 비교', '다른 대학은 회의비를 어떻게 정하나', '대학별 겸직 허가 기준']) {
+    const found = compare.detect(query);
+    assert.equal(found.compare, true, query);
+    assert.equal(found.others, true, query);
+    const step = compare.plan(found);
+    assert.equal(step.tool, 'compare_university_topic', query);
+    assert.equal(step.args.universities, undefined, query);
+    assert.equal(topicServer.validateTopicArguments(step.args), null, query);
+  }
+  assert.equal(compare.detect('타대학 위임전결 금액 비교').topic, '위임전결');
+  assert.equal(compare.detect('다른 대학은 회의비를 어떻게 정하나').topic, '회의비');
+});
+
+check('전결·계약 금액은 대학 이름이 있어도 금액과 별표를 주는 도구로 보낸다', () => {
+  const found = compare.detect('연세대학교와 고려대학교의 팀장 전결 금액');
+  assert.deepEqual(found.universities, ['yonsei', 'korea']);
+  assert.equal(found.rest, '팀장 전결 금액');
+  const step = compare.plan(found);
+  assert.deepEqual(step, { tool: 'compare_university_topic', args: { topic: '위임전결', universities: ['yonsei', 'korea'] } });
+  assert.equal(topicServer.validateTopicArguments(step.args), null);
+  assert.equal(compare.plan(compare.detect('성균관대 수의계약 기준')).args.topic, '계약 금액');
+  assert.equal(compare.detect('서강대 전결권 범위').topic, '결재권한');
+});
+
+check('패널이 짧은 이름으로 보내는 주제는 서버가 아는 주제다', () => {
+  for (const entry of compare.TOPICS.filter(item => item.indexed)) assert.ok(topicServer.resolveProfile(entry.topic), entry.topic);
+  const framed = Object.keys(server.TOPICS);
+  for (const topic of ['여비', '겸직', '연구비', '등록금 반환', '퇴직급여', '근로장학', '장학금']) {
+    assert.ok(framed.includes(topic), topic);
+    assert.ok(compare.TOPICS.some(entry => entry.topic === topic && !entry.indexed), topic);
+  }
+});
+
+check('여섯 곳 이상을 들면 한 번에 여러 대학을 보는 도구로 보낸다', () => {
+  const found = compare.detect('서울대 건국대 연세대 고려대 한양대 중앙대 여비');
+  assert.equal(found.universities.length, 6);
+  const step = compare.plan(found);
+  assert.equal(step.tool, 'compare_university_topic');
+  assert.deepEqual(step.args.universities, ['snu', 'konkuk', 'yonsei', 'korea', 'hanyang', 'cau']);
+  assert.equal(topicServer.validateTopicArguments(step.args), null);
+});
+
+check('서울시립대는 서울대나 시립대 둘로 세지 않고, 동국대는 주제에서 뺀다', () => {
+  const found = compare.detect('동국대랑 서울시립대 겸직 규정 비교해 주세요');
+  assert.deepEqual(found.universities, ['uos']);
+  assert.equal(found.rest, '겸직 규정');
+  assert.equal(found.topic, '겸직');
+  assert.deepEqual(compare.detect('서울대학교와 서울시립대학교 장학금').universities, ['snu', 'uos']);
+  assert.deepEqual(compare.detect('이화여대 숙명여대 근로장학').universities, ['ewha', 'sookmyung']);
+});
+
+check('주제 없이 대학만 적으면 서버를 부르지 않는다', () => {
+  const found = compare.detect('서울대와 비교해줘');
+  assert.equal(found.compare, true);
+  assert.equal(found.topic, '');
+  assert.equal(compare.plan(found), null);
+});
+
+check('사전에 없는 주제는 남은 말을 100자까지 그대로 보낸다', () => {
+  const found = compare.detect(`한양대 ${'가'.repeat(150)}`);
+  assert.equal(found.topic.length, 100);
+  const step = compare.plan(found);
+  assert.equal(server.validateArguments(step.args), null);
+  assert.equal(compare.detect('세종대 교원 안식년 기준').topic, '교원 안식년 기준');
+});
+
+check('조문 비교 응답: 대학마다 규정 이름, 조문 여러 개, 원문 링크', () => {
+  const parsed = parse.parseToolResult(rulesAnswer);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.kind, 'comparison');
+  const { comparison } = parsed;
+  assert.equal(comparison.topic, '여비');
+  assert.equal(comparison.frame, '교직원 출장 여비 지급');
+  assert.deepEqual(comparison.schools.map(school => school.name), ['동국대학교', '서울대학교', '건국대학교', '연세대학교']);
+  for (const school of comparison.schools) {
+    assert.equal(school.state, 'found', school.name);
+    assert.equal(school.items.length, 3, school.name);
+    assert.ok(school.ruleName, school.name);
+    for (const item of school.items) {
+      assert.match(item.label, /^제\d+조(?:의\d+)?$/, school.name);
+      assert.ok(item.title, school.name);
+      assert.equal(item.text.startsWith('###'), false);
+      assert.match(item.url, /^https:\/\//);
+    }
+  }
+  const snu = comparison.schools[1];
+  assert.equal(snu.ruleName, '서울대학교 여비 규정');
+  assert.deepEqual(snu.items.map(item => item.label), ['제6조', '제2조', '제13조']);
+  assert.equal(snu.items[2].title, '일비·숙박비·식비의 지급');
+  assert.equal(snu.partial, true);
+  // 조문 번호를 띄어 쓴 대학도 같은 꼴로 읽는다("제 7 조의3").
+  assert.ok(comparison.schools[2].items.some(item => item.label === '제7조의3'));
+});
+
+check('주제 일괄 비교 응답: 금액 원문과 별표에서 읽은 행', () => {
+  const parsed = parse.parseToolResult(topicAnswer);
+  assert.equal(parsed.kind, 'comparison');
+  const { comparison } = parsed;
+  assert.equal(comparison.tool, 'compare_university_topic');
+  assert.equal(comparison.stored, true);
+  const [dongguk, snu, konkuk] = comparison.schools;
+  assert.equal(dongguk.ruleName, '위임전결규정');
+  assert.equal(dongguk.appendixRows.length, 3);
+  assert.deepEqual(dongguk.appendixRows[0], { matter: '책정예산내 사업시행 > ① 1천만원 이하', mark: '표시 ● (전결권자 > 실․팀장)', meaning: '전결 · 머리칸 기준', citation: '별표' });
+  assert.ok(dongguk.amounts.includes('1천만원 이하'));
+  assert.match(dongguk.note, /머리칸 기준/);
+  assert.equal(snu.appendixRows.length, 3);
+  assert.match(snu.appendixRows[0].mark, /과·팀·센터장/);
+  assert.equal(konkuk.appendixRows.length, 0);
+  assert.equal(konkuk.items[0].label, '제12조');
+});
+
+check('찾지 못한 대학, 조회에 실패한 대학, 등록되지 않은 대학을 구분한다', () => {
+  const rows = [
+    { university: 'korea', name: '고려대학교', status: '자료 없음', note: '공개 목록에서 찾지 못했습니다.' },
+    { university: 'ewha', name: '이화여자대학교', status: 'unavailable', code: 'UPSTREAM_UNAVAILABLE' },
+    { university: 'abc', name: null, status: 'unsupported' },
+    { university: 'mju', name: '명지대학교', status: '처음 보는 상태' },
+  ];
+  const { schools } = parse.parseToolResult(answer({ ok: true, tool: 'compare_university_topic', data: { topic: '위임전결', rows } })).comparison;
+  assert.deepEqual(schools.map(school => school.state), ['none', 'failed', 'unsupported', 'failed']);
+  assert.equal(schools[0].note, '공개 목록에서 찾지 못했습니다.');
+  assert.equal(schools[1].code, 'UPSTREAM_UNAVAILABLE');
+  assert.equal(schools[2].name, 'abc');
+  assert.ok(schools.every(school => school.items.length === 0));
+  const columns = [
+    { university: 'snu', name: '서울대학교', status: 'no_match_in_scope', articles: [] },
+    { university: 'cau', name: '중앙대학교', status: 'unavailable', code: 'TOTAL_TIMEOUT', notice: '시간 안에 읽지 못했습니다.', articles: [] },
+  ];
+  const second = parse.parseToolResult(answer({ ok: true, tool: 'compare_university_rules', data: { topic: '여비', columns } })).comparison.schools;
+  assert.deepEqual(second.map(school => [school.state, school.code, school.note]), [['none', '', ''], ['failed', 'TOTAL_TIMEOUT', '시간 안에 읽지 못했습니다.']]);
+});
+
+check('비교 도구가 꺼져 있거나 인자가 틀리면 서버의 안내를 그대로 전한다', () => {
+  const parsed = parse.parseToolResult(answer({ ok: false, tool: 'compare_university_topic', error: { code: 'NOT_CONFIGURED', message: '서버 운영자가 타대학 비교를 꺼 두었습니다.', hint: '동국대 규정 조회 도구는 그대로 쓸 수 있습니다.' } }));
+  assert.equal(parsed.ok, false);
+  assert.equal(parsed.code, 'NOT_CONFIGURED');
+  assert.match(parsed.hint, /그대로 쓸 수/);
+});
+
+check('타대학 원문 링크는 웹 주소일 때만 링크로 만든다', () => {
+  assert.equal(parse.externalLink('https://rules.yonsei.ac.kr/regulations/abc'), 'https://rules.yonsei.ac.kr/regulations/abc');
+  assert.match(parse.externalLink('https://www.law.go.kr/행정규칙/서울대학교여비규정/(2559,20250109)'), /^https:\/\/www\.law\.go\.kr\/%ED/);
+  for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'file:///etc/passwd', 'https://user:pw@evil.example/', '//evil.example', '', null]) {
+    assert.equal(parse.externalLink(bad), '', String(bad));
+  }
+  const rows = [{ university: 'snu', name: '서울대학교', status: 'quoted', ruleName: '규정', article: '제1조', quote: '### 제1조(목적) 예시', url: 'javascript:alert(1)' }];
+  const { schools } = parse.parseToolResult(answer({ ok: true, tool: 'compare_university_topic', data: { topic: '여비', rows } })).comparison;
+  assert.equal(schools[0].items[0].url, '');
+  // 동국대 규정 링크의 기준은 그대로다.
+  assert.equal(parse.ruleLink('https://rules.yonsei.ac.kr/regulations/abc'), '');
+});
+
+check('조문이 가리키는 별표를 전문에서 골라낸다', () => {
+  const travel = snapshot.rules.find(rule => rule.lawId === 184 && rule.appendixMarkdown);
+  const fullText = [
+    '### 제7조(운임의 지급)',
+    '① 국내출장에 대하여는 [별표 1]의 국내 여비지급 구분표에 따라 지급한다.',
+    '② 국외출장에 대하여는 [별표 2] 및 [별표 3]의 국외 여비지급 구분표에 따른다.',
+    '',
+    travel.appendixMarkdown,
+    '',
+    '[별표 2] 국외 여비지급 구분표',
+    '',
+    '(단위 : US$)',
+    '',
+    '<별표 3> 국가 및 도시별 등급 구분표',
+    '',
+    '가 등급: 예시',
+  ].join('\n');
+  const sections = parse.splitExcerpt(fullText);
+  const article = sections.find(section => section.label === '제7조');
+  assert.deepEqual(parse.annexRefs(article.text), ['1', '2', '3']);
+  const found = parse.annexSections(sections, parse.annexRefs(article.text));
+  assert.deepEqual(found.map(section => parse.annexKey(section.label)), ['1', '2', '3']);
+  assert.match(found[0].text, /\| 행 \| 열 \| 행 병합 \| 열 병합 \| 내용 \|/);
+  assert.deepEqual(parse.annexSections(sections, ['2']).map(section => section.title), ['국외 여비지급 구분표']);
+  assert.deepEqual(parse.annexSections(sections, ['9']), []);
+  // 조문은 별표가 아니다. 본문에 "별표"라는 말이 있어도 별표 블록으로 세지 않는다.
+  assert.equal(parse.annexSections(sections, ['1', '2', '3']).some(section => section.label === '제7조'), false);
+});
+
+check('별표 번호 읽기: 붙여 쓴 번호, "의" 번호, 번호 없는 별표', () => {
+  assert.equal(parse.annexKey('[별표 1]'), '1');
+  assert.equal(parse.annexKey('<별표1의2>'), '1의2');
+  assert.equal(parse.annexKey('〔별표 3의 2〕'), '3의2');
+  assert.equal(parse.annexKey('[별표]'), '');
+  assert.equal(parse.annexKey('제7조'), null);
+  assert.deepEqual(parse.annexRefs('별표와 같다. 별표 1의2, [별표1의2], 별 표 4'), ['', '1의2', '4']);
+  const one = parse.splitExcerpt('### 제2조(전결)\n별표와 같다.\n\n[별표] 전결사항\n\n| 구분 | 금액 |');
+  assert.deepEqual(parse.annexSections(one, parse.annexRefs(one[0].text)).map(section => section.label), ['[별표]']);
+  const two = parse.splitExcerpt('[별표 1] 가\n\n내용\n\n[별표 2] 나\n\n내용');
+  assert.deepEqual(parse.annexSections(two, ['']), []);
+});
+
+check('규정 전문 응답: 이어 받을 쪽이 있을 때만 다음 인자를 준다', () => {
+  const page = (coverage) => parse.parseToolResult(answer({ ok: true, tool: 'get_rule_full_text', data: { lawId: 184, historyId: 3856, sourceUrl: 'https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=184&SEQ_HISTORY=3856', contentMarkdown: '### 제1조(목적) 예시', textCoverage: coverage } }));
+  const last = page({ hasMore: false, nextCursor: null, nextArguments: null });
+  assert.equal(last.kind, 'fulltext');
+  assert.equal(last.fullText.next, null);
+  assert.equal(last.fullText.lawId, 184);
+  assert.equal(last.fullText.markdown, '### 제1조(목적) 예시');
+  const more = page({ hasMore: true, nextArguments: { law_id: 184, history_id: 3856, max_chars: 60000, cursor: 'abc', other: 'x' } });
+  assert.deepEqual(more.fullText.next, { law_id: 184, history_id: 3856, max_chars: 60000, cursor: 'abc' });
+  assert.equal(page({ hasMore: true, nextArguments: { law_id: 184 } }).fullText.next, null);
+  assert.equal(page({ hasMore: true, nextArguments: { law_id: 'x', cursor: 'abc' } }).fullText.next, null);
+});
+
+check('패널이 부를 수 있는 도구는 공개 규정 조회와 비교뿐이다', () => {
+  assert.deepEqual([...api.TOOLS].sort(), ['compare_university_rules', 'compare_university_topic', 'get_rule_content', 'get_rule_full_text', 'lookup_dongguk_rule', 'search_rule']);
+  assert.deepEqual([...parse.PUBLIC_TOOLS].sort(), [...api.TOOLS].sort());
+  assert.deepEqual(api.fullTextArguments({ lawId: 184, historyId: 3856 }), { law_id: 184, history_id: 3856, max_chars: 60000 });
+  assert.deepEqual(api.fullTextArguments({ lawId: 184 }), { law_id: 184, max_chars: 60000 });
+  assert.throws(() => api.fullTextArguments({ lawId: 0 }), /규정 번호/);
+  for (const tool of ['get_finance_context', 'review_finance_case', 'search_finance_handbook', 'get_finance_evidence']) {
+    assert.throws(() => api.buildRequest(tool, {}), /공개 규정 조회만/, tool);
+  }
+  const request = api.buildRequest('compare_university_topic', { topic: '위임전결' });
+  assert.equal(request.init.headers.Authorization, undefined);
+  assert.equal(request.init.credentials, 'omit');
+});
+
+check('패널 화면: 비교 흐름이 연결돼 있고, 조문 전체 보기는 같은 카드 안에서 펼치고 접는다', () => {
+  const dir = path.join(__dirname, '..');
+  const html = fs.readFileSync(path.join(dir, 'sidepanel.html'), 'utf8');
+  assert.ok(html.indexOf('lib/compare.js') > 0 && html.indexOf('lib/compare.js') < html.indexOf('"sidepanel.js"'));
+  const panel = fs.readFileSync(path.join(dir, 'sidepanel.js'), 'utf8');
+  assert.match(panel, /compare\.detect\(/);
+  assert.match(panel, /compare\.plan\(/);
+  // 비교할 때 동국대 조문 검색도 함께 부른다.
+  assert.match(panel, /callTool\(step\.tool, step\.args, seq\)/);
+  assert.match(panel, /callTool\('lookup_dongguk_rule', api\.lookupArguments\(wanted\.rest/);
+  // 펼치기: 단추 하나가 펼침과 접힘을 오가고, 별도 조문 화면과 '검색 결과로' 단추는 없다.
+  assert.match(panel, /aria-expanded/);
+  assert.match(panel, /'접기'/);
+  assert.doesNotMatch(panel, /renderArticleView|openArticle|검색 결과로/);
+  assert.match(panel, /get_rule_full_text/);
+  assert.doesNotMatch(panel, /innerHTML|insertAdjacentHTML|document\.write/);
+  assert.doesNotMatch(panel, /get_finance|review_finance/);
+});
+
+console.log(`Extension comparison: ${passed} passed`);

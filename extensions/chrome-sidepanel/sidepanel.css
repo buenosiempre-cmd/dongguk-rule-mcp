@@ -133,6 +133,18 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 
 .article h3 { margin: 0 0 6px; font-size: 14px; }
 
+/* An appendix shown under the article that points to it. */
+.annex { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.annex h4, .full h4 { margin: 0 0 6px; font-size: 13px; }
+
+/* Universities in a comparison. */
+.badge.none, .badge.unsupported { background: var(--paper); color: var(--muted); }
+.badge.failed { background: var(--warn-bg); color: var(--warn); }
+.section-title { margin: 8px 0 0; font-size: 14px; }
+.jump { display: flex; flex-wrap: wrap; gap: 6px; }
+.jump .ghost { padding: 4px 10px; font-size: 12px; }
+.jump .muted { color: var(--muted); }
+
 .prose p { margin: 0 0 8px; white-space: pre-wrap; }
 
 table {
@@ -175,14 +187,6 @@ td.filler, th.filler { background: var(--paper); }
   background: transparent;
   border-radius: 8px;
   padding: 6px 8px;
-}
-
-.back {
-  border: 0;
-  background: transparent;
-  color: var(--accent);
-  font-weight: 700;
-  padding: 0;
 }
 
 .faq-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
