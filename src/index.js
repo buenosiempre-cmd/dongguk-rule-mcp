@@ -172,7 +172,7 @@ const { createFacetSignal, placeRequest, placeOf, bodyCampus } = require('./onto
 const { labelsEnabled } = require('./aliases.js');
 const { semanticScores, semanticStatus, warmSemantic, sharedEmbedder, buildSemanticIndex, loadSemanticIndex, createEmbedder } = require('./semantic.js');
 const { assistMode, collectToc, buildAssist, LIMITS: ASSIST_LIMITS } = require('./query-only-assist.js');
-const { blocksOf, buildCorpus, saveCorpus, loadCorpus, corpusCoverage, matchBlocks, searchCorpus } = require('./corpus.js');
+const { blocksOf, buildCorpus, saveCorpus, loadCorpus, corpusCoverage, corpusLacks, matchBlocks, searchCorpus } = require('./corpus.js');
 const { normalizeName, createResolver, extractReferences, summarizeExternalLaws } = require('./references.js');
 const { createLegalCallBudget } = require('./legal-client.js');
 const { verifyLawNameMentions, formatUnverifiedLawMentions, LIMITS:LAW_NAME_LIMITS } = require('./law-name-mentions.js');
@@ -408,6 +408,16 @@ function indexStatus() {
   const corpus=loadCorpus(publicCacheDir());
   if(!corpus) return {available:false};
   return {available:true,...corpusCoverage(corpus),stale:Date.now()-Date.parse(corpus.builtAt)>INDEX_MAX_AGE_MS};
+}
+
+// The site's full-text search takes about 10 seconds even when it finds nothing.
+// It reads rule pages, so when the index holds every current page and none has
+// the words, the request is not sent. Without that proof it is sent as before.
+async function absentFromRulePages(text) {
+  if(requestCookie()) return false;
+  const corpus=loadCorpus(publicCacheDir());
+  if(!corpus) return false;
+  try{return corpusLacks(corpus,await loadCatalog(),text);}catch{return false;}
 }
 
 // === MCP 핸들러 ===
@@ -981,7 +991,7 @@ function termSearchAttempts(tokens){
   const seen=new Set();
   return attempts.filter(x=>x.length&&!seen.has(x.join(' '))&&seen.add(x.join(' ')));
 }
-async function searchByTerms(query,{pageShow=15,lawgroup='0',skipOriginal=false}={}){
+async function searchByTerms(query,{pageShow=15,lawgroup='0',skipOriginal=false,skip=null}={}){
   const tokens=queryContentTokens(query);
   if(!tokens.length) return null;
   const attempts=termSearchAttempts(tokens);
@@ -990,8 +1000,9 @@ async function searchByTerms(query,{pageShow=15,lawgroup='0',skipOriginal=false}
   let tried=0,firstError=null;
   for(const terms of attempts.filter(x=>!skipOriginal||x.join(' ')!==original).slice(0,4)){
     if(tried&&Date.now()-started>TERM_SEARCH_BUDGET_MS) break;
-    tried++;
     const text=terms.join(' ');
+    if(skip&&await skip(text)) continue;
+    tried++;
     try{
       const result=await cached('search',hk(text,true,1,pageShow,lawgroup),TTL.searchFull,()=>searchRules(text,{fullText:true,page:1,pageShow,lawgroup}));
       if(result.hits.length) return {...result,tokens:terms,droppedTerms:tokens.filter(x=>!terms.includes(x))};
@@ -1098,11 +1109,18 @@ async function hLookup(rawKeyword, {
   const candidateHits=new Map();
   let semantic=null;
   const questionTerms=queryContentTokens(keyword);
+  const skippedFullText=new Set();
+  const skipFullText=async text=>{
+    const absent=await absentFromRulePages(text);
+    if(absent) skippedFullText.add(text);
+    return absent;
+  };
   for(const fullText of (result?[]:[false,true])){
     // A multi-word question rarely appears verbatim; searchByTerms below
     // covers full text with its content words instead of 10-second literal tries.
     if(fullText&&questionTerms.length>1) break;
     for(const variant of variants){
+      if(fullText&&await skipFullText(variant)) continue;
       const ck=hk(variant,fullText,1,pageShow,lg);
       const candidate=await cached('search',ck,fullText?TTL.searchFull:TTL.search,()=>searchRules(variant,{fullText,page:1,pageShow,lawgroup:lg}));
       for(const hit of candidate.hits) candidateHits.set(hit.lawId,hit);
@@ -1132,7 +1150,7 @@ async function hLookup(rawKeyword, {
     if(indexed){result=indexed;queryUsed=indexed.tokens.join(' ');searchMode='핵심어 색인';}
   }
   if(!result){
-    const fallback=await searchByTerms(keyword,{pageShow,lawgroup:lg});
+    const fallback=await searchByTerms(keyword,{pageShow,lawgroup:lg,skip:skipFullText});
     if(fallback){result=fallback;queryUsed=fallback.tokens.join(' ');searchMode='핵심어 전문';}
   }
   if(candidateHits.size&&searchMode!=='핵심어 색인'){
@@ -1141,10 +1159,13 @@ async function hLookup(rawKeyword, {
     result={...result,hits:identity.matchType==='exact'?identity.candidates:collected};
   }
   if(!result){
+    const skipped=[...skippedFullText];
     const text=`## 통합 규정 조회: '${keyword}' — 결과 없음\n\n` +
-      `시도한 검색어: ${variants.join(', ')}\n\n더 짧은 규정명으로 다시 시도하세요. 예: "여비규정" → "여비".`;
+      `시도한 검색어: ${variants.join(', ')}\n\n`+
+      (skipped.length?`원문 전문검색 생략: ${skipped.join(', ')} — 현행 규정 본문 전체를 담은 색인에 없는 말입니다. 별표·서식 파일(HWP) 안의 글은 이 조회 범위가 아닙니다. 원문 사이트를 직접 검색하려면 search_rule_deep(mode="live")를 쓰세요.\n\n`:'')+
+      `더 짧은 규정명으로 다시 시도하세요. 예: "여비규정" → "여비".`;
     return failure('NOT_FOUND', `규정 '${keyword}'을 찾지 못했습니다.`, {
-      text,details:{keyword,variants,campus},
+      text,details:{keyword,variants,campus,...(skipped.length?{fullTextSkipped:skipped}:{})},
     });
   }
 
