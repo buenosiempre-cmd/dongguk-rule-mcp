@@ -4,6 +4,7 @@ const sensitive = globalThis.DonggukRules.sensitive;
 const parse = globalThis.DonggukRules.parse;
 const api = globalThis.DonggukRules.api;
 const faq = globalThis.DonggukRules.faq;
+const tables = globalThis.DonggukRules.table;
 
 let faqPack = null;
 let faqLoading = null;
@@ -30,40 +31,65 @@ function el(tag, className, text) {
   return node;
 }
 
-function plain(text) {
-  return String(text || '').replace(/<br\s*\/?>/gi, '\n');
+const TABLE_NOTES = {
+  gaps: '발췌에 없는 칸은 빈칸으로 두었습니다. 조문 전체 보기나 규정 원문으로 확인하세요.',
+  truncated: '발췌가 표 중간에서 끝났습니다. 조문 전체 보기나 규정 원문으로 확인하세요.',
+  rows: '칸 위치를 복원하지 못해 행 단위로 적었습니다.',
+  empty: '표의 칸이 발췌에 없습니다. 조문 전체 보기나 규정 원문으로 확인하세요.',
+};
+
+function tableRow(cells) {
+  const tr = document.createElement('tr');
+  for (const cell of cells) {
+    const td = document.createElement(cell.header ? 'th' : 'td');
+    td.textContent = cell.text;
+    if (cell.rowSpan > 1) td.rowSpan = cell.rowSpan;
+    if (cell.colSpan > 1) td.colSpan = cell.colSpan;
+    if (cell.filler) td.className = 'filler';
+    tr.appendChild(td);
+  }
+  return tr;
+}
+
+// A run of "|" lines. The server sends a HWP table as a list of cells with
+// their row, column and merges; lib/table.js rebuilds the table from it.
+function renderTable(container, lines) {
+  const model = tables.readTable(lines);
+  if (model.kind === 'rows') {
+    const list = el('ul', 'cell-rows');
+    for (const line of model.lines) {
+      const item = el('li');
+      item.appendChild(el('b', '', `${line.label} `));
+      item.appendChild(document.createTextNode(line.text));
+      list.appendChild(item);
+    }
+    container.appendChild(list);
+    container.appendChild(el('p', 'table-note', TABLE_NOTES.rows));
+    return;
+  }
+  if (model.kind === 'empty') {
+    container.appendChild(el('p', 'table-note', TABLE_NOTES.empty));
+    return;
+  }
+  const rows = model.kind === 'grid'
+    ? model.rows
+    : model.rows.map((row, index) => row.map(text => ({ text, rowSpan: 1, colSpan: 1, header: index === 0, filler: false })));
+  if (!rows.length) return;
+  const wrap = el('div', 'table-wrap');
+  const table = document.createElement('table');
+  if (model.kind === 'grid') table.className = 'grid';
+  for (const row of rows) table.appendChild(tableRow(row));
+  wrap.appendChild(table);
+  container.appendChild(wrap);
+  if (model.truncated) container.appendChild(el('p', 'table-note', TABLE_NOTES.truncated));
+  else if (model.gaps) container.appendChild(el('p', 'table-note', TABLE_NOTES.gaps));
 }
 
 function renderProse(container, text) {
   const prose = el('div', 'prose');
-  const lines = plain(text).split('\n');
-  let i = 0;
-  while (i < lines.length) {
-    if (lines[i].trim().startsWith('|')) {
-      const rows = [];
-      while (i < lines.length && lines[i].trim().startsWith('|')) rows.push(lines[i++]);
-      const body = rows.filter(row => !/^\s*\|?\s*:?-{3,}/.test(row.replace(/\|/g, '')));
-      if (body.length) {
-        const table = document.createElement('table');
-        body.forEach((row, index) => {
-          const cells = row.split('|').slice(1, -1).map(cell => cell.trim());
-          if (!cells.length) return;
-          const tr = document.createElement('tr');
-          cells.forEach(cell => {
-            const td = document.createElement(index === 0 ? 'th' : 'td');
-            td.textContent = cell;
-            tr.appendChild(td);
-          });
-          table.appendChild(tr);
-        });
-        prose.appendChild(table);
-      }
-    } else {
-      const buf = [];
-      while (i < lines.length && !lines[i].trim().startsWith('|')) buf.push(lines[i++]);
-      const paragraph = el('p', '', buf.join('\n').trim());
-      if (paragraph.textContent) prose.appendChild(paragraph);
-    }
+  for (const block of tables.blocks(text)) {
+    if (block.type === 'table') renderTable(prose, block.lines);
+    else prose.appendChild(el('p', '', block.text));
   }
   container.appendChild(prose);
 }

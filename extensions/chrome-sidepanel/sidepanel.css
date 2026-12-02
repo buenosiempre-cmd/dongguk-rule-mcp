@@ -150,6 +150,18 @@ th, td {
   white-space: pre-wrap;
 }
 
+/* A regulation table can be wider than the panel. Scroll it sideways instead
+   of squeezing every column. */
+#view > * { min-width: 0; }
+.table-wrap { overflow-x: auto; margin: 0 0 8px; }
+.table-wrap table { margin: 0; }
+table.grid { width: max-content; min-width: 100%; max-width: 640px; }
+table.grid th, table.grid td { word-break: keep-all; }
+th { background: var(--chip); font-weight: 700; }
+td.filler, th.filler { background: var(--paper); }
+.table-note { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
+.cell-rows { margin: 0 0 8px; padding-left: 18px; font-size: 12px; }
+
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 
 .actions a, .ghost {
