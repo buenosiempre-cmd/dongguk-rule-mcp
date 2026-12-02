@@ -253,6 +253,7 @@ async function main() {
     const rejected = await rpc(q, call(3));
     assert.equal(rejected.status, 429);
     assert.equal(rejected.headers.get('retry-after'), '5');
+    assert.deepEqual((await rejected.json()).error.data, { reason: 'SERVER_BUSY', retryAfter: 5 });
     assert.equal((await fetch(q.base + '/ready')).status, 503);
     assert.deepEqual(order, [1]);
     waiters.shift()();
@@ -272,7 +273,9 @@ async function main() {
     const q = await start({ maxConcurrent: 1, maxQueue: 1, queueTimeoutMs: 60, createServer: factory('wait', () => new Promise(resolve => { finish = resolve; })) });
     const first = rpc(q, call(1));
     await until(() => finish);
-    assert.equal((await rpc(q, call(2))).status, 429);
+    const timedOut = await rpc(q, call(2));
+    assert.equal(timedOut.status, 429);
+    assert.equal((await timedOut.json()).error.data.reason, 'SERVER_BUSY');
     assert.equal(q.getStatus().queuedRequests, 0);
     finish(); await first;
     await stop(q);
