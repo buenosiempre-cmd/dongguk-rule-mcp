@@ -82,7 +82,9 @@ function list(server, headers = {}) {
       const limited = await list(server, { 'CF-Connecting-IP': '203.0.113.9' });
       assert.equal(limited.status, 429);
       assert.ok(Number(limited.headers.get('retry-after')) >= 1);
-      assert.match((await limited.json()).error.message, /Rate limit/);
+      const body = await limited.json();
+      assert.match(body.error.message, /Rate limit/);
+      assert.deepEqual(body.error.data, { reason: 'RATE_LIMITED', retryAfter: Number(limited.headers.get('retry-after')), window: 'minute', limit: 3 });
       assert.equal((await list(server, { 'CF-Connecting-IP': '203.0.113.10' })).status, 200, 'other client unaffected');
       const health = await fetch(server.base + '/health');
       assert.equal(health.status, 200, 'health is not limited');

@@ -265,8 +265,12 @@ function createHttpServer(options = {}) {
     if (status >= 500) counters.errors++;
     const headers = { Connection: 'close' };
     if (status === 401) headers['WWW-Authenticate'] = 'Bearer realm="dongguk-rule-mcp"';
-    if (status === 429 || status === 503) headers['Retry-After'] = String(error.retryAfter || 5);
-    json(res, status, { jsonrpc: '2.0', error: { code: error.rpcCode || -32000, message: error.status ? error.message : 'Internal server error' }, id: null }, headers);
+    const retryAfter = status === 429 || status === 503 ? error.retryAfter || 5 : 0;
+    if (retryAfter) headers['Retry-After'] = String(retryAfter);
+    // 429 means two things here: this client is over its own limit, or the
+    // server is full for everyone. `data.reason` tells a client which.
+    const data = error.reason ? { data: { reason: error.reason, retryAfter, ...(error.window ? { window: error.window, limit: error.limit } : {}) } } : {};
+    json(res, status, { jsonrpc: '2.0', error: { code: error.rpcCode || -32000, message: error.status ? error.message : 'Internal server error', ...data }, id: null }, headers);
     // Let the error response flush before closing unread input. Destroying req
     // inside a data callback loses the 413 response on real TCP connections.
     req.resume();
@@ -290,7 +294,7 @@ function createHttpServer(options = {}) {
   function acquire(req, res) {
     if (draining) return Promise.reject(problem(503, 'Server is shutting down'));
     if (active < config.maxConcurrent) { active++; peakActive = Math.max(peakActive, active); return Promise.resolve(releaseSlot()); }
-    if (queue.length >= config.maxQueue) { counters.rejected++; return Promise.reject(problem(429, 'Server is busy; retry later')); }
+    if (queue.length >= config.maxQueue) { counters.rejected++; return Promise.reject(Object.assign(problem(429, 'Server is busy; retry later'), { reason: 'SERVER_BUSY' })); }
     return new Promise((resolve, reject) => {
       const remove = error => {
         const i = queue.indexOf(entry);
@@ -300,7 +304,7 @@ function createHttpServer(options = {}) {
         reject(error);
       };
       const onClose = () => remove(problem(499, 'Client disconnected'));
-      const timer = setTimeout(() => { counters.rejected++; remove(problem(429, 'Server queue timeout; retry later')); }, config.queueTimeoutMs);
+      const timer = setTimeout(() => { counters.rejected++; remove(Object.assign(problem(429, 'Server queue timeout; retry later'), { reason: 'SERVER_BUSY' })); }, config.queueTimeoutMs);
       const entry = { resolve, reject, cleanup: () => { clearTimeout(timer); res.removeListener('close', onClose); } };
       res.once('close', onClose);
       queue.push(entry);
@@ -414,7 +418,7 @@ function createHttpServer(options = {}) {
       if (!verdict.allowed) {
         counters.rateLimited++;
         const error = problem(429, `Rate limit exceeded: 클라이언트당 ${verdict.window === 'day' ? '하루' : '분당'} ${verdict.limit}회 제한입니다. ${verdict.retryAfter}초 후 다시 시도하세요.`);
-        error.retryAfter = verdict.retryAfter;
+        Object.assign(error, { retryAfter: verdict.retryAfter, reason: 'RATE_LIMITED', window: verdict.window, limit: verdict.limit });
         rejectRequest(req, res, error); return;
       }
     }

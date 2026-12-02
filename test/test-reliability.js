@@ -75,6 +75,11 @@ async function main() {
     check('근거 조회를 적용 판단으로 승격하지 않음',historical.structuredContent.data.applicability==='requires_review');
     const badHistory=await call('get_rule_content',{law_id:1,history_id:999});
     check('본문 조회도 소속이 다른 개정본 차단',badHistory.structuredContent.error.code==='HISTORY_NOT_FOUND');
+    seed('history', '77', []);
+    for (const [tool, args] of [['get_rule_content', { law_id: 77 }], ['get_rule_toc', { law_id: 77 }], ['get_rule_full_text', { law_id: 77 }]]) {
+      const unknownRule = await call(tool, args);
+      check(`연혁이 없는 규정 번호는 NOT_FOUND (${tool})`, unknownRule.structuredContent.error.code === 'NOT_FOUND' && !/서버 로그/.test(unknownRule.content[0].text));
+    }
     const foreign = await call('compare_rule_versions', { law_id: 1, from_history_id: 999, to_history_id: 20 });
     check('다른 규정 개정본 차단', foreign.structuredContent.error.code === 'HISTORY_NOT_FOUND');
     const missing = await call('compare_rule_versions', { law_id: 1, from_history_id: 10, article: '제99조' });

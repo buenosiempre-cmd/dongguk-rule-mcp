@@ -187,6 +187,7 @@ dongguk-rule-mcp --build-index
 - 색인이 8일을 넘기면 `search_rule_deep`은 공식 사이트 검색으로 돌아갑니다. `get_service_info`의 `fullTextIndex.stale`로 확인합니다. `lookup_dongguk_rule`은 오래된 색인도 후보를 찾는 데 쓰되 본문은 항상 현행 개정본을 다시 읽고, 결과에 색인 기준일과 "8일 초과"를 표시합니다.
 - stdio로 쓰는 개인 설치(Claude Code·Claude Desktop 등)에는 자동 갱신이 없습니다. launchd 또는 cron으로 `dongguk-rule-mcp --build-index`를 주 1~2회 실행합니다. 예: `~/Library/LaunchAgents/com.dongguk-rule-mcp.build-index.plist`에 `ProgramArguments`로 `node <설치경로>/src/index.js --build-index`, `StartCalendarInterval`로 `Weekday 1, Hour 6`를 두고 `launchctl bootstrap gui/$(id -u) <plist>`로 등록합니다. 서버가 쓰는 계정·`XDG_CACHE_HOME`과 같아야 하며, 색인은 공개 규정만 담으므로 로그인 쿠키는 필요하지 않습니다.
 - 본문 파서 변경 후에는 같은 계정·`XDG_CACHE_HOME`에서 `--build-index`를 실행하고 `/status`의 `fullTextIndex.available`·실패 규정 수를 확인합니다. 구 파서 색인은 검색과 동일 연혁 재사용에서 제외됩니다. [content-v4 계약·이행 절차](content-parser-repair.md)를 따르세요.
+- `lookup_dongguk_rule`은 색인이 현행 목록의 모든 개정본과 규정 페이지의 글 전체(조문 블록과 그 밖의 장 제목·머리말·부칙 `outside`)를 담고 있고, 검색어의 낱말이 어디에도 없으면 원문 전문검색(요청당 약 10초)을 보내지 않습니다. 생략한 검색어는 `NOT_FOUND` 응답의 `error.details.fullTextSkipped`에 적습니다. 색인이 없거나, 현행 목록에 색인에 없는 개정본이 있거나, 실패 규정이 있거나, `outside`가 없는 이전 색인이면 이전처럼 보냅니다. 이전 색인은 다음 `--build-index`(HTTP 서버는 시작 직후 갱신)가 규정 본문을 한 번 다시 읽어 채웁니다(본문 캐시 30일 안이면 원문 요청 없음). 별표·서식 파일(HWP) 안의 글은 색인에 없습니다. `search_rule_deep`의 `mode="live"`와 `search_rule`의 `full_text=true`는 항상 원문 사이트에 보냅니다.
 
 ### 의미검색 운영 (선택 기능)
 
@@ -309,7 +310,7 @@ DONGGUK_SLACK_WEBHOOK_URL=... node scripts/weekly-updates.js --post
 | `DONGGUK_MCP_RATE_LIMIT_PER_DAY` | 1000 | IP별 24시간 호출 수. 0이면 해제 |
 | `DONGGUK_MCP_TRUST_PROXY` | 1 | 0이면 `CF-Connecting-IP`를 무시 |
 
-초과 시 HTTP 429와 `Retry-After`(초)를 반환합니다. `/health`, `/ready`, 안내 페이지는 제한하지 않습니다. 이 서비스는 동국대학교의 공식 서비스가 아니며, `get_service_info`와 MCP `instructions`에 같은 안내가 포함됩니다.
+초과 시 HTTP 429와 `Retry-After`(초)를 반환합니다. 응답 본문의 `error.data.reason`으로 원인을 구분합니다. `RATE_LIMITED`는 그 IP가 한도를 넘은 경우이고 `window`(`minute`·`day`)와 `limit`이 함께 옵니다. `SERVER_BUSY`는 서버의 동시 처리·대기열이 찬 경우로, 누구의 한도와도 무관합니다. `/health`, `/ready`, 안내 페이지는 제한하지 않습니다. 이 서비스는 동국대학교의 공식 서비스가 아니며, `get_service_info`와 MCP `instructions`에 같은 안내가 포함됩니다.
 
 ## 타대학 주간 스모크와 사용 로그
 
@@ -332,7 +333,7 @@ npm run university-watch -- --usage-only --usage-dir /local/private/usage --days
 
 Slack은 `scripts/weekly-updates.js`와 같은 `postToSlack` 함수와 `DONGGUK_SLACK_WEBHOOK_URL`을 사용합니다. HTTPS `hooks.slack.com`만 허용하고 리다이렉트·URL 출력은 금지합니다. **`--post`를 명시해야만 실제 게시**합니다. 이 기능의 설치·검증 단계에서는 `--post` 없이 출력만 확인합니다. 새 채널·웹훅은 필요하지 않습니다.
 
-HTTP 서버에 `DONGGUK_MCP_USAGE_LOG_DIR`가 설정되어 있을 때만 파싱된 `tools/call` 응답 종료 후 `usage-YYYY-MM.jsonl`을 비동기로 기록합니다(디렉터리 0700·신규 파일 0600). 시각·소요 시간·HTTP/처리 상태·대학 키·대학별 실패 코드만 남깁니다. 비교 도구 외 이름은 `other`로 묶고 입력 인자·IP·토큰·쿠키·웹훅·규정 제목·본문은 남기지 않습니다. 인증/요청 파싱 전에 거절된 호출은 대상에서 제외됩니다. 8MiB 초과 응답은 캡처하지 않고 `unobserved`로 표시합니다. 로그 쓰기 실패·큐 포화는 응답에 영향을 주지 않으며 감시 목적상 기록 누락이 있을 수 있습니다.
+HTTP 서버에 `DONGGUK_MCP_USAGE_LOG_DIR`가 설정되어 있을 때만 파싱된 `tools/call` 응답 종료 후 `usage-YYYY-MM.jsonl`을 비동기로 기록합니다(디렉터리 0700·신규 파일 0600). 시각·도구 이름·소요 시간·HTTP/처리 상태·대학 키·대학별 실패 코드만 남깁니다(대학 항목은 `compare_university_rules`만). 도구 이름은 `src/usage-log.js`의 고정 목록(`TOOL_NAMES`, 서버가 등록한 도구 전체)에 있는 값만 그대로 적고, 그 밖의 값은 클라이언트가 보낸 글이므로 `other`로 적습니다. 질문 문장을 비롯한 입력 인자·IP·토큰·쿠키·웹훅·규정 제목·본문은 남기지 않습니다. 이 목록을 도입하기 전의 줄은 `compare_university_rules` 외의 도구가 모두 `other`입니다. 인증/요청 파싱 전에 거절된 호출은 대상에서 제외됩니다. 8MiB 초과 응답은 캡처하지 않고 `unobserved`로 표시합니다. 로그 쓰기 실패·큐 포화는 응답에 영향을 주지 않으며 감시 목적상 기록 누락이 있을 수 있습니다.
 
 집계는 기본 7일(`--days 1..366`)이며 환경변수 디렉터리를 쓰거나 `--usage-dir`로 지정합니다. 한 대학의 같은 실패 코드는 호출당 한 번만 셉니다. 파일/기간 내 비교 로그가 없으면 “로그 없음”, 손상 줄과 대학 결과가 없는 구버전 로그는 별도 건수로 표시합니다. 권한 오류는 빈 로그로 숨기지 않습니다. 로그는 운영자가 로컬 보관·삭제 정책을 정하며 본 CLI는 기존 로그를 수정하지 않습니다.
 
