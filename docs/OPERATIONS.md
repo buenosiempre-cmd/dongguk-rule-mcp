@@ -309,7 +309,7 @@ DONGGUK_SLACK_WEBHOOK_URL=... node scripts/weekly-updates.js --post
 | `DONGGUK_MCP_RATE_LIMIT_PER_DAY` | 1000 | IP별 24시간 호출 수. 0이면 해제 |
 | `DONGGUK_MCP_TRUST_PROXY` | 1 | 0이면 `CF-Connecting-IP`를 무시 |
 
-초과 시 HTTP 429와 `Retry-After`(초)를 반환합니다. `/health`, `/ready`, 안내 페이지는 제한하지 않습니다. 이 서비스는 동국대학교의 공식 서비스가 아니며, `get_service_info`와 MCP `instructions`에 같은 안내가 포함됩니다.
+초과 시 HTTP 429와 `Retry-After`(초)를 반환합니다. 응답 본문의 `error.data.reason`으로 원인을 구분합니다. `RATE_LIMITED`는 그 IP가 한도를 넘은 경우이고 `window`(`minute`·`day`)와 `limit`이 함께 옵니다. `SERVER_BUSY`는 서버의 동시 처리·대기열이 찬 경우로, 누구의 한도와도 무관합니다. `/health`, `/ready`, 안내 페이지는 제한하지 않습니다. 이 서비스는 동국대학교의 공식 서비스가 아니며, `get_service_info`와 MCP `instructions`에 같은 안내가 포함됩니다.
 
 ## 타대학 주간 스모크와 사용 로그
 
