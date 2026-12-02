@@ -231,6 +231,36 @@ check('인용 점검: 인용마다 서버의 판정 기호와 설명', () => {
   assert.equal(cards.build('verify_rule_citations', { summary: { total: 0 }, citations: [] }).empty, cards.NOTICE.noCitations);
   const floating = cards.build('verify_rule_citations', { summary: { total: 0 }, citations: [], floating: [{ raw: '제3조', reason: '선행 규정명 없음' }] });
   assert.equal(sectionTitled(floating, '규정명 미상 조문 인용').items[0].title, '⚠ 제3조');
+  assert.deepEqual(model.cautions, []);
+});
+
+// 레드팀 검수(2026-12-02) P1-1·P2-3: 점검한 글이 잘렸거나 문단이 없었으면 판정보다 먼저 알린다.
+check('인용 점검: 잘린 글과 문단 없는 글은 카드 위쪽에 그 사실을 적는다', () => {
+  const data = fixtures.verify.data;
+  const draft = { total: 4674, sent: 3998, truncated: true, paragraphs: true, selection: false };
+  const cut = cards.build('verify_rule_citations', data, { draft });
+  assert.deepEqual(cut.cautions, ['앞 3,998자만 점검했습니다(전체 4,674자). 뒷부분의 인용은 점검하지 않았습니다.']);
+  assert.deepEqual(cut.summary.map(line => line.label), ['인용 점검', '점검 범위']);
+  assert.ok(cards.bundle(cut).text.includes('앞 3,998자만 점검했습니다(전체 4,674자).'));
+  assert.ok(cards.summaryBundle(cut).text.includes('앞 3,998자만 점검했습니다(전체 4,674자).'));
+  // 우클릭으로 고른 글: 줄바꿈이 전해지지 않는다.
+  const picked = cards.build('verify_rule_citations', data, { draft: { total: 300, sent: 300, truncated: false, paragraphs: false, selection: true } });
+  assert.deepEqual(picked.cautions, [cards.NOTICE.selectionParagraph]);
+  assert.ok(cards.NOTICE.selectionParagraph.includes('문단 구분 없이 점검했습니다'));
+  // 검색칸에 넣었지만 빈 줄로 나뉜 문단이 없는 글.
+  const flat = cards.build('verify_rule_citations', data, { draft: { total: 300, sent: 300, truncated: false, paragraphs: false, selection: false } });
+  assert.deepEqual(flat.cautions, [cards.NOTICE.oneParagraph]);
+  assert.ok(cards.NOTICE.oneParagraph.includes('문단 구분 없이 점검했습니다'));
+  // 둘 다이면 둘 다 적는다.
+  const both = cards.build('verify_rule_citations', data, { draft: { total: 5000, sent: 4000, truncated: true, paragraphs: false, selection: true } });
+  assert.equal(both.cautions.length, 2);
+  assert.ok(both.cautions[0].startsWith('앞 4,000자만 점검했습니다(전체 5,000자).'));
+  // 문단이 나뉜 글, 인용이 하나뿐인 글에는 문단 안내가 없다.
+  assert.deepEqual(cards.build('verify_rule_citations', data, { draft: { total: 300, sent: 300, truncated: false, paragraphs: true, selection: false } }).cautions, []);
+  const one = { summary: { total: 1, exists: 1 }, citations: [data.citations[0]] };
+  assert.deepEqual(cards.build('verify_rule_citations', one, { draft: { total: 30, sent: 30, truncated: false, paragraphs: false, selection: true } }).cautions, []);
+  // 다른 카드에는 이 칸이 비어 있다.
+  assert.deepEqual(build('toc').cautions, []);
 });
 
 check('인용이 없는 글과 결과 0건은 서버가 실패로 알리고, 그 말을 그대로 전한다', () => {
@@ -467,10 +497,13 @@ check('패널 화면: 질문을 도구로 보내고, 결과 카드·요약·복�
   const dir = path.join(__dirname, '..');
   const html = fs.readFileSync(path.join(dir, 'sidepanel.html'), 'utf8');
   const at = name => html.indexOf(name);
+  const panel0 = fs.readFileSync(path.join(dir, 'sidepanel.js'), 'utf8');
   // cards.js는 parse.js와 copy.js 뒤, 화면 코드 앞에 온다.
   assert.ok(at('lib/intent.js') > 0 && at('lib/cards.js') > at('lib/copy.js') && at('lib/copy.js') > at('lib/parse.js') && at('lib/cards.js') < at('"sidepanel.js"'));
-  assert.match(html, /maxlength="4000"/);
-  const panel = fs.readFileSync(path.join(dir, 'sidepanel.js'), 'utf8');
+  // 검색칸은 점검 한도(4,000자)보다 길게 받는다. 넘친 글은 패널이 자르고 카드에 알린다.
+  assert.match(html, /maxlength="20000"/);
+  assert.ok(panel0.includes("model.cautions.forEach(note => card.appendChild(el('p', 'caution', note)));"));
+  const panel = panel0;
   // 순서: 인용 점검 → 타대학 비교 → 도구 의도 → 자주 묻는 질문 → 보통 검색.
   const order = ["if (draft?.id === 'verify')", 'compare.detect(normalized.text)', 'intent.detect(normalized.text)', 'faq.matchFaq(faqPack, normalized.text)', "callTool('lookup_dongguk_rule', args, seq)"].map(part => panel.indexOf(part));
   assert.ok(order.every(index => index > 0), order.join());
@@ -486,14 +519,14 @@ check('패널 화면: 질문을 도구로 보내고, 결과 카드·요약·복�
   // 카드의 글은 글자로만 넣는다.
   assert.equal(/innerHTML|insertAdjacentHTML|outerHTML|document\.write/.test(panel), false);
   const css = fs.readFileSync(path.join(dir, 'sidepanel.css'), 'utf8');
-  for (const selector of ['.items > li', '.facts', '.quote-box', '.signal', 'details.diff', '.outline', '.tools .row', '.badge.review', '.actions a.small']) assert.ok(css.includes(`${selector} `) || css.includes(`${selector},`), selector);
+  for (const selector of ['.items > li', '.facts', '.quote-box', '.signal', 'details.diff', '.outline', '.tools .row', '.badge.review', '.actions a.small', '.tool .caution']) assert.ok(css.includes(`${selector} `) || css.includes(`${selector},`), selector);
   // 좁은 패널에서 긴 법령명과 인용 원문이 카드를 넘치지 않게 줄을 바꾼다.
   for (const selector of ['.item-title', '.item-line', '.quote-box', '.facts dd']) {
     const start = css.indexOf(`${selector} {`);
     assert.ok(start >= 0 && css.slice(start, css.indexOf('}', start)).includes('overflow-wrap: anywhere'), selector);
   }
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
-  assert.equal(manifest.version, '0.1.4');
+  assert.equal(manifest.version, '0.1.5');
   assert.deepEqual(manifest.permissions, ['sidePanel', 'contextMenus', 'storage']);
   assert.deepEqual(manifest.host_permissions, ['https://dgu.kr-univ-rules.com/*']);
 });

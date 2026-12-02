@@ -27,6 +27,61 @@
     return { text: text.slice(0, max), truncated: text.length > max };
   }
 
+  // A draft to check for citations keeps its line breaks: the server looks
+  // for the rule a "제N조" belongs to within one paragraph, and paragraphs
+  // are separated by an empty line. Only the spaces inside a line are folded.
+  // A text over the limit is cut at the last space or line break before it,
+  // so that no citation is cut in two ("제45조의2" must not be sent as "제45조").
+  //   total       the length before the cut
+  //   paragraphs  whether the text sent has an empty line between paragraphs
+  const DRAFT_CUT_BACK = 200;
+  function normalizeDraft(value, max = DRAFT_MAX) {
+    const whole = String(value || '')
+      .replace(/\r\n?|[\u2028\u2029\u0085\v\f]/g, '\n')
+      .split('\n').map(line => line.replace(/\s+/g, ' ').trim()).join('\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+    let text = whole;
+    if (whole.length > max) {
+      text = whole.slice(0, max);
+      const edge = Math.max(text.lastIndexOf(' '), text.lastIndexOf('\n'));
+      if (!/\s/.test(whole[max]) && edge >= max - DRAFT_CUT_BACK) text = text.slice(0, edge);
+      text = text.trimEnd();
+    }
+    return { text, truncated: whole.length > max, total: whole.length, paragraphs: /\n\n/.test(text) };
+  }
+
+  // How many names a search for a rule may try: the words as written, then
+  // the same words without the first one, and so on.
+  const RULE_TRIES = 4;
+  const BARE_RULE_WORD = /^(?:규정|규정들|세칙|지침|조문|조항)$/;
+  const flat = value => String(value || '').replace(/\s+/g, '');
+
+  // Finds the rule a request names. `search(keyword)` asks the server for the
+  // rules with that word in their name and resolves to their list, or to null
+  // when a newer search has started. The answer says how sure the match is:
+  //   exact       a rule has exactly this name
+  //   guess       the name is not exact: the only rule with these words in its
+  //               name, or a rule named by the last words of what was written
+  //               ("지출품의 관련 재무회계규정" → 재무회계규정). The panel says so.
+  //   candidates  several rules have these words in their name: the reader picks
+  //   none        no rule's name has these words: nothing is taken for the rule
+  async function resolveRule(name, search) {
+    const words = String(name || '').split(/\s+/).filter(Boolean);
+    for (let index = 0; index < words.length && index < RULE_TRIES; index++) {
+      const attempt = words.slice(index).join(' ');
+      if (BARE_RULE_WORD.test(attempt)) break;
+      const found = await search(attempt);
+      if (found === null) return null;
+      const same = found.find(entry => flat(entry.title) === flat(attempt));
+      if (same) return { kind: index ? 'guess' : 'exact', rule: same, others: found.filter(entry => entry !== same), candidates: [] };
+      if (index) continue;
+      if (found.length === 1) return { kind: 'guess', rule: found[0], others: [], candidates: [] };
+      if (found.length > 1) return { kind: 'candidates', rule: null, others: [], candidates: found };
+    }
+    return { kind: 'none', rule: null, others: [], candidates: [] };
+  }
+
   function buildRequest(name, args) {
     if (!TOOLS.has(name)) {
       const error = new Error('이 확장은 공개 규정 조회만 호출합니다.');
@@ -141,7 +196,7 @@
       case 'service':
         return { tool: 'get_service_info', args: {} };
       case 'verify': {
-        const draft = normalizeQuery(ask.rest || ask.text, DRAFT_MAX).text;
+        const draft = normalizeDraft(ask.rest || ask.text).text;
         if (!draft) throw invalid('점검할 글이 없습니다.');
         return { tool: 'verify_rule_citations', args: { text: draft } };
       }
@@ -150,5 +205,5 @@
     }
   }
 
-  return { ENDPOINT, FAQ_URL, TOOLS, QUERY_MAX, DRAFT_MAX, normalizeQuery, buildRequest, lookupArguments, articleArguments, fullTextArguments, toolArguments };
+  return { ENDPOINT, FAQ_URL, TOOLS, QUERY_MAX, DRAFT_MAX, RULE_TRIES, normalizeQuery, normalizeDraft, resolveRule, buildRequest, lookupArguments, articleArguments, fullTextArguments, toolArguments };
 });

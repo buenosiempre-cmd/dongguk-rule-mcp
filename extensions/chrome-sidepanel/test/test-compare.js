@@ -58,8 +58,98 @@ check('보통 검색어는 비교로 읽지 않는다', () => {
   }
 });
 
+// 레드팀 검수(2026-12-02) P1-2: 동국대 규정을 묻는 말이 타대학 비교로 가던 문항.
+// 증거 q1.txt의 앞 17문항이다.
+const NOT_COMPARISON = [
+  '타대학 학점 인정 기준', '타교 수강 학점 인정', '다른 대학에서 취득한 학점 인정', '타대학 출강 허가',
+  '타 대학 강의 겸직 허가', '교원의 타대학 출강 겸직', '단과대학별 교원 정원', '대학별 학생회비',
+  '학교별 교류학생 선발', '타대학 교류학생 등록금', '여러 대학 공동연구 연구비 관리', '타대학 졸업자 편입학 자격',
+  '승진 고려대상 범위', '세종대왕 관련 행사 예산', '중앙대책본부 구성', '서울대학교병원 파견 교원', '전국민대상 공개강좌',
+];
+
+check('동국대 규정을 묻는 말은 타대학·대학 이름 글자가 들어 있어도 비교로 보내지 않는다', () => {
+  assert.equal(NOT_COMPARISON.length, 17);
+  for (const query of NOT_COMPARISON) {
+    const found = compare.detect(query);
+    assert.equal(found.compare, false, query);
+    assert.equal(compare.plan(found), null, query);
+    assert.deepEqual(found.universities, [], query);
+  }
+  // 대학 이름이 다른 낱말의 일부이면 이름으로 읽지 않고, 질문도 그대로 둔다.
+  for (const query of ['승진 고려대상 범위', '세종대왕 관련 행사 예산', '중앙대책본부 구성', '서울대학교병원 파견 교원', '전국민대상 공개강좌', '단과대학별 교원 정원', '동서울대학교 학점 교류', '동국대학교병원 파견']) {
+    const found = compare.detect(query);
+    assert.deepEqual([found.compare, found.offered, found.others, found.rest], [false, false, false, query], query);
+  }
+});
+
+check('이름 없는 표현만 있으면 비교를 청하는 말이 있을 때만 비교로 보내고, 없으면 단추로 권한다', () => {
+  for (const query of ['타대학 학점 인정 기준', '타교 수강 학점 인정', '대학별 학생회비', '대학별 겸직 허가 기준', '여러 대학 공동연구 연구비 관리']) {
+    const found = compare.detect(query);
+    assert.deepEqual([found.compare, found.offered, found.others], [false, true, true], query);
+    // '타대학과 비교' 단추를 누르면 같은 주제로 등록 대학 전체를 본다.
+    const step = compare.plan({ ...found, compare: true });
+    assert.equal(step.tool, 'compare_university_topic', query);
+    assert.equal(topicServer.validateTopicArguments(step.args), null, query);
+  }
+  assert.equal(compare.detect('타대학 학점 인정 기준').rest, '학점 인정 기준');
+  for (const query of ['타대학 위임전결 비교', '타대학과 여비 기준 차이', '다른 대학은 회의비를 어떻게 정하나', '타대학도 겸직 허가가 필요한가', '대학별 겸직 허가 기준 비교']) {
+    const found = compare.detect(query);
+    assert.deepEqual([found.compare, found.offered], [true, false], query);
+    assert.equal(compare.plan(found).tool, 'compare_university_topic', query);
+  }
+  // 대학 이름을 적으면 청하는 말이 없어도 비교다.
+  assert.deepEqual([compare.detect('중앙대 도서관 이용').compare, compare.detect('중앙대 도서관 이용').offered], [true, false]);
+});
+
+check('대학 이름은 낱말로 서 있을 때만 읽는다: 조사나 다른 대학 이름이 붙는 것은 된다', () => {
+  for (const particle of ['와', '과', '랑', '의', '은', '는', '도', '에서']) {
+    const found = compare.detect(`서울대${particle} 여비 기준`);
+    assert.deepEqual(found.universities, ['snu'], particle);
+    assert.equal(found.rest, '여비 기준', particle);
+  }
+  assert.deepEqual(compare.detect('서울대연세대 여비 비교').universities, ['snu', 'yonsei']);
+  assert.deepEqual(compare.detect('서울대, 연세대와 여비 비교').universities, ['snu', 'yonsei']);
+  assert.deepEqual(compare.detect('여비 기준을 비교해줘 서울대').universities, ['snu']);
+  assert.deepEqual(compare.detect('동국대서울대 여비 비교').universities, ['snu']);
+  assert.deepEqual(compare.detect('고려대상 서울대 여비').universities, ['snu']);
+});
+
+check('"…과 비교"에서 앞말의 끝 글자를 조사로 지우지 않는다', () => {
+  const cases = [
+    ['서울대 연세대 전과 비교', '전과'],
+    ['서울대와 연구성과 비교', '연구성과'],
+    ['연세대와 학과 비교', '학과'],
+    ['고려대 교원 평가 결과 비교', '교원 평가 결과'],
+    ['서울대와 여비 기준 비교', '여비'],
+    ['타대학과 여비 비교', '여비'],
+  ];
+  for (const [query, topic] of cases) {
+    const found = compare.detect(query);
+    assert.equal(found.compare, true, query);
+    assert.equal(found.topic, topic, query);
+    assert.equal(compare.plan(found).args.topic, topic, query);
+  }
+  assert.equal(compare.detect('서울대 연세대 전과 비교').rest, '전과');
+  assert.equal(compare.detect('여비 기준을 비교해줘 서울대').rest, '여비 기준');
+});
+
+check('주제가 두 글자에 못 미치면 서버를 부르지 않는다', () => {
+  assert.equal(compare.TOPIC_MIN, 2);
+  for (const query of ['타대학은 어때?', '서울대', '서울대 비교', '서울대와 비교해줘', '타대학 비교', '다른 대학은 어떻게 해']) {
+    const found = compare.detect(query);
+    assert.equal(found.compare, true, query);
+    assert.equal(found.topic, '', query);
+    assert.equal(compare.plan(found), null, query);
+  }
+  assert.equal(compare.plan({ compare: true, topic: '전', universities: ['snu'], indexed: false }), null);
+  assert.equal(compare.plan({ compare: true, topic: ' 학 ', universities: [], indexed: false }), null);
+  assert.equal(compare.plan({ compare: true, topic: '전과', universities: ['snu'], indexed: false }).args.topic, '전과');
+  // 묻는 말은 주제가 아니다.
+  assert.equal(compare.detect('서울대 도서관 이용 알려줘').topic, '도서관 이용');
+});
+
 check('"타대학"처럼 이름 없이 물으면 등록된 대학 전체를 한 번에 본다', () => {
-  for (const query of ['타대학 위임전결 금액 비교', '다른 대학은 회의비를 어떻게 정하나', '대학별 겸직 허가 기준']) {
+  for (const query of ['타대학 위임전결 금액 비교', '다른 대학은 회의비를 어떻게 정하나', '대학별 겸직 허가 기준 비교']) {
     const found = compare.detect(query);
     assert.equal(found.compare, true, query);
     assert.equal(found.others, true, query);
@@ -292,6 +382,10 @@ check('패널 화면: 비교 흐름이 연결돼 있고, 조문 전체 보기는
   const panel = fs.readFileSync(path.join(dir, 'sidepanel.js'), 'utf8');
   assert.match(panel, /compare\.detect\(/);
   assert.match(panel, /compare\.plan\(/);
+  // 비교를 청하지 않은 질문은 보통 검색 뒤 단추로 권한다. 단추를 눌러야 타대학을 읽는다.
+  assert.match(panel, /if \(wanted\?\.offered\) offerComparison\(normalized\.text, wanted\)/);
+  assert.match(panel, /'타대학과 비교'/);
+  assert.match(panel, /button\.addEventListener\('click', \(\) => runComparison\(queryText, asked\)\)/);
   // 비교할 때 동국대 조문 검색도 함께 부른다.
   assert.match(panel, /callTool\(step\.tool, step\.args, seq\)/);
   assert.match(panel, /callTool\('lookup_dongguk_rule', api\.lookupArguments\(wanted\.rest/);

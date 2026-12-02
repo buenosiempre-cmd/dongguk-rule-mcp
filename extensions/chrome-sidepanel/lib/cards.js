@@ -66,6 +66,8 @@
     noChanges: '서버가 돌려준 변경 조문이 없습니다.',
     noCitations: '입력한 글에서 규정 인용(규정 이름과 제N조)을 찾지 못했습니다.',
     verify: '⚠(확인필요)는 통과가 아닙니다.',
+    oneParagraph: '빈 줄로 나뉜 문단이 없어 문단 구분 없이 점검했습니다. 규정 이름이 없는 ‘제N조’는 앞에 나온 규정의 조문으로 읽힙니다.',
+    selectionParagraph: '우클릭으로 고른 글은 줄바꿈이 전해지지 않아 문단 구분 없이 점검했습니다. 규정 이름이 없는 ‘제N조’는 앞에 나온 규정의 조문으로 읽힙니다. 문단이 여럿이면 검색칸에 붙여 넣어 점검하세요.',
     firstSeen: '첫 확인: 브라우저를 연 뒤 처음 확인한 규정이라 견줄 값이 없습니다. 확인 기록은 브라우저를 닫으면 지워집니다. 개정된 날짜는 개정일과 개정 연혁으로 확인하세요.',
     noRecent: '해당 기간에 개정일이 있는 규정이 없습니다.',
     noDocuments: '색인 범위에서 이 말이 든 조문을 찾지 못했습니다.',
@@ -80,7 +82,7 @@
       tool, label,
       heading: ruleTitle ? `${ruleTitle} — ${label}` : label,
       ruleTitle: ruleTitle || '',
-      partial: false, meta: [], sourceUrl: '', summary: [], empty: '', sections: [], notes: [], actions: [], snapshot: null,
+      partial: false, meta: [], cautions: [], sourceUrl: '', summary: [], empty: '', sections: [], notes: [], actions: [], snapshot: null,
     };
   }
 
@@ -340,7 +342,19 @@
   }
 
   // ── verify_rule_citations ──────────────────────────────────────────────
-  function verify(data) {
+  // What the reader must know about the text that was checked, before the
+  // verdicts: it was cut, or it had no paragraphs for the server to go by.
+  // `draft` is { total, sent, truncated, paragraphs, selection } from the panel.
+  // Without paragraphs the server reads every "제N조" as an article of the
+  // rule named before it, so the note matters once two citations came back.
+  function draftNotes(draft, cited) {
+    const notes = [];
+    if (draft.truncated) notes.push(`앞 ${count(draft.sent).toLocaleString('en-US')}자만 점검했습니다(전체 ${count(draft.total).toLocaleString('en-US')}자). 뒷부분의 인용은 점검하지 않았습니다.`);
+    if (draft.paragraphs === false && cited >= 2) notes.push(draft.selection ? NOTICE.selectionParagraph : NOTICE.oneParagraph);
+    return notes;
+  }
+
+  function verify(data, context = {}) {
     const totals = obj(data.summary);
     const rows = list(data.citations);
     const floating = list(data.floating);
@@ -348,6 +362,7 @@
     const model = base('verify_rule_citations', '인용 점검', '');
     const line = `총 ${count(totals.total)}건: 조문 실존 ${count(totals.exists)} · ✗ 미존재 ${count(totals.notFound)} · ⚠ 확인필요 ${count(totals.needsReview)}`;
     model.meta = [line];
+    model.cautions = draftNotes(obj(context.draft), rows.length);
     const tone = symbol => (symbol === '✓' ? 'ok' : symbol === '✗' ? 'bad' : 'warn');
     if (rows.length) {
       model.sections.push({
@@ -373,7 +388,7 @@
     if (count(cut.citations) || count(cut.rules)) model.notes.push(`한도를 넘어 점검하지 않은 인용 ${count(cut.citations)}건, 규정 ${count(cut.rules)}건이 있습니다.`);
     if (text(data.basis)) model.notes.push(`검증 기준: ${text(data.basis)}`);
     model.notes.push(NOTICE.verify);
-    model.summary = [{ label: '인용 점검', text: line }];
+    model.summary = [{ label: '인용 점검', text: line }, ...model.cautions.map(note => ({ label: '점검 범위', text: note }))];
     return model;
   }
 
@@ -687,6 +702,7 @@
     const blocks = [{ text: model.heading, html: `<h3>${copy.escapeHtml(model.heading)}</h3>` }];
     const push = (plainText, html) => { if (plainText) blocks.push({ text: plainText, html: html || paragraph(plainText) }); };
     push(model.meta.join(' · '));
+    for (const note of model.cautions || []) push(note);
     push(model.empty);
     for (const section of model.sections) blocks.push(...sectionForms(section));
     for (const note of model.notes) push(note);

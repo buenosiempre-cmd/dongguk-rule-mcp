@@ -194,6 +194,7 @@ table.grid th, table.grid td { word-break: keep-all; }
 th { background: var(--chip); font-weight: 700; }
 td.filler, th.filler { background: var(--paper); }
 .table-note { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
+.tool .caution { margin: 0 0 8px; padding: 6px 8px; border-radius: 6px; background: var(--warn-bg); color: var(--warn); font-size: 12px; word-break: keep-all; overflow-wrap: anywhere; }
 .cell-rows { margin: 0 0 8px; padding-left: 18px; font-size: 12px; }
 
 /* A row of actions. A link and a button in it look the same and are the same

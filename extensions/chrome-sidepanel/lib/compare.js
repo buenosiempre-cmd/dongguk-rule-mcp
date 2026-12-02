@@ -38,8 +38,21 @@
   ]);
   const HOME = ['동국대학교', '동국대'];
 
-  // "Other universities" without naming one.
-  const ALL_OTHERS = /타\s?대학|타\s?학교|타교|다른\s*(?:대학|학교)|대학\s*별|학교\s*별|대학들|여러\s*대학/;
+  // "Other universities" without naming one. Not inside a longer word:
+  // 단과대학별 and 기타대학 are about Dongguk's own colleges.
+  const ALL_OTHERS = /(?<![가-힣])(?:타\s?대학|타\s?학교|타교|다른\s*(?:대학|학교)|대학\s*별|학교\s*별|대학들|여러\s*대학)/;
+  // Those words also occur in questions about Dongguk's own rules ("타대학
+  // 학점 인정", "대학별 학생회비"). Without a university's name they ask for a
+  // comparison only together with a word that asks for one.
+  const ASKS = new RegExp(`비교|차이|대조|견주|견줘|${ALL_OTHERS.source}(?:들)?(?:은|는|에서는|에선|도|의\\s*경우)(?![가-힣])`);
+
+  // Particles that may follow a university's name, longer ones first. A name
+  // followed by any other Hangul is part of another word: 고려대상, 세종대왕,
+  // 서울대학교병원.
+  const NAME_PARTICLES = ['에서는', '에서도', '에서', '에는', '이랑', '하고', '보다', '처럼', '와', '과', '랑', '의', '은', '는', '이', '가', '을', '를', '도', '만', '에', '및'];
+  // Words that only ask, at the end of what is left: "타대학은 어때?" names no subject.
+  const ASKING_TAIL = /^(?:어때|어떤|어떻|어떠|어떡|뭐|뭔|무엇|알려|보여|궁금)[가-힣]*$|^(?:좀|혹시|해|해요|하나|하나요|하죠|합니까|할까|할까요|돼|되나|되나요|됩니까|인가요|일까요)$/;
+  const TOPIC_MIN = 2;
 
   // Subjects the server knows by a short name. `indexed` ones are answered
   // from the stored index of compare_university_topic, with amounts and
@@ -67,18 +80,14 @@
 
   const compact = text => String(text || '').replace(/\s+/g, '');
 
-  function removeAll(text, words) {
-    let out = text;
-    for (const word of words) out = out.split(word).join(' ');
-    return out;
-  }
-
   // What is left of the question once the university names and the words that
-  // only ask for a comparison are taken out.
+  // only ask for a comparison are taken out. 과 and 와 are taken as particles
+  // only where a name was removed (a word left alone), never off the end of
+  // a word: 전과, 학과, 연구성과 and 결과 stay whole.
   function restOf(text) {
     return String(text || '')
-      .replace(ALL_OTHERS, ' ')
-      .replace(/(?:을|를|과|와|랑|하고|이랑)?\s*(?:서로\s*)?비교\s*(?:해\s*줘요?|해\s*주세요|해\s*봐|해\s*줄래|해서|하면|해)?/g, ' ')
+      .replace(new RegExp(`${ALL_OTHERS.source}(?:들)?(?:(?:${NAME_PARTICLES.join('|')})(?![가-힣]))?`), ' ')
+      .replace(/(?:(?<=[가-힣]{2})[을를])?\s*(?:서로\s*)?비교\s*(?:해\s*줘요?|해\s*주세요|해\s*봐|해\s*줄래|해서|하면|해)?/g, ' ')
       .replace(/(?:^|\s)(?:와|과|랑|하고|이랑|및|그리고|,)(?=\s|$)/g, ' ')
       .replace(/[.?!,·]+/g, ' ')
       .replace(/\s+/g, ' ')
@@ -99,29 +108,84 @@
     return best;
   }
 
+  // Longest names first, so 서울시립대 is not read as 서울… + 시립대. Dongguk's
+  // own name is found the same way and taken out, but it is no university to
+  // compare with.
+  const NAMES = [
+    ...UNIVERSITIES.flatMap(university => university.aliases.map(alias => ({ alias, university }))),
+    ...HOME.map(alias => ({ alias, university: null })),
+  ].sort((a, b) => b.alias.length - a.alias.length);
+  const isHangul = character => /[가-힣]/.test(character || '');
+
+  // The names a question has, each with where it stands and where it ends
+  // with its particle. A name is read only as a word of its own: nothing, a
+  // particle, a character that is not Hangul, or another name next to it
+  // ("서울대연세대"). 고려대상, 전국민대상 and 동서울대학교 name no listed university.
+  function namesIn(text) {
+    const taken = new Array(text.length).fill(false);
+    let spots = [];
+    for (const { alias, university } of NAMES) {
+      for (let at = text.indexOf(alias); at >= 0; at = text.indexOf(alias, at + 1)) {
+        const end = at + alias.length;
+        if (taken.slice(at, end).some(Boolean)) continue;
+        for (let index = at; index < end; index++) taken[index] = true;
+        spots.push({ university, at, end, stop: end });
+      }
+    }
+    // Names that lean on a name that turns out to be part of a word go with it.
+    for (let before = -1; before !== spots.length;) {
+      before = spots.length;
+      const starts = new Set(spots.map(spot => spot.at));
+      const free = index => index >= text.length || !isHangul(text[index]) || starts.has(index);
+      for (const spot of spots) {
+        const particle = NAME_PARTICLES.find(word => text.startsWith(word, spot.end) && free(spot.end + word.length));
+        spot.stop = free(spot.end) ? spot.end : particle ? spot.end + particle.length : -1;
+      }
+      const stops = new Set(spots.map(spot => spot.stop));
+      spots = spots.filter(spot => spot.stop >= 0 && (spot.at === 0 || !isHangul(text[spot.at - 1]) || stops.has(spot.at)));
+    }
+    // A particle is taken with the name: "서울대와 여비" leaves "여비".
+    for (const spot of spots) {
+      if (spot.stop !== spot.end) continue;
+      const particle = NAME_PARTICLES.find(word => text.startsWith(word, spot.end) && !isHangul(text[spot.end + word.length]));
+      if (particle) spot.stop = spot.end + particle.length;
+    }
+    return spots.sort((a, b) => a.at - b.at);
+  }
+
+  // The subject without the words that only ask: "여비 기준은 어때" → "여비 기준은".
+  function subjectOf(rest) {
+    const words = String(rest || '').split(' ').filter(Boolean);
+    while (words.length && ASKING_TAIL.test(words[words.length - 1])) words.pop();
+    return words.join(' ');
+  }
+
+  // `compare` says the question asks for a comparison. `offered` says it only
+  // mentions other universities ("타대학 학점 인정 기준"): the ordinary search
+  // answers it, and the panel offers the comparison as a button.
   function detect(query) {
     const text = String(query || '').replace(/\s+/g, ' ').trim();
-    let remaining = text;
+    const spans = namesIn(text);
     const found = [];
-    // Longest names first, so 서울시립대 is not read as 서울… + 시립대.
-    const all = UNIVERSITIES.flatMap(university => university.aliases.map(alias => ({ alias, university })))
-      .sort((a, b) => b.alias.length - a.alias.length);
-    for (const { alias, university } of all) {
-      const at = remaining.indexOf(alias);
-      if (at < 0) continue;
-      if (!found.some(item => item.university.key === university.key)) found.push({ university, at: text.indexOf(alias) });
-      remaining = remaining.split(alias).join(' ');
+    for (const { university } of spans) if (university && !found.includes(university)) found.push(university);
+    // Each name goes out together with its particle.
+    let remaining = '';
+    let from = 0;
+    for (const span of spans) {
+      remaining += `${text.slice(from, span.at)} `;
+      from = span.stop;
     }
-    found.sort((a, b) => a.at - b.at);
+    remaining += text.slice(from);
     const others = ALL_OTHERS.test(text);
-    const wanted = found.length > 0 || others;
-    const rest = restOf(removeAll(remaining, HOME));
+    const asked = ASKS.test(text);
+    const rest = restOf(remaining);
     const known = topicOf(rest);
-    const topic = known ? known.topic : rest.slice(0, TOPIC_MAX);
+    const topic = known ? known.topic : subjectOf(rest).slice(0, TOPIC_MAX);
     return {
-      compare: wanted,
-      universities: found.map(item => item.university.key),
-      names: found.map(item => item.university.name),
+      compare: found.length > 0 || (others && asked),
+      offered: found.length === 0 && others && !asked,
+      universities: found.map(item => item.key),
+      names: found.map(item => item.name),
       others,
       rest,
       topic,
@@ -133,8 +197,9 @@
   // to five named universities. compare_university_topic gives one grounded
   // row per university for any number of them, and amounts and appendix rows
   // for the indexed subjects.
+  // A subject shorter than two characters is no subject: the server is not called.
   function plan(detection) {
-    if (!detection || !detection.compare || !detection.topic) return null;
+    if (!detection || !detection.compare || compact(detection.topic).length < TOPIC_MIN) return null;
     const named = detection.universities;
     if (!detection.indexed && !detection.others && named.length >= 1 && named.length <= ARTICLE_TOOL_MAX) {
       return { tool: 'compare_university_rules', args: { topic: detection.topic, universities: named.slice(), max_articles: 3 } };
@@ -164,5 +229,5 @@
     return part.key === tab;
   }
 
-  return { UNIVERSITIES, TOPICS, ARTICLE_TOOL_MAX, detect, plan, topicOf, restOf, tabsFor, visibleIn };
+  return { UNIVERSITIES, TOPICS, ARTICLE_TOOL_MAX, TOPIC_MIN, detect, plan, topicOf, restOf, tabsFor, visibleIn };
 });
