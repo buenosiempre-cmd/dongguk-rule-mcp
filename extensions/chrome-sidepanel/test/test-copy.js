@@ -179,4 +179,31 @@ check('패널 화면: 조문·카드 복사 단추가 글자와 HTML을 함께 �
   assert.deepEqual(manifest.permissions, ['sidePanel', 'contextMenus', 'storage']);
 });
 
+check('단추 줄: 링크와 단추가 같은 모양·같은 높이로 가운데 맞춰지고, 조문 복사는 제목 오른쪽 작은 단추다', () => {
+  const dir = path.join(__dirname, '..');
+  const css = fs.readFileSync(path.join(dir, 'sidepanel.css'), 'utf8');
+  const rule = selector => {
+    const at = css.indexOf(`${selector} {`);
+    assert.ok(at >= 0, selector);
+    return css.slice(at, css.indexOf('}', at));
+  };
+  const row = rule('.actions');
+  assert.match(row, /display: flex/);
+  assert.match(row, /flex-wrap: wrap/);
+  assert.match(row, /align-items: center/);
+  assert.match(row, /gap: 8px/);
+  // 링크(a)와 단추(.ghost)가 한 규칙을 함께 쓴다: 테두리, 안쪽 여백, 최소 높이, 줄 높이.
+  const shared = rule('.actions a, .ghost');
+  for (const part of ['display: inline-flex', 'align-items: center', 'min-height: 32px', 'padding: 6px 10px', 'border: 1px solid var(--line)', 'line-height: 1.2', 'box-sizing: border-box']) {
+    assert.ok(shared.includes(part), part);
+  }
+  assert.match(rule('.article-head'), /justify-content: space-between/);
+  assert.match(rule('.ghost.small'), /min-height: 26px/);
+  const panel = fs.readFileSync(path.join(dir, 'sidepanel.js'), 'utf8');
+  // 조문 복사는 조문 머리(.article-head)에 작은 단추로 들어가고, 조문 아래 단추 줄에는 넣지 않는다.
+  assert.match(panel, /head\.appendChild\(copyButton\('조문 복사', build, true\)\)/);
+  assert.equal((panel.match(/actions\.appendChild\(copyButton\('조문 복사'/g) || []).length, 1); // 자주 묻는 질문 카드의 아래 줄 하나뿐
+  assert.equal((panel.match(/copyButton\('카드 전체 복사'/g) || []).length, 2);
+});
+
 console.log(`Extension copy: ${passed} passed`);

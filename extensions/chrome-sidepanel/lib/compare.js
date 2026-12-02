@@ -144,5 +144,25 @@
     return { tool: 'compare_university_topic', args };
   }
 
-  return { UNIVERSITIES, TOPICS, ARTICLE_TOOL_MAX, detect, plan, topicOf, restOf };
+  // The tabs over a comparison: the whole list first, then one per university.
+  function tabsFor(schools) {
+    const list = Array.isArray(schools) ? schools : [];
+    return [{ key: 'all', label: '전체 목록' }, ...list.map(school => ({ key: school.key, label: String(school.name || school.key).replace(/학교$/, ''), state: school.state }))];
+  }
+
+  // Whether a part of the result is shown under a tab. Parts are kept on the
+  // page and only hidden, so an opened article stays opened when the tab
+  // changes. `part` is { kind, key }:
+  //   summary-all            the summary of every university
+  //   summary-school, back   one university's summary and the way back
+  //   school                 one university's card
+  //   own                    the ordinary search in Dongguk's rules
+  function visibleIn(tab, part) {
+    if (tab === 'all') return part.kind === 'summary-all' || part.kind === 'school' || part.kind === 'own';
+    if (part.kind === 'summary-all') return false;
+    if (part.kind === 'own') return tab === 'dongguk';
+    return part.key === tab;
+  }
+
+  return { UNIVERSITIES, TOPICS, ARTICLE_TOOL_MAX, detect, plan, topicOf, restOf, tabsFor, visibleIn };
 });
