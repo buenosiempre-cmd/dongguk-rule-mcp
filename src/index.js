@@ -341,7 +341,7 @@ const resolvedHistories = new WeakMap();
 async function resolve(lawId, hid) {
   const h = toId(hid);
   const entries = await cached('history', String(lawId), TTL.history, ()=>getHistory(lawId));
-  if(!entries.length) throw new Error(`LAW_ID ${lawId}의 연혁을 찾을 수 없습니다. law_id가 올바른지 확인하세요.`);
+  if(!entries.length) throw Object.assign(new Error(`LAW_ID ${lawId}의 연혁을 찾을 수 없습니다. law_id가 올바른지 확인하세요.`),{code:'LAW_NOT_FOUND'});
   const l=h?entries.find(entry=>entry.historyId===h):entries[0];
   if(!l) throw Object.assign(new Error(`HISTORY_ID ${h}는 LAW_ID ${lawId}의 연혁에 없습니다.`),{code:'HISTORY_NOT_FOUND'});
   const selected = {historyId:l.historyId,revisedAt:l.revisedAt,
