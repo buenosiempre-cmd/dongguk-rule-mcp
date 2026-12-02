@@ -7,6 +7,7 @@ const faq = globalThis.DonggukRules.faq;
 const tables = globalThis.DonggukRules.table;
 const compare = globalThis.DonggukRules.compare;
 const copy = globalThis.DonggukRules.copy;
+const summary = globalThis.DonggukRules.summary;
 
 let faqPack = null;
 let faqLoading = null;
@@ -260,8 +261,8 @@ async function writeClipboard(bundle) {
   }
 }
 
-function copyButton(labelText, build) {
-  const button = el('button', 'ghost copy', labelText);
+function copyButton(labelText, build, small) {
+  const button = el('button', small ? 'ghost copy small' : 'ghost copy', labelText);
   button.type = 'button';
   button.setAttribute('aria-live', 'polite');
   let timer = 0;
@@ -278,21 +279,30 @@ function copyButton(labelText, build) {
   return button;
 }
 
+// An article's heading with its copy button at the top right of the article.
+function articleHead(heading, build) {
+  const head = el('div', 'article-head');
+  head.appendChild(el('h3', '', heading));
+  if (build) head.appendChild(copyButton('조문 복사', build, true));
+  return head;
+}
+
 // Returns a function that gives the block's current content, so the card's
 // own copy button can gather every article as it is shown.
 function renderArticle(parent, article, rule, source) {
   const block = el('section', 'article');
   const heading = [article.label, article.title ? `(${article.title})` : ''].filter(Boolean).join(' ');
-  block.appendChild(el('h3', '', heading || '일치 본문'));
+  const state = { full: null, open: false };
+  const current = () => shownPart(article, state);
+  block.appendChild(articleHead(heading || '일치 본문', () => copy.articleBundle(current(), source)));
   const excerpt = el('div', 'excerpt');
   renderProse(excerpt, article.text);
   block.appendChild(excerpt);
-  const state = { full: null, open: false };
-  const current = () => shownPart(article, state);
-  const actions = el('div', 'actions');
-  if (canExpand(rule, article.label)) actions.appendChild(expandButton(block, excerpt, rule, article.label, state));
-  actions.appendChild(copyButton('조문 복사', () => copy.articleBundle(current(), source)));
-  block.appendChild(actions);
+  if (canExpand(rule, article.label)) {
+    const actions = el('div', 'actions');
+    actions.appendChild(expandButton(block, excerpt, rule, article.label, state));
+    block.appendChild(actions);
+  }
   parent.appendChild(block);
   return current;
 }
@@ -317,11 +327,48 @@ function ruleCard(rule) {
   return card;
 }
 
-function renderRules(rules) {
+// The summary card: sentences cut out of the articles, each with its source.
+// `named` shows the group names (universities); one group alone needs none.
+function summaryCard(title, groups, named) {
+  const card = el('article', 'card summary');
+  card.appendChild(el('h2', '', '요약'));
+  card.appendChild(el('p', 'meta', '조문 원문에서 그대로 옮긴 문장입니다. 패널이 지어낸 문장은 없습니다.'));
+  for (const group of groups) {
+    if (named && group.name) card.appendChild(el('h3', '', group.name));
+    if (!group.lines.length) {
+      card.appendChild(el('p', 'none', summary.NONE));
+      continue;
+    }
+    const list = el('ul', 'summary-lines');
+    for (const line of group.lines) {
+      const item = el('li');
+      item.appendChild(el('span', 'quote', line.text));
+      item.appendChild(el('span', 'source', line.source));
+      list.appendChild(item);
+    }
+    card.appendChild(list);
+  }
+  const actions = el('div', 'actions');
+  actions.appendChild(copyButton('요약 복사', () => summary.bundle(title, named ? groups : groups.map(group => ({ ...group, name: '' })))));
+  card.appendChild(actions);
+  return card;
+}
+
+// Articles of Dongguk's rules as one source for the summary.
+function ownItems(rules) {
+  return rules.flatMap(rule => rule.articles.map(article => ({ ruleName: rule.title, label: article.label, text: article.text })));
+}
+
+function renderRules(rules, queryText) {
   viewEl.replaceChildren();
   if (!rules.length) {
     viewEl.appendChild(el('p', 'hint', '보여 줄 규정이 없습니다. 검색어를 더 짧게 바꿔 보세요.'));
     return;
+  }
+  if (queryText) {
+    const known = compare.topicOf(queryText);
+    const digest = summary.summarize([{ key: 'dongguk', name: '동국대학교', items: ownItems(rules) }], queryText, known ? known.words : []);
+    viewEl.appendChild(summaryCard(`요약 — ${queryText}`, digest.groups, false));
   }
   rules.forEach(rule => viewEl.appendChild(ruleCard(rule)));
 }
@@ -370,14 +417,15 @@ function schoolCard(school) {
   for (const item of school.items) {
     const block = el('section', 'article');
     const heading = [item.label, item.title ? `(${item.title})` : ''].filter(Boolean).join(' ');
-    block.appendChild(el('h3', '', heading || '근거 조문'));
+    block.appendChild(articleHead(heading || '근거 조문', item.text ? () => copy.articleBundle(item, { school: school.name, ruleName: school.ruleName }) : null));
     if (item.ruleName && item.ruleName !== school.ruleName) block.appendChild(el('p', 'meta', item.ruleName));
     if (item.text) renderProse(block, item.text);
     if (!oneRule && datesOf(item)) block.appendChild(el('p', 'meta', datesOf(item)));
-    const actions = el('div', 'actions');
-    if (!oneRule && item.url) actions.appendChild(sourceLink('원문 열기', item.url));
-    if (item.text) actions.appendChild(copyButton('조문 복사', () => copy.articleBundle(item, { school: school.name, ruleName: school.ruleName })));
-    if (actions.childElementCount) block.appendChild(actions);
+    if (!oneRule && item.url) {
+      const actions = el('div', 'actions');
+      actions.appendChild(sourceLink('원문 열기', item.url));
+      block.appendChild(actions);
+    }
     card.appendChild(block);
   }
   if (school.appendixRows.length) {
@@ -421,30 +469,70 @@ function schoolCard(school) {
   return card;
 }
 
-// Universities first, then what the ordinary search finds in Dongguk's rules.
-function renderComparison(comparison, own) {
+// A comparison. The whole list shows every university and then what the
+// ordinary search finds in Dongguk's rules. A tab shows one university alone.
+// Every part stays on the page and is only hidden, so changing the tab needs
+// no new search, and an opened article stays opened.
+function renderComparison(comparison, own, queryText, rest) {
   viewEl.replaceChildren();
   viewEl.appendChild(el('p', 'hint', '대학마다 규정에서 주제에 맞는 조문을 그대로 옮겼습니다. 나란히 있다고 같은 기준이라는 뜻은 아닙니다. 금액과 별표는 각 대학 원문에서 확인하세요.'));
-  // The result is long in a narrow panel: one button per university jumps to its card.
-  const jump = el('nav', 'jump');
-  jump.setAttribute('aria-label', '대학으로 이동');
-  const ownTitle = el('h2', 'section-title', '동국대 규정에서 찾은 조문');
-  const targets = comparison.schools.map(school => ({ label: school.name.replace(/학교$/, ''), state: school.state, node: schoolCard(school) }));
-  targets.push({ label: '동국대 조문 검색', state: 'found', node: ownTitle });
-  for (const target of targets) {
-    const button = el('button', `ghost${target.state === 'found' ? '' : ' muted'}`, target.label);
-    button.type = 'button';
-    button.addEventListener('click', () => target.node.scrollIntoView({ block: 'start', behavior: 'smooth' }));
-    jump.appendChild(button);
-  }
-  viewEl.appendChild(jump);
-  comparison.schools.forEach((school, index) => viewEl.appendChild(targets[index].node));
-  viewEl.appendChild(ownTitle);
+  const known = compare.TOPICS.find(entry => entry.topic === comparison.topic);
+  const digest = summary.summarize(
+    comparison.schools.map(school => ({ key: school.key, name: school.name, items: school.items })),
+    rest || comparison.topic,
+    known ? known.words : [],
+  );
+  const parts = [];
+  const add = (kind, key, node) => {
+    parts.push({ kind, key, node });
+    return node;
+  };
+  const tabs = el('nav', 'tabs');
+  tabs.setAttribute('role', 'tablist');
+  tabs.setAttribute('aria-label', '대학 선택');
+  viewEl.appendChild(tabs);
+  viewEl.appendChild(add('summary-all', '', summaryCard(`요약 — ${queryText}`, digest.groups, true)));
+  comparison.schools.forEach((school, index) => {
+    const back = el('button', 'ghost back', '← 전체 목록으로');
+    back.type = 'button';
+    back.addEventListener('click', () => select('all'));
+    const row = el('div', 'actions');
+    row.appendChild(back);
+    viewEl.appendChild(add('back', school.key, row));
+    viewEl.appendChild(add('summary-school', school.key, summaryCard(`${school.name} 요약 — ${queryText}`, [digest.groups[index]], false)));
+    viewEl.appendChild(add('school', school.key, schoolCard(school)));
+  });
+  viewEl.appendChild(add('own', 'dongguk', el('h2', 'section-title', '동국대 규정에서 찾은 조문')));
   if (own?.parsed?.ok && own.parsed.kind === 'lookup' && own.parsed.rules.length) {
-    own.parsed.rules.forEach(rule => viewEl.appendChild(ruleCard(rule)));
+    own.parsed.rules.forEach(rule => viewEl.appendChild(add('own', 'dongguk', ruleCard(rule))));
   } else {
-    viewEl.appendChild(el('p', 'hint', own?.parsed?.message || '동국대 규정 검색 결과를 함께 가져오지 못했습니다. 주제만 적어 다시 검색해 보세요.'));
+    viewEl.appendChild(add('own', 'dongguk', el('p', 'hint', own?.parsed?.message || '동국대 규정 검색 결과를 함께 가져오지 못했습니다. 주제만 적어 다시 검색해 보세요.')));
   }
+
+  let current = 'all';
+  let listScroll = 0;
+  const buttons = new Map();
+  function select(key) {
+    if (current === 'all' && key !== 'all') listScroll = window.scrollY;
+    current = key;
+    for (const part of parts) part.node.hidden = !compare.visibleIn(key, part);
+    for (const [tabKey, button] of buttons) {
+      button.classList.toggle('on', tabKey === key);
+      button.setAttribute('aria-selected', String(tabKey === key));
+    }
+    // Back in the list: where the reader was. In one university: its top.
+    if (key === 'all') window.scrollTo(0, listScroll);
+    else tabs.scrollIntoView({ block: 'start' });
+  }
+  for (const tab of compare.tabsFor(comparison.schools)) {
+    const button = el('button', `ghost tab${tab.state && tab.state !== 'found' ? ' muted' : ''}`, tab.label);
+    button.type = 'button';
+    button.setAttribute('role', 'tab');
+    button.addEventListener('click', () => select(tab.key));
+    buttons.set(tab.key, button);
+    tabs.appendChild(button);
+  }
+  select('all');
 }
 
 function describeError(status, parsed) {
@@ -601,7 +689,7 @@ async function runSearch(rawQuery, lawId, options = {}) {
   }
   const count = result.parsed.rules.reduce((sum, rule) => sum + rule.articles.length, 0);
   setStatus(count ? `조문 ${count}곳을 찾았습니다.` : '규정은 찾았으나 일치하는 조문 발췌가 없습니다.');
-  renderRules(result.parsed.rules);
+  renderRules(result.parsed.rules, normalized.text);
 }
 
 // A question that names other universities, or asks about "other
@@ -627,13 +715,13 @@ async function runComparison(queryText, wanted) {
   if (seq !== requestSeq) return;
   if (!result || !result.parsed.ok || result.parsed.kind !== 'comparison') {
     setStatus(result ? describeError(result.status, result.parsed) : '타대학 규정을 불러오지 못했습니다. 네트워크를 확인하고 다시 검색하세요.', true);
-    if (own?.parsed?.ok && own.parsed.kind === 'lookup') renderRules(own.parsed.rules);
+    if (own?.parsed?.ok && own.parsed.kind === 'lookup') renderRules(own.parsed.rules, wanted.rest || step.args.topic);
     return;
   }
   const schools = result.parsed.comparison.schools;
   const found = schools.filter(school => school.state === 'found').length;
   setStatus(`대학 ${schools.length}곳 가운데 ${found}곳에서 「${step.args.topic}」 규정을 찾았습니다.`);
-  renderComparison(result.parsed.comparison, own);
+  renderComparison(result.parsed.comparison, own, queryText, wanted.rest);
 }
 
 form.addEventListener('submit', event => {

@@ -141,9 +141,29 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .badge.none, .badge.unsupported { background: var(--paper); color: var(--muted); }
 .badge.failed { background: var(--warn-bg); color: var(--warn); }
 .section-title { margin: 8px 0 0; font-size: 14px; }
-.jump { display: flex; flex-wrap: wrap; gap: 6px; }
-.jump .ghost { padding: 4px 10px; font-size: 12px; }
-.jump .muted { color: var(--muted); }
+/* The tabs over a comparison stay at the top while a long card scrolls. */
+.tabs {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  background: var(--paper);
+}
+.tabs .ghost { min-height: 28px; padding: 4px 10px; font-size: 12px; }
+.tabs .muted { color: var(--muted); }
+.tabs .on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+#view > [hidden] { display: none; }
+
+/* The summary: sentences taken from the articles, each with its source. */
+.summary h3 { margin: 8px 0 4px; font-size: 13px; }
+.summary-lines { margin: 0 0 6px; padding-left: 18px; }
+.summary-lines li { margin: 0 0 6px; }
+.summary-lines .source { display: block; color: var(--muted); font-size: 12px; }
+.summary .none { margin: 0 0 6px; color: var(--muted); }
 
 /* A copy button, for a moment after it has copied. */
 .copy.done { color: var(--muted); }
@@ -177,20 +197,32 @@ td.filler, th.filler { background: var(--paper); }
 .table-note { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
 .cell-rows { margin: 0 0 8px; padding-left: 18px; font-size: 12px; }
 
-.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+/* A row of actions. A link and a button in it look the same and are the same
+   height, so they line up, also when the row wraps in a narrow panel. */
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 
 .actions a, .ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 32px;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
   color: var(--accent);
+  font: inherit;
   font-weight: 700;
+  line-height: 1.2;
   text-decoration: none;
 }
 
-.ghost {
-  border: 1px solid var(--line);
-  background: transparent;
-  border-radius: 8px;
-  padding: 6px 8px;
-}
+/* An article's heading, with its small copy button at the top right. */
+.article-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
+.article .article-head h3 { margin: 0; }
+.ghost.small { flex: none; min-height: 26px; padding: 2px 8px; font-size: 12px; }
 
 .faq-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 
