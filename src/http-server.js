@@ -130,6 +130,7 @@ function validateConfiguration(options = {}) {
     host, credentials, configuredAuth, endpointFactories, allowedOrigins,
     iconBaseUrl: publicBaseUrl(options.publicBaseUrl ?? process.env.DONGGUK_MCP_PUBLIC_BASE_URL),
     publicPage: typeof options.publicPage === 'string' ? options.publicPage : '',
+    privacyPage: typeof options.privacyPage === 'string' ? options.privacyPage : '',
     version: String(options.version || 'unknown'),
     maxConcurrent: integer(options.maxConcurrent, 8, 1, 256, 'maxConcurrent'),
     maxQueue: integer(options.maxQueue, 32, 0, 4096, 'maxQueue'),
@@ -366,6 +367,16 @@ function createHttpServer(options = {}) {
         'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
       });
       res.end(config.publicPage); return;
+    }
+    // 로그인 없이 읽는 고정 문서다. 기록·호출 제한을 거치지 않는다.
+    if (config.privacyPage && (pathname === '/privacy' || pathname === '/privacy/')) {
+      if (!['GET', 'HEAD'].includes(req.method)) { json(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' }); return; }
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+        'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      });
+      res.end(req.method === 'HEAD' ? undefined : config.privacyPage); return;
     }
     if (pathname === '/slides' || pathname === '/slides/') {
       if (!['GET', 'HEAD'].includes(req.method)) { json(res, 405, { error: 'Method not allowed' }, { Allow: 'GET, HEAD' }); return; }
