@@ -187,6 +187,7 @@ dongguk-rule-mcp --build-index
 - 색인이 8일을 넘기면 `search_rule_deep`은 공식 사이트 검색으로 돌아갑니다. `get_service_info`의 `fullTextIndex.stale`로 확인합니다. `lookup_dongguk_rule`은 오래된 색인도 후보를 찾는 데 쓰되 본문은 항상 현행 개정본을 다시 읽고, 결과에 색인 기준일과 "8일 초과"를 표시합니다.
 - stdio로 쓰는 개인 설치(Claude Code·Claude Desktop 등)에는 자동 갱신이 없습니다. launchd 또는 cron으로 `dongguk-rule-mcp --build-index`를 주 1~2회 실행합니다. 예: `~/Library/LaunchAgents/com.dongguk-rule-mcp.build-index.plist`에 `ProgramArguments`로 `node <설치경로>/src/index.js --build-index`, `StartCalendarInterval`로 `Weekday 1, Hour 6`를 두고 `launchctl bootstrap gui/$(id -u) <plist>`로 등록합니다. 서버가 쓰는 계정·`XDG_CACHE_HOME`과 같아야 하며, 색인은 공개 규정만 담으므로 로그인 쿠키는 필요하지 않습니다.
 - 본문 파서 변경 후에는 같은 계정·`XDG_CACHE_HOME`에서 `--build-index`를 실행하고 `/status`의 `fullTextIndex.available`·실패 규정 수를 확인합니다. 구 파서 색인은 검색과 동일 연혁 재사용에서 제외됩니다. [content-v4 계약·이행 절차](content-parser-repair.md)를 따르세요.
+- `lookup_dongguk_rule`은 색인이 현행 목록의 모든 개정본과 규정 페이지의 글 전체(조문 블록과 그 밖의 장 제목·머리말·부칙 `outside`)를 담고 있고, 검색어의 낱말이 어디에도 없으면 원문 전문검색(요청당 약 10초)을 보내지 않습니다. 생략한 검색어는 `NOT_FOUND` 응답의 `error.details.fullTextSkipped`에 적습니다. 색인이 없거나, 현행 목록에 색인에 없는 개정본이 있거나, 실패 규정이 있거나, `outside`가 없는 이전 색인이면 이전처럼 보냅니다. 이전 색인은 다음 `--build-index`(HTTP 서버는 시작 직후 갱신)가 규정 본문을 한 번 다시 읽어 채웁니다(본문 캐시 30일 안이면 원문 요청 없음). 별표·서식 파일(HWP) 안의 글은 색인에 없습니다. `search_rule_deep`의 `mode="live"`와 `search_rule`의 `full_text=true`는 항상 원문 사이트에 보냅니다.
 
 ### 의미검색 운영 (선택 기능)
 
