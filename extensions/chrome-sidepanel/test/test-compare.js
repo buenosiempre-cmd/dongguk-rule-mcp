@@ -269,8 +269,10 @@ check('규정 전문 응답: 이어 받을 쪽이 있을 때만 다음 인자를
   assert.equal(page({ hasMore: true, nextArguments: { law_id: 'x', cursor: 'abc' } }).fullText.next, null);
 });
 
-check('패널이 부를 수 있는 도구는 공개 규정 조회와 비교뿐이다', () => {
-  assert.deepEqual([...api.TOOLS].sort(), ['compare_university_rules', 'compare_university_topic', 'get_rule_content', 'get_rule_full_text', 'lookup_dongguk_rule', 'search_rule']);
+check('패널이 부를 수 있는 도구는 공개 규정 프로필의 도구뿐이다', () => {
+  // 16개 전체 목록은 test-intent.js가 서버의 tools/list와 맞춰 본다.
+  for (const name of ['lookup_dongguk_rule', 'search_rule', 'get_rule_content', 'get_rule_full_text', 'compare_university_topic', 'compare_university_rules']) assert.ok(api.TOOLS.has(name), name);
+  for (const name of ['review_finance_case', 'get_finance_context', 'get_finance_evidence', 'search_finance_handbook']) assert.equal(api.TOOLS.has(name), false, name);
   assert.deepEqual([...parse.PUBLIC_TOOLS].sort(), [...api.TOOLS].sort());
   assert.deepEqual(api.fullTextArguments({ lawId: 184, historyId: 3856 }), { law_id: 184, history_id: 3856, max_chars: 60000 });
   assert.deepEqual(api.fullTextArguments({ lawId: 184 }), { law_id: 184, max_chars: 60000 });

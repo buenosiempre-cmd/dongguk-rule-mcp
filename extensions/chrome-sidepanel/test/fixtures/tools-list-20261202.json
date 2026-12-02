@@ -1,0 +1,495 @@
+{
+ "source": "tools/list of the public rules profile, v0.15.24, 2026-12-02 (names, titles and argument types only)",
+ "tools": [
+  {
+   "name": "get_service_info",
+   "title": "동국 규정 MCP 서비스 정보",
+   "inputSchema": {
+    "type": "object",
+    "required": [],
+    "properties": {}
+   }
+  },
+  {
+   "name": "lookup_dongguk_rule",
+   "title": "동국 규정 통합 조회",
+   "inputSchema": {
+    "type": "object",
+    "required": [],
+    "properties": {
+     "law_id": {
+      "type": "number"
+     },
+     "query": {
+      "type": "string"
+     },
+     "keywords": {
+      "type": "string"
+     },
+     "rule_keyword": {
+      "type": "string"
+     },
+     "terms": {
+      "type": "string"
+     },
+     "campus": {
+      "type": "string",
+      "default": "all"
+     },
+     "max_rules": {
+      "type": "number",
+      "default": 1
+     },
+     "max_sections": {
+      "type": "number",
+      "default": 4
+     },
+     "max_chars": {
+      "type": "number",
+      "default": 12000
+     },
+     "include_history": {
+      "type": "boolean",
+      "default": false
+     }
+    }
+   }
+  },
+  {
+   "name": "search_rule",
+   "title": "규정 후보 검색",
+   "inputSchema": {
+    "type": "object",
+    "required": [
+     "keyword"
+    ],
+    "properties": {
+     "keyword": {
+      "type": "string"
+     },
+     "full_text": {
+      "type": "boolean",
+      "default": false
+     },
+     "limit": {
+      "type": "number",
+      "default": 10
+     },
+     "offset": {
+      "type": "number",
+      "default": 0
+     },
+     "campus": {
+      "type": "string",
+      "default": "all"
+     }
+    }
+   }
+  },
+  {
+   "name": "get_rule_content",
+   "title": "규정 조문 조회",
+   "inputSchema": {
+    "type": "object",
+    "required": [
+     "law_id"
+    ],
+    "properties": {
+     "law_id": {
+      "type": "number"
+     },
+     "history_id": {
+      "type": "number"
+     },
+     "article": {
+      "oneOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     },
+     "chapter": {
+      "type": "number"
+     },
+     "grep": {
+      "type": "string"
+     },
+     "head": {
+      "type": "number"
+     }
+    }
+   }
+  },
+  {
+   "name": "get_rule_full_text",
+   "title": "규정 전문 조회",
+   "inputSchema": {
+    "type": "object",
+    "required": [
+     "law_id"
+    ],
+    "properties": {
+     "law_id": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "history_id": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "max_chars": {
+      "type": "integer",
+      "minimum": 1000,
+      "maximum": 60000,
+      "default": 30000
+     },
+     "cursor": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  {
+   "name": "get_rule_toc",
+   "title": "규정 목차 조회",
+   "inputSchema": {
+    "type": "object",
+    "required": [
+     "law_id"
+    ],
+    "properties": {
+     "law_id": {
+      "type": "number"
+     },
+     "history_id": {
+      "type": "number"
+     }
+    }
+   }
+  },
+  {
+   "name": "list_rule_history",
+   "title": "규정 개정 연혁",
+   "inputSchema": {
+    "type": "object",
+    "required": [
+     "law_id"
+    ],
+    "properties": {
+     "law_id": {
+      "type": "number"
+     }
+    }
+   }
+  },
+  {
+   "name": "compare_rule_versions",
+   "title": "규정 개정본 비교",
+   "inputSchema": {
+    "type": "object",
+    "required": [
+     "law_id",
+     "from_history_id"
+    ],
+    "properties": {
+     "law_id": {
+      "type": "number"
+     },
+     "from_history_id": {
+      "type": "number"
+     },
+     "include_appendices": {
+      "type": "boolean",
+      "default": true
+     },
+     "to_history_id": {
+      "type": "number"
+     },
+     "article": {
+      "oneOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     },
+     "max_changes": {
+      "type": "number",
+      "default": 20
+     }
+    }
+   }
+  },
+  {
+   "name": "verify_rule_citations",
+   "title": "규정 인용 검증",
+   "inputSchema": {
+    "type": "object",
+    "required": [
+     "text"
+    ],
+    "properties": {
+     "text": {
+      "type": "string"
+     },
+     "campus": {
+      "type": "string",
+      "default": "all"
+     }
+    }
+   }
+  },
+  {
+   "name": "applicable_rule",
+   "title": "기준일 규정 조회",
+   "inputSchema": {
+    "type": "object",
+    "required": [
+     "date"
+    ],
+    "properties": {
+     "date": {
+      "type": "string"
+     },
+     "rule_keyword": {
+      "type": "string"
+     },
+     "law_id": {
+      "type": "number"
+     },
+     "article": {
+      "oneOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     },
+     "compare_with_current": {
+      "type": "boolean",
+      "default": true
+     },
+     "max_changes": {
+      "type": "number",
+      "default": 10
+     }
+    }
+   }
+  },
+  {
+   "name": "search_rule_deep",
+   "title": "여러 규정 전문 탐색",
+   "inputSchema": {
+    "type": "object",
+    "required": [
+     "query"
+    ],
+    "properties": {
+     "query": {
+      "type": "string"
+     },
+     "top": {
+      "type": "number",
+      "default": 3
+     },
+     "per_doc": {
+      "type": "number"
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "auto",
+       "index",
+       "live"
+      ],
+      "default": "auto"
+     }
+    }
+   }
+  },
+  {
+   "name": "compare_university_rules",
+   "title": "타대학 규정 조문 비교",
+   "inputSchema": {
+    "type": "object",
+    "required": [
+     "topic",
+     "universities"
+    ],
+    "properties": {
+     "topic": {
+      "type": "string"
+     },
+     "universities": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "max_articles": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5,
+      "default": 3
+     }
+    }
+   }
+  },
+  {
+   "name": "compare_university_topic",
+   "title": "타대학 주제 일괄 비교",
+   "inputSchema": {
+    "type": "object",
+    "required": [
+     "topic"
+    ],
+    "properties": {
+     "topic": {
+      "type": "string"
+     },
+     "universities": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "refresh": {
+      "type": "boolean",
+      "default": false
+     }
+    }
+   }
+  },
+  {
+   "name": "check_rule_updates",
+   "title": "규정 개정 여부 일괄 점검",
+   "inputSchema": {
+    "type": "object",
+    "required": [],
+    "properties": {
+     "law_ids": {
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "minimum": 1
+      }
+     },
+     "previous": {
+      "type": "object"
+     },
+     "since": {
+      "type": "string"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50,
+      "default": 50
+     }
+    }
+   }
+  },
+  {
+   "name": "get_rule_references",
+   "title": "규정 인용 관계 조회",
+   "inputSchema": {
+    "type": "object",
+    "required": [
+     "law_id"
+    ],
+    "properties": {
+     "law_id": {
+      "type": "number"
+     },
+     "article": {
+      "oneOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     },
+     "history_id": {
+      "type": "number"
+     },
+     "direction": {
+      "type": "string",
+      "enum": [
+       "outgoing",
+       "incoming",
+       "both"
+      ],
+      "default": "outgoing"
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50,
+      "default": 30
+     },
+     "include_law_text": {
+      "type": "boolean",
+      "default": false
+     }
+    }
+   }
+  },
+  {
+   "name": "get_rule_upper_laws",
+   "title": "규정의 상위법령 관계",
+   "inputSchema": {
+    "type": "object",
+    "required": [
+     "law_id"
+    ],
+    "properties": {
+     "law_id": {
+      "type": "number"
+     },
+     "article": {
+      "oneOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     },
+     "history_id": {
+      "type": "number"
+     },
+     "include_text": {
+      "type": "boolean",
+      "default": false
+     },
+     "include_candidates": {
+      "type": "boolean",
+      "default": true
+     },
+     "max_laws": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 12,
+      "default": 8
+     },
+     "law_offset": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 500,
+      "default": 0
+     }
+    }
+   }
+  }
+ ]
+}

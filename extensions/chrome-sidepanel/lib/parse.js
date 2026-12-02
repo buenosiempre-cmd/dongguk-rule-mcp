@@ -10,7 +10,19 @@
     root.DonggukRules.parse = api;
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
-  const PUBLIC_TOOLS = new Set(['lookup_dongguk_rule', 'search_rule', 'get_rule_content', 'get_rule_full_text', 'compare_university_topic', 'compare_university_rules']);
+  // The sixteen tools of the public rules profile. A result of any other tool
+  // (the finance profile's) is refused.
+  const PUBLIC_TOOLS = new Set([
+    'get_service_info', 'lookup_dongguk_rule', 'search_rule', 'get_rule_content', 'get_rule_full_text', 'get_rule_toc',
+    'list_rule_history', 'compare_rule_versions', 'verify_rule_citations', 'applicable_rule', 'search_rule_deep',
+    'compare_university_rules', 'compare_university_topic', 'check_rule_updates', 'get_rule_references', 'get_rule_upper_laws',
+  ]);
+  // Tools whose result lib/cards.js turns into a card, from the data as sent.
+  const CARD_TOOLS = new Set([
+    'get_service_info', 'get_rule_toc', 'list_rule_history', 'compare_rule_versions', 'verify_rule_citations',
+    'applicable_rule', 'search_rule_deep', 'check_rule_updates', 'get_rule_references', 'get_rule_upper_laws',
+  ]);
+  const RULE_VIEW = 'https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv';
   const COMPARISON_TOOLS = new Set(['compare_university_topic', 'compare_university_rules']);
   const RULE_URL = /^https:\/\/rule\.dongguk\.edu\/lmxsrv\/law\/lawFullView\.srv\?SEQ=\d+&SEQ_HISTORY=\d+$/;
 
@@ -27,6 +39,14 @@
 
   function ruleLink(url) {
     return RULE_URL.test(String(url || '')) ? String(url) : '';
+  }
+
+  // The official page of one revision of a rule, from the two numbers the
+  // server gives where it gives no address.
+  function ruleUrl(lawId, historyId) {
+    const law = positiveInt(lawId);
+    const history = positiveInt(historyId);
+    return law && history ? `${RULE_VIEW}?SEQ=${law}&SEQ_HISTORY=${history}` : '';
   }
 
   // A link to another university's site or to law.go.kr. The address comes
@@ -295,6 +315,7 @@
       return failure(error.code || 'ERROR', error.message || '조회에 실패했습니다.', { hint: error.hint || '', candidates });
     }
     const data = structured.data && typeof structured.data === 'object' ? structured.data : {};
+    if (CARD_TOOLS.has(structured.tool)) return { ok: true, kind: 'card', tool: structured.tool, data };
     if (COMPARISON_TOOLS.has(structured.tool)) return { ok: true, kind: 'comparison', comparison: parseComparison(structured.tool, data) };
     if (structured.tool === 'get_rule_full_text') return { ok: true, kind: 'fulltext', fullText: parseFullText(data) };
     if (structured.tool === 'lookup_dongguk_rule') {
@@ -303,7 +324,7 @@
     }
     if (structured.tool === 'search_rule') {
       const rules = Array.isArray(data.rules) ? data.rules.map(candidateOf).filter(Boolean) : [];
-      return { ok: true, kind: 'search', rules };
+      return { ok: true, kind: 'search', rules, tool: structured.tool, data };
     }
     const fromArticles = Array.isArray(data.articles) ? data.articles.map(articleOf).filter(Boolean) : [];
     return {
@@ -320,5 +341,5 @@
     };
   }
 
-  return { PUBLIC_TOOLS, parseRpcPayload, parseToolResult, splitExcerpt, ruleLink, externalLink, annexKey, annexRefs, annexSections, collapseSpacedTitle };
+  return { PUBLIC_TOOLS, CARD_TOOLS, parseRpcPayload, parseToolResult, splitExcerpt, articleOf, positiveInt, ruleLink, ruleUrl, externalLink, annexKey, annexRefs, annexSections, collapseSpacedTitle };
 });

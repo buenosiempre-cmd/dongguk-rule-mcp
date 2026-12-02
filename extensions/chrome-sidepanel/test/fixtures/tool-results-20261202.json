@@ -1,0 +1,1976 @@
+{
+ "upper_cited": {
+  "tool": "get_rule_upper_laws",
+  "ok": true,
+  "arguments": {
+   "law_id": 180
+  },
+  "data": {
+   "source": {
+    "lawId": 180,
+    "historyId": 3758,
+    "revisedAt": "2026.03.18",
+    "title": "재무회계규정",
+    "article": null,
+    "sourceUrl": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=180&SEQ_HISTORY=3758"
+   },
+   "legalCallBudget": {
+    "maxCalls": 32,
+    "upstreamCalls": 0,
+    "nameVerificationMaxCalls": 8
+   },
+   "lookup": {
+    "status": "retrieved"
+   },
+   "laws": [
+    {
+     "lawName": "사립학교법",
+     "relation": "cited",
+     "nameStatus": "law_name",
+     "nameGuessed": false,
+     "articles": [
+      {
+       "article": "제32조의2",
+       "status": "found",
+       "versionCheck": "matches_listing",
+       "source": {
+        "provider": "Korean Law MCP",
+        "tool": "get_law_text",
+        "lawName": "사립학교법",
+        "mst": "290777",
+        "arguments": {
+         "mst": "290777",
+         "efYd": "20261002",
+         "jo": "제32조의2"
+        },
+        "bodyEffectiveAt": "2026-10-02",
+        "retrievedAt": "2026-11-28T07:27:38.414Z",
+        "url": "https://www.law.go.kr/법령/%EC%82%AC%EB%A6%BD%ED%95%99%EA%B5%90%EB%B2%95"
+       },
+       "title": "적립금",
+       "amendedDates": [
+        "2013-01-23",
+        "2013-03-23",
+        "2016-12-27",
+        "2017-11-28",
+        "2020-10-20",
+        "2024-01-09",
+        "2024-02-27"
+       ],
+       "lastAmendedAt": "2024-02-27",
+       "truncated": false,
+       "ruleArticleAnnotatedAt": "2018-11-12"
+      }
+     ],
+     "citedBy": [
+      {
+       "ruleBlockId": "rule-block-6",
+       "ruleArticle": "제7조",
+       "lawArticle": "제32조의2",
+       "paragraph": "제3항",
+       "citationText": "…되도록 필요한 액면으로 분할하여 금융기관에 예치하고 사립학교법 제32조의2 제3항에 따른 기금의 경우에는 기금운용심의회의 심의를 거쳐서 관리·운용한다.(…",
+       "resolutionStatus": "name_heuristic",
+       "ruleArticleAnnotatedAt": "2018-11-12"
+      }
+     ],
+     "identity": {
+      "status": "current",
+      "name": "사립학교법",
+      "lawId": "000888",
+      "mst": "290777",
+      "kind": "법률",
+      "promulgatedAt": "2026-08-04",
+      "effectiveAt": "2026-10-02",
+      "url": "https://www.law.go.kr/법령/%EC%82%AC%EB%A6%BD%ED%95%99%EA%B5%90%EB%B2%95",
+      "retrievedAt": "2026-12-02T04:45:29.363Z",
+      "pendingAmendments": []
+     },
+     "signals": [
+      {
+       "code": "LAW_EFFECTIVE_AFTER_RULE",
+       "level": "info",
+       "message": "법령 현행본 시행일(2026-10-02)이 규정 개정일(2026-03-18)보다 늦습니다. 규정 개정 뒤 법령이 바뀌었습니다."
+      },
+      {
+       "code": "ARTICLE_AMENDED_AFTER_RULE",
+       "level": "check",
+       "message": "제32조의2의 최근 개정 표시(2024-02-27 공포)가 인용한 규정 조문의 개정 표시일(2018-11-12)보다 늦습니다."
+      }
+     ]
+    },
+    {
+     "lawName": "사학기관 재무회계 규칙에 대한 특례규칙",
+     "relation": "cited",
+     "nameStatus": "candidate_name",
+     "nameGuessed": false,
+     "articles": [],
+     "citedBy": [
+      {
+       "ruleBlockId": "rule-block-8",
+       "ruleArticle": "제9조",
+       "lawArticle": null,
+       "citationText": "회계는 「사학기관 재무회계 규칙에 대한 특례규칙」에 따른 복식부기 방법에 따른다.(2026.3.18. 개정)",
+       "resolutionStatus": "not_in_current_catalog",
+       "ruleArticleAnnotatedAt": "2026-03-18"
+      },
+      {
+       "ruleBlockId": "rule-block-55",
+       "ruleArticle": "제56조",
+       "lawArticle": null,
+       "citationText": "…류 8. 그 밖에 「사학기관 재무ㆍ회계 규칙」 및 「사학기관 재무ㆍ회계 규칙에 대한 특례규칙」에서 정하는 서류 중에서 학교에 해당하는 서류 [2026.3.18. 본조…",
+       "resolutionStatus": "not_in_current_catalog",
+       "ruleArticleAnnotatedAt": "2026-03-18"
+      },
+      {
+       "ruleBlockId": "rule-block-56",
+       "ruleArticle": "제57조",
+       "lawArticle": null,
+       "citationText": "각종 장부와 서식은 「사학기관 재무ㆍ회계 규칙」 및 「사학기관 재무ㆍ회계 규칙에 대한 특례규칙」에서 정하는 서식 중에서 학교에 해당하는 서식에 따른다. 다만, 이에 규…",
+       "resolutionStatus": "not_in_current_catalog",
+       "ruleArticleAnnotatedAt": "2026-03-18"
+      }
+     ],
+     "identity": {
+      "status": "current",
+      "name": "사학기관 재무ㆍ회계 규칙에 대한 특례규칙",
+      "lawId": "007333",
+      "mst": "251375",
+      "kind": "교육부령",
+      "promulgatedAt": "2023-05-31",
+      "effectiveAt": "2023-06-01",
+      "url": "https://www.law.go.kr/법령/%EC%82%AC%ED%95%99%EA%B8%B0%EA%B4%80%20%EC%9E%AC%EB%AC%B4%E3%86%8D%ED%9A%8C%EA%B3%84%20%EA%B7%9C%EC%B9%99%EC%97%90%20%EB%8C%80%ED%95%9C%20%ED%8A%B9%EB%A1%80%EA%B7%9C%EC%B9%99",
+      "retrievedAt": "2026-12-02T04:45:29.766Z",
+      "pendingAmendments": []
+     },
+     "signals": []
+    },
+    {
+     "lawName": "지가공시 및 토지 등의 평가에 관한 법률",
+     "relation": "cited",
+     "nameStatus": "law_name",
+     "nameGuessed": false,
+     "articles": [
+      {
+       "article": "제4조",
+       "status": "found",
+       "versionCheck": "matches_listing",
+       "source": {
+        "provider": "Korean Law MCP",
+        "tool": "get_law_text",
+        "lawName": "부동산 가격공시에 관한 법률",
+        "mst": "219361",
+        "arguments": {
+         "mst": "219361",
+         "efYd": "20201210",
+         "jo": "제4조"
+        },
+        "bodyEffectiveAt": "2020-12-10",
+        "retrievedAt": "2026-11-28T07:27:40.356Z",
+        "url": "https://www.law.go.kr/법령/%EB%B6%80%EB%8F%99%EC%82%B0%20%EA%B0%80%EA%B2%A9%EA%B3%B5%EC%8B%9C%EC%97%90%20%EA%B4%80%ED%95%9C%20%EB%B2%95%EB%A5%A0"
+       },
+       "title": "표준지공시지가의 조사협조",
+       "amendedDates": [
+        "2020-06-09"
+       ],
+       "lastAmendedAt": "2020-06-09",
+       "truncated": false,
+       "ruleArticleAnnotatedAt": "2026-03-18"
+      },
+      {
+       "article": "제10조",
+       "status": "found",
+       "versionCheck": "matches_listing",
+       "source": {
+        "provider": "Korean Law MCP",
+        "tool": "get_law_text",
+        "lawName": "부동산 가격공시에 관한 법률",
+        "mst": "219361",
+        "arguments": {
+         "mst": "219361",
+         "efYd": "20201210",
+         "jo": "제10조"
+        },
+        "bodyEffectiveAt": "2020-12-10",
+        "retrievedAt": "2026-11-28T07:27:40.648Z",
+        "url": "https://www.law.go.kr/법령/%EB%B6%80%EB%8F%99%EC%82%B0%20%EA%B0%80%EA%B2%A9%EA%B3%B5%EC%8B%9C%EC%97%90%20%EA%B4%80%ED%95%9C%20%EB%B2%95%EB%A5%A0"
+       },
+       "title": "개별공시지가의 결정ㆍ공시 등",
+       "amendedDates": [
+        "2020-04-07"
+       ],
+       "lastAmendedAt": "2020-04-07",
+       "truncated": false,
+       "ruleArticleAnnotatedAt": "2026-03-18"
+      }
+     ],
+     "citedBy": [
+      {
+       "ruleBlockId": "rule-block-28",
+       "ruleArticle": "제29조",
+       "lawArticle": null,
+       "citationText": "…나 증여받은 때의 시가로 평가한다. ③ 제2항의 시가는『지가공시 및 토지 등의 평가에 관한 법률』에 의한 감정평가액에 의함을 원칙으로 하되, 토지의 경우에는 동법 제4조…",
+       "resolutionStatus": "quoted_name",
+       "ruleArticleAnnotatedAt": "2026-03-18"
+      },
+      {
+       "ruleBlockId": "rule-block-28",
+       "ruleArticle": "제29조",
+       "lawArticle": "제4조",
+       "citationText": "…감정평가액에 의함을 원칙으로 하되, 토지의 경우에는 동법 제4조의 규정에 의한 당해토지의 공시지가(당해토지의 공시지가가 없는 경우에는…",
+       "resolutionStatus": "anaphora",
+       "ruleArticleAnnotatedAt": "2026-03-18"
+      },
+      {
+       "ruleBlockId": "rule-block-28",
+       "ruleArticle": "제29조",
+       "lawArticle": "제10조",
+       "citationText": "…해토지의 공시지가(당해토지의 공시지가가 없는 경우에는 동법 제10조의 규정에 의하여 산정한 개별토지의 가격)에 의할 수 있다.(2004.1…",
+       "resolutionStatus": "anaphora",
+       "ruleArticleAnnotatedAt": "2026-03-18"
+      }
+     ],
+     "identity": {
+      "status": "renamed",
+      "name": "부동산 가격공시에 관한 법률",
+      "lawId": "001827",
+      "mst": "219361",
+      "kind": "법률",
+      "promulgatedAt": "2020-06-09",
+      "effectiveAt": "2020-12-10",
+      "url": "https://www.law.go.kr/법령/%EB%B6%80%EB%8F%99%EC%82%B0%20%EA%B0%80%EA%B2%A9%EA%B3%B5%EC%8B%9C%EC%97%90%20%EA%B4%80%ED%95%9C%20%EB%B2%95%EB%A5%A0",
+      "retrievedAt": "2026-12-02T04:45:30.310Z",
+      "renamedFrom": "지가공시및토지등의평가에관한법률",
+      "pendingAmendments": []
+     },
+     "signals": [
+      {
+       "code": "LAW_RENAMED",
+       "level": "review",
+       "message": "규정이 옛 법령명 「지가공시및토지등의평가에관한법률」을 인용합니다. 현행 제명은 「부동산 가격공시에 관한 법률」입니다. 제명이 바뀌면서 조문 번호가 달라졌을 수 있습니다."
+      },
+      {
+       "code": "ARTICLE_NUMBER_UNVERIFIED",
+       "level": "review",
+       "message": "제4조는 현행 「부동산 가격공시에 관한 법률」의 같은 번호 조문입니다. 옛 법령에서 인용한 조문과 같은 내용인지 확인하세요."
+      },
+      {
+       "code": "ARTICLE_NUMBER_UNVERIFIED",
+       "level": "review",
+       "message": "제10조는 현행 「부동산 가격공시에 관한 법률」의 같은 번호 조문입니다. 옛 법령에서 인용한 조문과 같은 내용인지 확인하세요."
+      }
+     ]
+    },
+    {
+     "lawName": "자산재평가법",
+     "relation": "cited",
+     "nameStatus": "law_name",
+     "nameGuessed": false,
+     "articles": [],
+     "citedBy": [
+      {
+       "ruleBlockId": "rule-block-29",
+       "ruleArticle": "제30조",
+       "lawArticle": null,
+       "citationText": "…재평가방법 및 재평가차액 등의 회계처리에 관한 사항은 「자산재평가법」의 규정을 준용하되, 토지는 제29조제3항에 따른 공시지가 또는 개별토지…",
+       "resolutionStatus": "quoted_name",
+       "ruleArticleAnnotatedAt": "2026-03-18"
+      }
+     ],
+     "identity": {
+      "status": "current",
+      "name": "자산재평가법",
+      "lawId": "001728",
+      "mst": "210340",
+      "kind": "법률",
+      "promulgatedAt": "2019-08-27",
+      "effectiveAt": "2020-08-28",
+      "url": "https://www.law.go.kr/법령/%EC%9E%90%EC%82%B0%EC%9E%AC%ED%8F%89%EA%B0%80%EB%B2%95",
+      "retrievedAt": "2026-12-02T04:45:30.565Z",
+      "pendingAmendments": []
+     },
+     "signals": []
+    },
+    {
+     "lawName": "국가를 당사자로 하는 계약에 관한 법률 시행령",
+     "relation": "cited",
+     "nameStatus": "law_name",
+     "nameGuessed": false,
+     "articles": [
+      {
+       "article": "제26조",
+       "status": "found",
+       "versionCheck": "matches_listing",
+       "source": {
+        "provider": "Korean Law MCP",
+        "tool": "get_law_text",
+        "lawName": "국가를 당사자로 하는 계약에 관한 법률 시행령",
+        "mst": "285893",
+        "arguments": {
+         "mst": "285893",
+         "efYd": "20260603",
+         "jo": "제26조"
+        },
+        "bodyEffectiveAt": "2026-06-03",
+        "retrievedAt": "2026-11-28T07:27:41.408Z",
+        "url": "https://www.law.go.kr/법령/%EA%B5%AD%EA%B0%80%EB%A5%BC%20%EB%8B%B9%EC%82%AC%EC%9E%90%EB%A1%9C%20%ED%95%98%EB%8A%94%20%EA%B3%84%EC%95%BD%EC%97%90%20%EA%B4%80%ED%95%9C%20%EB%B2%95%EB%A5%A0%20%EC%8B%9C%ED%96%89%EB%A0%B9"
+       },
+       "title": "수의계약에 의할 수 있는 경우",
+       "amendedDates": [
+        "1996-12-31",
+        "1998-02-02",
+        "2006-05-25",
+        "2010-07-21",
+        "2011-10-28",
+        "2011-11-23",
+        "2012-05-14",
+        "2013-12-30",
+        "2014-05-22",
+        "2015-12-31",
+        "2018-12-04",
+        "2019-09-17",
+        "2020-05-01",
+        "2020-09-29",
+        "2020-12-08",
+        "2021-02-02",
+        "2021-07-06",
+        "2023-01-03",
+        "2023-04-11",
+        "2023-11-16",
+        "2024-05-07",
+        "2024-12-24",
+        "2025-12-30",
+        "2026-05-12",
+        "2026-05-19"
+       ],
+       "lastAmendedAt": "2026-05-19",
+       "truncated": true,
+       "ruleArticleAnnotatedAt": "2026-03-18"
+      },
+      {
+       "article": "제23조",
+       "status": "found",
+       "versionCheck": "matches_listing",
+       "source": {
+        "provider": "Korean Law MCP",
+        "tool": "get_law_text",
+        "lawName": "국가를 당사자로 하는 계약에 관한 법률 시행령",
+        "mst": "285893",
+        "arguments": {
+         "mst": "285893",
+         "efYd": "20260603",
+         "jo": "제23조"
+        },
+        "bodyEffectiveAt": "2026-06-03",
+        "retrievedAt": "2026-11-28T07:27:41.718Z",
+        "url": "https://www.law.go.kr/법령/%EA%B5%AD%EA%B0%80%EB%A5%BC%20%EB%8B%B9%EC%82%AC%EC%9E%90%EB%A1%9C%20%ED%95%98%EB%8A%94%20%EA%B3%84%EC%95%BD%EC%97%90%20%EA%B4%80%ED%95%9C%20%EB%B2%95%EB%A5%A0%20%EC%8B%9C%ED%96%89%EB%A0%B9"
+       },
+       "title": "지명경쟁입찰에 의할 계약",
+       "amendedDates": [
+        "1998-02-02",
+        "1999-09-09",
+        "2000-12-27",
+        "2003-12-11",
+        "2005-09-08",
+        "2007-10-10",
+        "2008-05-21",
+        "2009-05-06",
+        "2009-11-20",
+        "2011-10-28",
+        "2017-01-26",
+        "2017-07-26",
+        "2018-03-06",
+        "2018-12-04",
+        "2023-11-16",
+        "2024-12-24"
+       ],
+       "lastAmendedAt": "2024-12-24",
+       "truncated": false,
+       "ruleArticleAnnotatedAt": "2026-03-18"
+      }
+     ],
+     "citedBy": [
+      {
+       "ruleBlockId": "rule-block-44",
+       "ruleArticle": "제45조",
+       "lawArticle": "제26조",
+       "paragraph": "제1항",
+       "citationText": "① 예정가격이 「국가를 당사자로 하는 계약에 관한 법률 시행령」(이하 \" 시행령\"이라 한다) 제26조제1항제5호에 따른 금액을 초과하는 공사·제조·구매·용역 기타 계약의 체결에 있어서…",
+       "resolutionStatus": "quoted_name",
+       "ruleArticleAnnotatedAt": "2026-03-18"
+      },
+      {
+       "ruleBlockId": "rule-block-44",
+       "ruleArticle": "제45조",
+       "lawArticle": "제23조",
+       "paragraph": "제1항",
+       "citationText": "…의 체결에 있어서는 일반경쟁 입찰에 따라야 한다. ② 시행령 제23조제1항제1호·제6호·제9호 또는 제10호에 해당하거나 동조 제3항에 따라 수의계약으…",
+       "resolutionStatus": "defined_abbreviation",
+       "ruleArticleAnnotatedAt": "2026-03-18"
+      }
+     ],
+     "identity": {
+      "status": "current",
+      "name": "국가를 당사자로 하는 계약에 관한 법률 시행령",
+      "lawId": "002652",
+      "mst": "285893",
+      "kind": "대통령령",
+      "promulgatedAt": "2026-05-19",
+      "effectiveAt": "2026-06-03",
+      "url": "https://www.law.go.kr/법령/%EA%B5%AD%EA%B0%80%EB%A5%BC%20%EB%8B%B9%EC%82%AC%EC%9E%90%EB%A1%9C%20%ED%95%98%EB%8A%94%20%EA%B3%84%EC%95%BD%EC%97%90%20%EA%B4%80%ED%95%9C%20%EB%B2%95%EB%A5%A0%20%EC%8B%9C%ED%96%89%EB%A0%B9",
+      "retrievedAt": "2026-12-02T04:45:30.807Z",
+      "pendingAmendments": []
+     },
+     "signals": [
+      {
+       "code": "LAW_EFFECTIVE_AFTER_RULE",
+       "level": "info",
+       "message": "법령 현행본 시행일(2026-06-03)이 규정 개정일(2026-03-18)보다 늦습니다. 규정 개정 뒤 법령이 바뀌었습니다."
+      },
+      {
+       "code": "ARTICLE_AMENDED_AFTER_RULE",
+       "level": "check",
+       "message": "제26조의 최근 개정 표시(2026-05-19 공포)가 인용한 규정 조문의 개정 표시일(2026-03-18)보다 늦습니다."
+      }
+     ]
+    },
+    {
+     "lawName": "사학기관 재무ㆍ회계 규칙",
+     "relation": "cited",
+     "nameStatus": "candidate_name",
+     "nameGuessed": false,
+     "articles": [],
+     "citedBy": [
+      {
+       "ruleBlockId": "rule-block-55",
+       "ruleArticle": "제56조",
+       "lawArticle": null,
+       "citationText": "…7. 금융기관과의 거래실적 입증서류 8. 그 밖에 「사학기관 재무ㆍ회계 규칙」 및 「사학기관 재무ㆍ회계 규칙에 대한 특례규칙」에서 정하는 서류 중에서…",
+       "resolutionStatus": "not_in_current_catalog",
+       "ruleArticleAnnotatedAt": "2026-03-18"
+      },
+      {
+       "ruleBlockId": "rule-block-56",
+       "ruleArticle": "제57조",
+       "lawArticle": null,
+       "citationText": "각종 장부와 서식은 「사학기관 재무ㆍ회계 규칙」 및 「사학기관 재무ㆍ회계 규칙에 대한 특례규칙」에서 정하는 서식 중에서…",
+       "resolutionStatus": "not_in_current_catalog",
+       "ruleArticleAnnotatedAt": "2026-03-18"
+      }
+     ],
+     "identity": {
+      "status": "current",
+      "name": "사학기관 재무ㆍ회계 규칙",
+      "lawId": "007332",
+      "mst": "270757",
+      "kind": "교육부령",
+      "promulgatedAt": "2025-04-18",
+      "effectiveAt": "2025-07-19",
+      "url": "https://www.law.go.kr/법령/%EC%82%AC%ED%95%99%EA%B8%B0%EA%B4%80%20%EC%9E%AC%EB%AC%B4%E3%86%8D%ED%9A%8C%EA%B3%84%20%EA%B7%9C%EC%B9%99",
+      "retrievedAt": "2026-12-02T04:45:30.987Z",
+      "pendingAmendments": []
+     },
+     "signals": []
+    }
+   ],
+   "omitted": [],
+   "page": {
+    "offset": 0,
+    "returned": 6,
+    "total": 6,
+    "nextOffset": null
+   },
+   "counts": {
+    "cited": 6,
+    "topicCandidates": 0,
+    "review": 3,
+    "check": 2,
+    "omitted": 0
+   },
+   "limits": {
+    "maxLaws": 8,
+    "maxArticles": 8,
+    "maxTextChars": 3000,
+    "totalTimeoutMs": 40000
+   },
+   "ruleRevisedAt": "2026-03-18",
+   "comparison": {
+    "requested": false,
+    "status": "not_requested",
+    "scope": "html_citing_blocks_vs_current_law_articles",
+    "ruleArticles": [],
+    "pairs": [],
+    "omittedPairs": 0,
+    "incompleteReasons": [],
+    "limits": {
+     "maxPairs": 24,
+     "maxRuleChars": 6000,
+     "maxTotalRuleChars": 24000
+    }
+   },
+   "caveat": "점검 신호는 규정을 다시 볼 지점입니다. 법령과 규정의 충돌이나 적용 여부를 판정한 것이 아닙니다. 조문 개정 표시는 공포일 기준이고, 시행일·부칙·경과조치는 법령 원문에서 확인해야 합니다. 주제 후보는 규정 제목으로 고른 목록이며 근거 법령으로 확정된 것이 아닙니다.",
+   "applicability": "requires_review",
+   "coverage": {
+    "scope": "whole_rule",
+    "catalogAvailable": true,
+    "citationBasis": "explicit_names_only"
+   },
+   "textCoverage": {
+    "requested": false,
+    "status": "not_requested",
+    "truncatedArticles": [],
+    "missingArticles": []
+   },
+   "evidenceStatus": "retrieved",
+   "incompleteReasons": [],
+   "returnedAt": "2026-12-02T05:05:01.244Z"
+  }
+ },
+ "upper_none": {
+  "tool": "get_rule_upper_laws",
+  "ok": true,
+  "arguments": {
+   "law_id": 184
+  },
+  "data": {
+   "source": {
+    "lawId": 184,
+    "historyId": 3856,
+    "revisedAt": "2026.03.13",
+    "title": "여비규정",
+    "article": null,
+    "sourceUrl": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=184&SEQ_HISTORY=3856"
+   },
+   "legalCallBudget": {
+    "maxCalls": 32,
+    "upstreamCalls": 0,
+    "nameVerificationMaxCalls": 8
+   },
+   "lookup": {
+    "status": "retrieved"
+   },
+   "laws": [
+    {
+     "lawName": "소득세법",
+     "relation": "topic_candidate",
+     "nameStatus": "law_name",
+     "nameGuessed": false,
+     "topics": [
+      "여비·출장"
+     ],
+     "articles": [],
+     "citedBy": [],
+     "identity": {
+      "status": "current",
+      "name": "소득세법",
+      "lawId": "001565",
+      "mst": "280405",
+      "kind": "법률",
+      "promulgatedAt": "2025-12-23",
+      "effectiveAt": "2026-07-01",
+      "url": "https://www.law.go.kr/법령/%EC%86%8C%EB%93%9D%EC%84%B8%EB%B2%95",
+      "retrievedAt": "2026-12-02T04:54:12.134Z",
+      "pendingAmendments": []
+     },
+     "signals": []
+    },
+    {
+     "lawName": "소득세법 시행령",
+     "relation": "topic_candidate",
+     "nameStatus": "law_name",
+     "nameGuessed": false,
+     "topics": [
+      "여비·출장"
+     ],
+     "articles": [],
+     "citedBy": [],
+     "identity": {
+      "status": "current",
+      "name": "소득세법 시행령",
+      "lawId": "003956",
+      "mst": "290841",
+      "kind": "대통령령",
+      "promulgatedAt": "2026-09-30",
+      "effectiveAt": "2026-10-01",
+      "url": "https://www.law.go.kr/법령/%EC%86%8C%EB%93%9D%EC%84%B8%EB%B2%95%20%EC%8B%9C%ED%96%89%EB%A0%B9",
+      "retrievedAt": "2026-12-02T04:54:12.324Z",
+      "pendingAmendments": [
+       {
+        "kind": "일부개정",
+        "promulgatedAt": "2025-02-28",
+        "effectiveAt": "2026-07-01"
+       },
+       {
+        "kind": "일부개정",
+        "promulgatedAt": "2026-02-27",
+        "effectiveAt": "2026-07-01"
+       },
+       {
+        "kind": "타법개정",
+        "promulgatedAt": "2025-12-30",
+        "effectiveAt": "2026-07-01"
+       },
+       {
+        "kind": "일부개정",
+        "promulgatedAt": "2025-11-28",
+        "effectiveAt": "2026-07-01"
+       },
+       {
+        "kind": "타법개정",
+        "promulgatedAt": "2026-12-01",
+        "effectiveAt": "2026-12-03"
+       }
+      ]
+     },
+     "signals": [
+      {
+       "code": "PENDING_AMENDMENT",
+       "level": "check",
+       "message": "일부개정 시행예정: 2026-07-01 시행(2025-02-28 공포)."
+      },
+      {
+       "code": "PENDING_AMENDMENT",
+       "level": "check",
+       "message": "일부개정 시행예정: 2026-07-01 시행(2026-02-27 공포)."
+      },
+      {
+       "code": "PENDING_AMENDMENT",
+       "level": "check",
+       "message": "타법개정 시행예정: 2026-07-01 시행(2025-12-30 공포)."
+      },
+      {
+       "code": "PENDING_AMENDMENT",
+       "level": "check",
+       "message": "일부개정 시행예정: 2026-07-01 시행(2025-11-28 공포)."
+      },
+      {
+       "code": "PENDING_AMENDMENT",
+       "level": "check",
+       "message": "타법개정 시행예정: 2026-12-03 시행(2026-12-01 공포)."
+      }
+     ]
+    },
+    {
+     "lawName": "공무원 여비 규정",
+     "relation": "topic_candidate",
+     "nameStatus": "law_name",
+     "nameGuessed": false,
+     "topics": [
+      "여비·출장"
+     ],
+     "articles": [],
+     "citedBy": [],
+     "identity": {
+      "status": "current",
+      "name": "공무원 여비 규정",
+      "lawId": "009402",
+      "mst": "290313",
+      "kind": "대통령령",
+      "promulgatedAt": "2026-09-29",
+      "effectiveAt": "2026-10-02",
+      "url": "https://www.law.go.kr/법령/%EA%B3%B5%EB%AC%B4%EC%9B%90%20%EC%97%AC%EB%B9%84%20%EA%B7%9C%EC%A0%95",
+      "retrievedAt": "2026-12-02T04:54:12.511Z",
+      "pendingAmendments": []
+     },
+     "signals": []
+    }
+   ],
+   "omitted": [],
+   "page": {
+    "offset": 0,
+    "returned": 3,
+    "total": 3,
+    "nextOffset": null
+   },
+   "counts": {
+    "cited": 0,
+    "topicCandidates": 3,
+    "review": 0,
+    "check": 5,
+    "omitted": 0
+   },
+   "limits": {
+    "maxLaws": 8,
+    "maxArticles": 8,
+    "maxTextChars": 3000,
+    "totalTimeoutMs": 40000
+   },
+   "ruleRevisedAt": "2026-03-13",
+   "comparison": {
+    "requested": false,
+    "status": "not_requested",
+    "scope": "html_citing_blocks_vs_current_law_articles",
+    "ruleArticles": [],
+    "pairs": [],
+    "omittedPairs": 0,
+    "incompleteReasons": [],
+    "limits": {
+     "maxPairs": 24,
+     "maxRuleChars": 6000,
+     "maxTotalRuleChars": 24000
+    }
+   },
+   "caveat": "점검 신호는 규정을 다시 볼 지점입니다. 법령과 규정의 충돌이나 적용 여부를 판정한 것이 아닙니다. 조문 개정 표시는 공포일 기준이고, 시행일·부칙·경과조치는 법령 원문에서 확인해야 합니다. 주제 후보는 규정 제목으로 고른 목록이며 근거 법령으로 확정된 것이 아닙니다.",
+   "applicability": "requires_review",
+   "coverage": {
+    "scope": "whole_rule",
+    "catalogAvailable": true,
+    "citationBasis": "explicit_names_only"
+   },
+   "textCoverage": {
+    "requested": false,
+    "status": "not_requested",
+    "truncatedArticles": [],
+    "missingArticles": []
+   },
+   "evidenceStatus": "retrieved",
+   "incompleteReasons": [],
+   "returnedAt": "2026-12-02T05:05:01.246Z"
+  }
+ },
+ "references": {
+  "tool": "get_rule_references",
+  "ok": true,
+  "arguments": {
+   "law_id": 180,
+   "direction": "both",
+   "limit": 4
+  },
+  "data": {
+   "source": {
+    "lawId": 180,
+    "historyId": 3758,
+    "revisedAt": "2026.03.18",
+    "title": "재무회계규정",
+    "article": null,
+    "sourceUrl": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=180&SEQ_HISTORY=3758"
+   },
+   "legalCallBudget": {
+    "maxCalls": 32,
+    "upstreamCalls": 0,
+    "nameVerificationMaxCalls": 8
+   },
+   "direction": "both",
+   "references": [
+    {
+     "direction": "outgoing",
+     "citationText": "…되도록 필요한 액면으로 분할하여 금융기관에 예치하고 사립학교법 제32조의2 제3항에 따른 기금의 경우에는 기금운용심의회의 심의를 거쳐서 관리·운용한다.(…",
+     "name": "사립학교법",
+     "article": "제32조의2",
+     "paragraph": "제3항",
+     "scope": "external_law",
+     "target": {
+      "lawName": "사립학교법",
+      "article": "제32조의2"
+     },
+     "resolutionStatus": "name_heuristic",
+     "sourceLocation": {
+      "lawId": 180,
+      "historyId": 3758,
+      "title": "재무회계규정",
+      "article": "제7조",
+      "supplementaryHeading": null
+     }
+    },
+    {
+     "direction": "outgoing",
+     "citationText": "회계는 「사학기관 재무회계 규칙에 대한 특례규칙」에 따른 복식부기 방법에 따른다.(2026.3.18. 개정)",
+     "name": "사학기관 재무회계 규칙에 대한 특례규칙",
+     "article": null,
+     "scope": "unresolved",
+     "target": {
+      "name": "사학기관 재무회계 규칙에 대한 특례규칙"
+     },
+     "resolutionStatus": "not_in_current_catalog",
+     "externalCandidate": true,
+     "sourceLocation": {
+      "lawId": 180,
+      "historyId": 3758,
+      "title": "재무회계규정",
+      "article": "제9조",
+      "supplementaryHeading": null
+     }
+    },
+    {
+     "direction": "outgoing",
+     "citationText": "…나 증여받은 때의 시가로 평가한다. ③ 제2항의 시가는『지가공시 및 토지 등의 평가에 관한 법률』에 의한 감정평가액에 의함을 원칙으로 하되, 토지의 경우에는 동법 제4조…",
+     "name": "지가공시 및 토지 등의 평가에 관한 법률",
+     "article": null,
+     "scope": "external_law",
+     "target": {
+      "lawName": "지가공시 및 토지 등의 평가에 관한 법률"
+     },
+     "resolutionStatus": "quoted_name",
+     "sourceLocation": {
+      "lawId": 180,
+      "historyId": 3758,
+      "title": "재무회계규정",
+      "article": "제29조",
+      "supplementaryHeading": null
+     }
+    },
+    {
+     "direction": "outgoing",
+     "citationText": "…감정평가액에 의함을 원칙으로 하되, 토지의 경우에는 동법 제4조의 규정에 의한 당해토지의 공시지가(당해토지의 공시지가가 없는 경우에는…",
+     "name": "지가공시 및 토지 등의 평가에 관한 법률",
+     "article": "제4조",
+     "scope": "external_law",
+     "target": {
+      "lawName": "지가공시 및 토지 등의 평가에 관한 법률",
+      "article": "제4조"
+     },
+     "resolutionStatus": "anaphora",
+     "sourceLocation": {
+      "lawId": 180,
+      "historyId": 3758,
+      "title": "재무회계규정",
+      "article": "제29조",
+      "supplementaryHeading": null
+     }
+    },
+    {
+     "direction": "incoming",
+     "citationText": "…비 집행지침에 따르며, 이에 정하지 않은 사항은 본교 「재무회계규정」에 따른다. [2026.3.13. 본조 개정]",
+     "name": "재무회계규정",
+     "article": null,
+     "scope": "dongguk_rule",
+     "target": {
+      "lawId": 180,
+      "title": "재무회계규정"
+     },
+     "resolutionStatus": "exact_title",
+     "sourceLocation": {
+      "lawId": 645,
+      "historyId": 3802,
+      "title": "대학혁신지원사업 운영규정",
+      "article": "제10조",
+      "supplementaryHeading": null
+     }
+    },
+    {
+     "direction": "incoming",
+     "citationText": "① 계약담당자는 입찰참가자에게 「재무회계규정」 제48조제1항에 따른 입찰보증금을 납부받아야 한다. ② 「재무회계규정」 제48조제4항…",
+     "name": "재무회계규정",
+     "article": "제48조",
+     "paragraph": "제1항",
+     "scope": "dongguk_rule",
+     "target": {
+      "lawId": 180,
+      "title": "재무회계규정",
+      "article": "제48조"
+     },
+     "resolutionStatus": "exact_title",
+     "sourceLocation": {
+      "lawId": 454,
+      "historyId": 3799,
+      "title": "구매규정",
+      "article": "제13조",
+      "supplementaryHeading": null
+     }
+    },
+    {
+     "direction": "incoming",
+     "citationText": "…48조제1항에 따른 입찰보증금을 납부받아야 한다. ② 「재무회계규정」 제48조제4항에 따라 계약담당자는 입찰참가자에게 입찰보증금의 전부 또는 일부를 면제할…",
+     "name": "재무회계규정",
+     "article": "제48조",
+     "paragraph": "제4항",
+     "scope": "dongguk_rule",
+     "target": {
+      "lawId": 180,
+      "title": "재무회계규정",
+      "article": "제48조"
+     },
+     "resolutionStatus": "exact_title",
+     "sourceLocation": {
+      "lawId": 454,
+      "historyId": 3799,
+      "title": "구매규정",
+      "article": "제13조",
+      "supplementaryHeading": null
+     }
+    },
+    {
+     "direction": "incoming",
+     "citationText": "① 계약담당자는 계약을 체결하고자 하는 사람으로부터 「재무회계규정」 제48조제2항과 제3항에 따른 계약보증금을 납부하게 해야 한다. ② 「재무회계규정」…",
+     "name": "재무회계규정",
+     "article": "제48조",
+     "paragraph": "제2항",
+     "scope": "dongguk_rule",
+     "target": {
+      "lawId": 180,
+      "title": "재무회계규정",
+      "article": "제48조"
+     },
+     "resolutionStatus": "exact_title",
+     "sourceLocation": {
+      "lawId": 454,
+      "historyId": 3799,
+      "title": "구매규정",
+      "article": "제26조",
+      "supplementaryHeading": null
+     }
+    }
+   ],
+   "externalLaws": [
+    {
+     "lawName": "사립학교법",
+     "articles": [
+      "제32조의2"
+     ],
+     "citations": 1,
+     "confirmedLawName": true
+    },
+    {
+     "lawName": "사학기관 재무회계 규칙에 대한 특례규칙",
+     "articles": [],
+     "citations": 1,
+     "confirmedLawName": false
+    },
+    {
+     "lawName": "지가공시 및 토지 등의 평가에 관한 법률",
+     "articles": [
+      "제4조"
+     ],
+     "citations": 2,
+     "confirmedLawName": true
+    }
+   ],
+   "counts": {
+    "outgoing": 12,
+    "incoming": 11,
+    "shown": {
+     "outgoing": 4,
+     "incoming": 4
+    }
+   },
+   "coverage": {
+    "outgoing": {
+     "scope": "whole_rule",
+     "complete": true
+    },
+    "incoming": {
+     "scanned": true,
+     "indexedAt": "2026-12-02T04:45:25.177Z",
+     "indexedRules": 513,
+     "totalRules": 513,
+     "failedRules": 0,
+     "complete": true,
+     "stale": false
+    },
+    "catalogAvailable": true
+   },
+   "truncated": true,
+   "omittedCount": 15,
+   "evidenceStatus": "partial",
+   "returnedAt": "2026-12-02T05:05:01.316Z"
+  }
+ },
+ "history": {
+  "tool": "list_rule_history",
+  "ok": true,
+  "arguments": {
+   "law_id": 184
+  },
+  "data": {
+   "lawId": 184,
+   "history": [
+    {
+     "historyId": 3856,
+     "revisedAt": "2026.03.13"
+    },
+    {
+     "historyId": 3350,
+     "revisedAt": "2025.04.29"
+    },
+    {
+     "historyId": 3197,
+     "revisedAt": "2024.12.06"
+    },
+    {
+     "historyId": 3147,
+     "revisedAt": "2024.08.27"
+    },
+    {
+     "historyId": 2934,
+     "revisedAt": "2023.08.30"
+    },
+    {
+     "historyId": 2703,
+     "revisedAt": "2022.10.20"
+    },
+    {
+     "historyId": 2264,
+     "revisedAt": "2021.08.20"
+    },
+    {
+     "historyId": 1895,
+     "revisedAt": "2020.02.12"
+    },
+    {
+     "historyId": 1334,
+     "revisedAt": "2017.11.20"
+    },
+    {
+     "historyId": 1134,
+     "revisedAt": "2016.08.22"
+    },
+    {
+     "historyId": 892,
+     "revisedAt": "2014.12.31"
+    },
+    {
+     "historyId": 511,
+     "revisedAt": "2013.02.22"
+    },
+    {
+     "historyId": 453,
+     "revisedAt": "2012.10.19"
+    },
+    {
+     "historyId": 432,
+     "revisedAt": "2012.08.31"
+    },
+    {
+     "historyId": 120,
+     "revisedAt": "2011.05.18"
+    }
+   ],
+   "source": {
+    "url": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=184",
+    "returnedAt": "2026-12-02T05:05:01.726Z"
+   }
+  }
+ },
+ "versions": {
+  "tool": "compare_rule_versions",
+  "ok": true,
+  "arguments": {
+   "law_id": 184,
+   "from_history_id": 3350,
+   "to_history_id": 3856,
+   "max_changes": 3
+  },
+  "data": {
+   "lawId": 184,
+   "title": "여 비 규 정",
+   "fromHistoryId": 3350,
+   "toHistoryId": 3856,
+   "comparisonScope": "hwp_original_articles",
+   "originalComparison": {
+    "status": "compared",
+    "scope": "hwp_original_structure",
+    "scopeDescription": "HWP 본문 텍스트, 표의 셀 좌표·행열 병합·내용, 내장 이미지 바이트(SHA-256)를 비교합니다. 이미지 OCR·의미 및 시각적 배치·서식은 비교 범위에 포함되지 않습니다."
+   },
+   "appendixComparison": {
+    "status": "compared",
+    "scope": "hwp_appendix_text_and_structure",
+    "counts": {
+     "added": 0,
+     "removed": 0,
+     "changed": 3,
+     "unchanged": 0
+    },
+    "changes": [
+     {
+      "appendix": "별표 1",
+      "type": "changed",
+      "before": "< 별 표 1 > 국내 여비지급 구분표\n\n| 행 | 열 | 행 병합 | 열 병합 | 내용 |\n| --- | --- | --- | --- | --- |\n| 1 | 1 | 2 | 1 | 구분 |\n| 1 | 2 | 1 | 4 | 운 임 |\n| 1 | 6 | 2 | 1 | 일비 |\n| 1 | 7 | 2 | 1 | 숙박비 |\n| 1 | 8 | 2 | 1 | 식비 |\n| 2 | 2 | 1 | 1 | 철도 |\n| 2 | 3 | 1 | 1 | 선박 |\n| 2 | 4 | 1 | 1 | 버스 |\n| 2 | 5 | 1 | 1 | 항공 |\n| 3 | 1 | 1 | 1 | 총장, 부총장 |\n| 3 | 2 | 3 | 1 | 1등급 |\n| 3 | 3 | 4 | 1 | 1등급 |\n| 3 | 4 | 4 | 1 | 1등급 |\n| 3 | 5 | 1 | 1 | Busi.C |\n| 3 | 6 | 4 | 1 | 20,000원 |\n| 3 | 7 | 2 | 1 | 실비 |\n| 3 | 8 | 4 | 1 | 36,000원<br><br>(1일)<br><br>12,000원<br><br>(1식) |\n| 4 | 1 | 1 | 1 | 교무위원, <br><br>부서장 |\n| 4 | 5 | 1 | 1 | Econ.C |\n| 5 | 1 | 1 | 1 | 교원(교수,부교수), <br><br>팀장(센터,실,부 등의 장을 포함) |\n| 5 | 5 | 1 | 1 | Econ.C |\n| 5 | 7 | 2 | 1 | 120,000원 |\n| 6 | 1 | 1 | 1 | 교원(조교수 이하), <br><br>팀원(일반직, 기술직, 학사운영직), <br><br>기타 교직원(계약직, 연구원, 조교 등) |\n| 6 | 2 | 1 | 1 | 2등급 |\n| 6 | 5 | 1 | 1 | Econ.C |\n\n① 버스운임 및 항공운임은 국토교통부장관 또는 특별시장·광역시장·특별자치시장 또는 도지사·특별자치도지사가 정하는 기준 및 요율의 범위 안에서 정해진 요금을 기준으로 하며, 버스운임란 중 1등급은 우등 이상의 좌석을 말한다. (2014.12.31., 2017.11.20., 2020.2.12. 개정)\n\n② 철도운임란 중 1등급은 KTX/SRT 특실, 2등급은 KTX/SRT 일반실을 말하며, 당해 철도운임란의 등급을 적용할 수 없는 경우에는 그 노선의 열차 최고 등급에 해당하는 철도운임을 지급한다.(2020.2.12. 개정)\n\n③ 선박여행 시 운임은 1등급(최고등급) 운임을 지급하되, 지급액은 해양수산부장관의 인가요금을 기준으로 한다.(2020.2.12. 개정)\n\n④ 운임은 실비로 지급하되, 할인이 가능한 경우에는 할인요금으로 지급한다.(2020.2.12. 개정)\n\n⑤ 삭제 <2012.8.31.>\n\n⑥ 공무형편 상 부득이하거나 운임을 절약할 수 있어 자가용 승용차를 이용하는 경우에는 표의 철도운임 또는 버스운임을 기준으로 한다. 다만, 자가용 동승자에 대해서는 운임을 지급하지 않는다. (2014.12.31. 신설, 2020.2.12. 개정)",
+      "after": "[별표 1] 국내 여비지급 구분표\n\n| 행 | 열 | 행 병합 | 열 병합 | 내용 |\n| --- | --- | --- | --- | --- |\n| 1 | 1 | 2 | 1 | 구분 |\n| 1 | 2 | 1 | 4 | 운 임 |\n| 1 | 6 | 2 | 1 | 일비 |\n| 1 | 7 | 2 | 1 | 숙박비 |\n| 1 | 8 | 2 | 1 | 식비 |\n| 2 | 2 | 1 | 1 | 철도 |\n| 2 | 3 | 1 | 1 | 선박 |\n| 2 | 4 | 1 | 1 | 버스 |\n| 2 | 5 | 1 | 1 | 항공 |\n| 3 | 1 | 1 | 1 | 총장, 부총장 |\n| 3 | 2 | 3 | 1 | 1등급 |\n| 3 | 3 | 4 | 1 | 1등급 |\n| 3 | 4 | 4 | 1 | 1등급 |\n| 3 | 5 | 1 | 1 | Busi.C |\n| 3 | 6 | 4 | 1 | 20,000원 |\n| 3 | 7 | 2 | 1 | 실비 |\n| 3 | 8 | 4 | 1 | 36,000원<br><br>(1일)<br><br>12,000원<br><br>(1식) |\n| 4 | 1 | 1 | 1 | 교무위원, <br><br>부서장 |\n| 4 | 5 | 1 | 1 | Econ.C |\n| 5 | 1 | 1 | 1 | 교원(교수,부교수), <br><br>팀장(센터,실,부 등의 장을 포함) |\n| 5 | 5 | 1 | 1 | Econ.C |\n| 5 | 7 | 2 | 1 | 120,000원 |\n| 6 | 1 | 1 | 1 | 교원(조교수 이하), <br><br>팀원(일반직, 기술직, 학사운영직), <br><br>기타 교직원(계약직, 연구원, 조교 등) |\n| 6 | 2 | 1 | 1 | 2등급 |\n| 6 | 5 | 1 | 1 | Econ.C |\n\n① 버스운임 및 항공운임은 국토교통부장관 또는 특별시장·광역시장·특별자치시장 또는 도지사·특별자치도지사가 정하는 기준 및 요율의 범위 안에서 정해진 요금을 기준으로 하며, 버스운임 중 1등급은 우등 이상의 좌석을 말한다. (2014.12.31., 2017.11.20., 2020.2.12. 개정)\n\n② 철도운임 중 1등급은 KTX/SRT 특실, 2등급은 KTX/SRT 일반실을 말하며, 당해 철도운임란의 등급을 적용할 수 없는 경우에는 그 노선의 열차 최고 등급에 해당하는 철도운임을 지급한다.(2020.2.12. 개정)\n\n③ 선박여행 시의 운임은 1등급(최고등급) 운임을 지급하되, 지급액은 해양수산부장관의 인가요금을 기준으로 한다.(2020.2.12. 개정)\n\n④ 운임은 실비로 지급하되, 할인이 가능한 경우에는 할인요금으로 지급한다.(2020.2.12. 개정)\n\n⑤ 삭제 <2012.8.31.>\n\n⑥ 공무형편 상 부득이하거나 운임을 절약할 수 있어 자가용 승용차를 이용하는 경우에는 표의 철도운임 또는 버스운임을 기준으로 한다. 다만, 자가용 동승자에 대해서는 운임을 지급하지 않는다. (2014.12.31. 신설, 2020.2.12. 개정)",
+      "truncated": false,
+      "beforeHash": "b36854114f703d050f95f373595192136463448f0b60dcd3e51fb5e94fbf6f85",
+      "afterHash": "805cbe94bdabaec805b26d92ba680495e99326a8a37bcae9fda616ee5ac16f93"
+     }
+    ],
+    "changesTruncated": false,
+    "ambiguous": [],
+    "boundaryWarnings": [],
+    "beforeCount": 3,
+    "afterCount": 3,
+    "caveat": "별표 텍스트와 표의 셀 위치·병합 구조, 포함된 그림 파일의 내용을 비교했습니다."
+   },
+   "fallback": null,
+   "evidenceStatus": "partial",
+   "changesTruncated": true,
+   "fromRevisedAt": "2025.04.29",
+   "toRevisedAt": "2026.03.13",
+   "article": null,
+   "counts": {
+    "added": 2,
+    "removed": 0,
+    "changed": 8,
+    "unchanged": 28
+   },
+   "changes": [
+    {
+     "key": "제1조",
+     "status": "changed",
+     "headingChanged": true,
+     "truncated": false,
+     "before": "### 제1조(목적) 이 규정은 본 대학교 교직원이 출장할 때에 지급하는 여비에 관한 사항을 정한다.",
+     "after": "### 제1조(목적) 이 규정은 동국대학교(이하 “본교”라 한다) 교직원이 출장할 때에 지급하는 여비에 관한 사항을 규정함을 목적으로 한다.(2026.3.13. 개정)"
+    },
+    {
+     "key": "제4조",
+     "status": "changed",
+     "headingChanged": true,
+     "truncated": false,
+     "before": "### 제4조(여비의 계산) ① 여비는 일반적인 경로 및 방법에 의하여 이를 계산한다. 다만, 공무형편상 또는 천재지변이나 기타 부득이한 사유로 인하여 순로에 의한 여행을 하기 곤란한 경우에는 그 실지 경과한 노정에 의하여 계산한다.(2016.8.22., 2020.2.12. 개정)\n\n   ② 외부연구비를 재원으로 하는 출장과 관련된 여비지급기준은 본 규정을 준용한다. 다만, 지원기관에 별도의 집행규정이 있는 경우 해당 규정에 따른다.(2016.8.22. 신설)\n\n   ③ 여비 계산 시 적용환율 등의 세부사항은 예산편성지침으로 따로 정한다.(2020.2.12. 신설)",
+     "after": "### 제4조(여비의 계산) ① 여비는 일반적인 경로 및 방법에 의하여 이를 계산한다. 다만, 공무형편상 또는 천재지변이나 그 밖의 부득이한 사유로 인해 일반적인 경로 및 방법에 의한 여행을 하기 곤란한 경우에는 실제로 여행한 경로 및 방법에 의하여 계산한다.(2016.8.22., 2020.2.12. 개정)\n\n   ② 외부연구비를 재원으로 하는 출장과 관련된 여비지급기준은 이 규정을 준용한다. 다만, 지원기관에 따로 집행규정이 있는 경우에는 해당 규정에 따른다.(2016.8.22. 신설)\n\n   ③ 여비계산 시의 적용환율 등의 세부사항은 예산편성지침으로 따로 정한다.(2020.2.12. 신설)\n\n   [2026.3.13. 전문 개정]"
+    },
+    {
+     "key": "제7조",
+     "status": "changed",
+     "headingChanged": true,
+     "truncated": false,
+     "before": "### 제7조(운임의 지급) ① 국내출장에 대하여는 「별표1」의 국내 여비지급 구분표에 따라 지급한다.(2005.6.27. 2007.12.11. 2011.5.18, 2012.8.31., 2014.12.31., 2017.11.20., 2020.2.12., 2021.8.20., 2022.10.20., 2024.8.27., 2024.12.6., 2025.4.29. 개정)\n\n② 국외출장에 대하여는 「별표2」 및 「별표3」의 국외 여비지급 구분표에 의하며, 제 비용은 기준 금액을 넘을 수 없다. 다만, 동일한 사업으로 동일 목적지에 방문할 시 방문자의 직급이 다른 경우, 부득이한 경우 상위 직급자의 기준을 따를 수 있다.(2007.12.11. 2011.5.18, 2012.8.31, 2012.10.19., 2013.2.22., 2016.8.22., 2020.2.12., 2021.8.20., 2023.8.30., 2024.8.27. 개정)\n\n③ 출장에 소요되는 운임은 지급 기준에 따라 실비로 정산하며, 법인카드의 사용을 원칙으로 한다.(2007.12.11 신설, 2012.8.31., 2013.2.22., 2020.2.12., 2022.10.20. 개정)\n\n④ <2020.2.12. 삭제>\n\n⑤ <2016.8.22. 삭제>",
+     "after": "### 제7조(운임의 지급) ① 국내출장에 대하여는 [별표 1]의 국내 여비지급 구분표에 따라 지급한다.(2005.6.27. 2007.12.11. 2011.5.18, 2012.8.31., 2014.12.31., 2017.11.20., 2020.2.12., 2021.8.20., 2022.10.20., 2024.8.27., 2024.12.6., 2025.4.29. 개정)\n\n② 국외출장에 대하여는 [별표 2] 및 [별표 3]의 국외 여비지급 구분표에 따르며, 제 비용은 기준금액을 넘을 수 없다. 다만, 같은 사업으로 같은 목적지에 방문할 때에 방문자의 직급이 다른 경우 및 부득이한 경우에는 상위 직급자의 기준을 따를 수 있다.(2007.12.11. 2011.5.18, 2012.8.31, 2012.10.19., 2013.2.22., 2016.8.22., 2020.2.12., 2021.8.20., 2023.8.30., 2024.8.27., 2026.3.13. 개정)\n\n③ 출장에 소요되는 운임은 지급 기준에 따라 실비로 정산하며, 법인카드를 사용한다.(2007.12.11 신설, 2012.8.31., 2013.2.22., 2020.2.12., 2022.10.20., 2026.3.13. 개정)\n\n④ <2020.2.12. 삭제>\n\n⑤ <2016.8.22. 삭제>"
+    }
+   ],
+   "source": {
+    "fromUrl": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=184&SEQ_HISTORY=3350",
+    "toUrl": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=184&SEQ_HISTORY=3856",
+    "returnedAt": "2026-12-02T05:05:01.734Z"
+   }
+  },
+  "trimmed": "appendixComparison.changes: first of 3 kept"
+ },
+ "verify": {
+  "tool": "verify_rule_citations",
+  "ok": true,
+  "arguments": {
+   "text": "「여비규정」 제7조에 따라 국내 여비를 지급하고, 「재무회계규정」 제999조 및 「없는규정」 제1조를 준용한다."
+  },
+  "data": {
+   "summary": {
+    "verified": 1,
+    "exists": 1,
+    "notFound": 1,
+    "needsReview": 1,
+    "total": 3,
+    "floating": 0
+   },
+   "citations": [
+    {
+     "raw": "여비규정 제7조",
+     "originalRange": {
+      "start": 7,
+      "end": 10,
+      "text": "제7조"
+     },
+     "parsedRange": {
+      "start": 7,
+      "end": 10,
+      "text": "제7조"
+     },
+     "unsupportedReasons": [],
+     "ruleName": "여비규정",
+     "article": "제7조",
+     "hang": null,
+     "inheritedArticle": false,
+     "citedTitle": null,
+     "actualTitle": "운임의 지급",
+     "status": "EXISTS",
+     "symbol": "✓",
+     "note": "제7조(운임의 지급) 실존",
+     "rule": {
+      "lawId": 184,
+      "historyId": 3856,
+      "title": "여비규정",
+      "revisedAt": "2026.03.13"
+     }
+    },
+    {
+     "raw": "재무회계규정 제999조",
+     "originalRange": {
+      "start": 37,
+      "end": 42,
+      "text": "제999조"
+     },
+     "parsedRange": {
+      "start": 37,
+      "end": 42,
+      "text": "제999조"
+     },
+     "unsupportedReasons": [],
+     "ruleName": "재무회계규정",
+     "article": "제999조",
+     "hang": null,
+     "inheritedArticle": false,
+     "citedTitle": null,
+     "actualTitle": null,
+     "status": "NOT_FOUND",
+     "symbol": "✗",
+     "note": "제999조 없음 (본칙 존재 범위: 제1조~제61조)",
+     "rule": {
+      "lawId": 180,
+      "historyId": 3758,
+      "title": "재무회계규정",
+      "revisedAt": "2026.03.18"
+     }
+    },
+    {
+     "raw": "없는규정 제1조",
+     "originalRange": {
+      "start": 52,
+      "end": 55,
+      "text": "제1조"
+     },
+     "parsedRange": {
+      "start": 52,
+      "end": 55,
+      "text": "제1조"
+     },
+     "unsupportedReasons": [],
+     "ruleName": "없는규정",
+     "article": "제1조",
+     "hang": null,
+     "inheritedArticle": false,
+     "citedTitle": null,
+     "actualTitle": null,
+     "status": "RULE_SEARCH_MISS",
+     "symbol": "⚠",
+     "note": "규정 검색 0건 — 규정명 표기 확인 필요 (미존재 단정 아님)",
+     "rule": null
+    }
+   ],
+   "floating": [],
+   "rules": [
+    {
+     "key": "여비규정",
+     "status": "ok",
+     "lawId": 184,
+     "historyId": 3856,
+     "title": "여비규정",
+     "revisedAt": "2026.03.13"
+    },
+    {
+     "key": "재무회계규정",
+     "status": "ok",
+     "lawId": 180,
+     "historyId": 3758,
+     "title": "재무회계규정",
+     "revisedAt": "2026.03.18"
+    },
+    {
+     "key": "없는규정",
+     "status": "miss"
+    }
+   ],
+   "truncated": {
+    "citations": 0,
+    "rules": 0
+   },
+   "basis": "각 규정의 최신 개정본 기준",
+   "source": {
+    "name": "동국대학교 통합규정관리시스템",
+    "url": "https://rule.dongguk.edu",
+    "returnedAt": "2026-12-02T05:05:01.741Z"
+   }
+  }
+ },
+ "verify_none": {
+  "tool": "verify_rule_citations",
+  "ok": false,
+  "arguments": {
+   "text": "출장비를 지급하고자 합니다."
+  },
+  "error": {
+   "code": "NOT_FOUND",
+   "message": "텍스트에서 규정 인용을 찾지 못했습니다. 「규정명」 제N조 형식이 포함되어 있는지 확인하세요.",
+   "hint": "",
+   "details": {
+    "textLength": 15
+   }
+  }
+ },
+ "applicable": {
+  "tool": "applicable_rule",
+  "ok": true,
+  "arguments": {
+   "date": "2025-03-01",
+   "law_id": 184,
+   "article": "제7조"
+  },
+  "data": {
+   "lawId": 184,
+   "title": "여 비 규 정",
+   "targetDate": "2025-03-01",
+   "applied": {
+    "historyId": 3197,
+    "revisedAt": "2024.12.06"
+   },
+   "previous": {
+    "historyId": 3147,
+    "revisedAt": "2024.08.27"
+   },
+   "next": {
+    "historyId": 3350,
+    "revisedAt": "2025.04.29"
+   },
+   "latest": {
+    "historyId": 3856,
+    "revisedAt": "2026.03.13"
+   },
+   "isLatest": false,
+   "laterCount": 2,
+   "undatedCount": 0,
+   "enforcement": {
+    "dates": [
+     "1962-05-01",
+     "1977-03-01",
+     "1979-07-02",
+     "1987-07-01",
+     "1990-01-01",
+     "1999-10-28",
+     "2005-04-01",
+     "2007-12-11",
+     "2008-07-21",
+     "2008-11-14",
+     "2011-05-18",
+     "2012-08-31",
+     "2012-10-19",
+     "2013-03-01",
+     "2015-03-01",
+     "2016-09-01",
+     "2018-03-01",
+     "2020-02-12",
+     "2021-08-03",
+     "2022-11-01",
+     "2023-09-01",
+     "2024-09-01",
+     "2024-12-06"
+    ],
+    "latest": "2024-12-06",
+    "afterTarget": false
+   },
+   "basis": "개정일",
+   "applicability": "requires_enforcement_review",
+   "caveat": "⚠ 판단 기준은 연혁의 개정일입니다. 각 개정본의 실제 시행일은 부칙에 따라 개정일과 다를 수 있으니, 소급적용·경과조치가 걸린 사안은 해당 개정본 부칙을 함께 확인하세요.",
+   "filters": {
+    "article": "제7조"
+   },
+   "articles": [
+    {
+     "article": "제7조",
+     "supplementary": false,
+     "content": "### 제7조(운임의 지급)\n① 국내출장에 대하여는 「별표1」의 국내 여비지급 구분표에 따라 지급한다.(2005.6.27. 2007.12.11. 2011.5.18, 2012.8.31., 2014.12.31., 2017.11.20., 2020.2.12., 2021.8.20., 2022.10.20., 2024.8.27., 2024.12.6. 개정)\n② 국외출장에 대하여는 「별표2」 및 「별표3」의 국외 여비지급 구분표에 의하며, 제 비용은 기준 금액을 넘을 수 없다. 다만, 동일한 사업으로 동일 목적지에 방문할 시 방문자의 직급이 다른 경우, 부득이한 경우 상위 직급자의 기준을 따를 수 있다.(2007.12.11. 2011.5.18, 2012.8.31, 2012.10.19., 2013.2.22., 2016.8.22., 2020.2.12., 2021.8.20., 2023.8.30., 2024.8.27. 개정)\n③ 출장에 소요되는 운임은 지급 기준에 따라 실비로 정산하며, 법인카드의 사용을 원칙으로 한다.(2007.12.11 신설, 2012.8.31., 2013.2.22., 2020.2.12., 2022.10.20. 개정)\n④ <2020.2.12. 삭제>\n⑤ <2016.8.22. 삭제>"
+    }
+   ],
+   "comparison": {
+    "counts": {
+     "added": 0,
+     "removed": 0,
+     "changed": 1,
+     "unchanged": 0
+    },
+    "changes": [
+     {
+      "key": "제7조",
+      "status": "changed",
+      "headingChanged": false,
+      "truncated": false,
+      "before": "### 제7조(운임의 지급)\n① 국내출장에 대하여는 「별표1」의 국내 여비지급 구분표에 따라 지급한다.(2005.6.27. 2007.12.11. 2011.5.18, 2012.8.31., 2014.12.31., 2017.11.20., 2020.2.12., 2021.8.20., 2022.10.20., 2024.8.27., 2024.12.6. 개정)\n② 국외출장에 대하여는 「별표2」 및 「별표3」의 국외 여비지급 구분표에 의하며, 제 비용은 기준 금액을 넘을 수 없다. 다만, 동일한 사업으로 동일 목적지에 방문할 시 방문자의 직급이 다른 경우, 부득이한 경우 상위 직급자의 기준을 따를 수 있다.(2007.12.11. 2011.5.18, 2012.8.31, 2012.10.19., 2013.2.22., 2016.8.22., 2020.2.12., 2021.8.20., 2023.8.30., 2024.8.27. 개정)\n③ 출장에 소요되는 운임은 지급 기준에 따라 실비로 정산하며, 법인카드의 사용을 원칙으로 한다.(2007.12.11 신설, 2012.8.31., 2013.2.22., 2020.2.12., 2022.10.20. 개정)\n④ <2020.2.12. 삭제>\n⑤ <2016.8.22. 삭제>",
+      "after": "### 제7조(운임의 지급)\n① 국내출장에 대하여는 [별표 1]의 국내 여비지급 구분표에 따라 지급한다.(2005.6.27. 2007.12.11. 2011.5.18, 2012.8.31., 2014.12.31., 2017.11.20., 2020.2.12., 2021.8.20., 2022.10.20., 2024.8.27., 2024.12.6., 2025.4.29. 개정)\n② 국외출장에 대하여는 [별표 2] 및 [별표 3]의 국외 여비지급 구분표에 따르며, 제 비용은 기준금액을 넘을 수 없다. 다만, 같은 사업으로 같은 목적지에 방문할 때에 방문자의 직급이 다른 경우 및 부득이한 경우에는 상위 직급자의 기준을 따를 수 있다.(2007.12.11. 2011.5.18, 2012.8.31, 2012.10.19., 2013.2.22., 2016.8.22., 2020.2.12., 2021.8.20., 2023.8.30., 2024.8.27., 2026.3.13. 개정)\n③ 출장에 소요되는 운임은 지급 기준에 따라 실비로 정산하며, 법인카드를 사용한다.(2007.12.11 신설, 2012.8.31., 2013.2.22., 2020.2.12., 2022.10.20., 2026.3.13. 개정)\n④ <2020.2.12. 삭제>\n⑤ <2016.8.22. 삭제>"
+     }
+    ]
+   },
+   "source": {
+    "url": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=184&SEQ_HISTORY=3197",
+    "returnedAt": "2026-12-02T05:05:01.746Z"
+   }
+  }
+ },
+ "updates_since": {
+  "tool": "check_rule_updates",
+  "ok": true,
+  "arguments": {
+   "since": "2026-11-01",
+   "limit": 5
+  },
+  "data": {
+   "results": [],
+   "nextSnapshot": {},
+   "recent": {
+    "since": "2026-11-01",
+    "total": 26,
+    "truncated": true,
+    "rules": [
+     {
+      "lawId": 65,
+      "historyId": 3861,
+      "title": "학교법인 동국대학교 정관",
+      "code": "1-0-1",
+      "revisedAt": "2026.11.24",
+      "revisedDate": "2026-11-24"
+     },
+     {
+      "lawId": 593,
+      "historyId": 3860,
+      "title": "총장후보자 추천 위원회 규정",
+      "code": "1-0-6",
+      "revisedAt": "2026.11.24",
+      "revisedDate": "2026-11-24"
+     },
+     {
+      "lawId": 98,
+      "historyId": 3792,
+      "title": "직제규정",
+      "code": "3-2-1",
+      "revisedAt": "2026.11.12",
+      "revisedDate": "2026-11-12"
+     },
+     {
+      "lawId": 101,
+      "historyId": 3793,
+      "title": "사무분장규정",
+      "code": "3-2-4",
+      "revisedAt": "2026.11.12",
+      "revisedDate": "2026-11-12"
+     },
+     {
+      "lawId": 103,
+      "historyId": 3794,
+      "title": "위임전결규정",
+      "code": "3-2-6",
+      "revisedAt": "2026.11.12",
+      "revisedDate": "2026-11-12"
+     }
+    ],
+    "undatedRules": 0
+   },
+   "coverage": {
+    "requested": 0,
+    "checked": 0,
+    "failed": 0,
+    "catalogRules": 513
+   },
+   "checkedAt": "2026-12-02T05:05:01.749Z",
+   "catalogCacheSeconds": 600,
+   "source": {
+    "name": "동국대학교 통합규정관리시스템",
+    "url": "https://rule.dongguk.edu",
+    "returnedAt": "2026-12-02T05:05:01.749Z"
+   }
+  }
+ },
+ "updates_first": {
+  "tool": "check_rule_updates",
+  "ok": true,
+  "arguments": {
+   "law_ids": [
+    184
+   ]
+  },
+  "data": {
+   "results": [
+    {
+     "lawId": 184,
+     "title": "여비규정",
+     "code": "3-7-5",
+     "previousHistoryId": null,
+     "currentHistoryId": 3856,
+     "revisedAt": "2026.03.13",
+     "status": "first_seen"
+    }
+   ],
+   "nextSnapshot": {
+    "184": 3856
+   },
+   "recent": null,
+   "coverage": {
+    "requested": 1,
+    "checked": 1,
+    "failed": 0,
+    "catalogRules": 513
+   },
+   "checkedAt": "2026-12-02T05:05:01.751Z",
+   "catalogCacheSeconds": 600,
+   "source": {
+    "name": "동국대학교 통합규정관리시스템",
+    "url": "https://rule.dongguk.edu",
+    "returnedAt": "2026-12-02T05:05:01.751Z"
+   }
+  }
+ },
+ "updates_changed": {
+  "tool": "check_rule_updates",
+  "ok": true,
+  "arguments": {
+   "law_ids": [
+    184
+   ],
+   "previous": {
+    "184": 3350
+   }
+  },
+  "data": {
+   "results": [
+    {
+     "lawId": 184,
+     "title": "여비규정",
+     "code": "3-7-5",
+     "previousHistoryId": 3350,
+     "currentHistoryId": 3856,
+     "revisedAt": "2026.03.13",
+     "status": "changed"
+    }
+   ],
+   "nextSnapshot": {
+    "184": 3856
+   },
+   "recent": null,
+   "coverage": {
+    "requested": 1,
+    "checked": 1,
+    "failed": 0,
+    "catalogRules": 513
+   },
+   "checkedAt": "2026-12-02T05:05:01.752Z",
+   "catalogCacheSeconds": 600,
+   "source": {
+    "name": "동국대학교 통합규정관리시스템",
+    "url": "https://rule.dongguk.edu",
+    "returnedAt": "2026-12-02T05:05:01.752Z"
+   }
+  }
+ },
+ "updates_same": {
+  "tool": "check_rule_updates",
+  "ok": true,
+  "arguments": {
+   "law_ids": [
+    184
+   ],
+   "previous": {
+    "184": 3856
+   }
+  },
+  "data": {
+   "results": [
+    {
+     "lawId": 184,
+     "title": "여비규정",
+     "code": "3-7-5",
+     "previousHistoryId": 3856,
+     "currentHistoryId": 3856,
+     "revisedAt": "2026.03.13",
+     "status": "unchanged"
+    }
+   ],
+   "nextSnapshot": {
+    "184": 3856
+   },
+   "recent": null,
+   "coverage": {
+    "requested": 1,
+    "checked": 1,
+    "failed": 0,
+    "catalogRules": 513
+   },
+   "checkedAt": "2026-12-02T05:05:01.754Z",
+   "catalogCacheSeconds": 600,
+   "source": {
+    "name": "동국대학교 통합규정관리시스템",
+    "url": "https://rule.dongguk.edu",
+    "returnedAt": "2026-12-02T05:05:01.754Z"
+   }
+  }
+ },
+ "toc": {
+  "tool": "get_rule_toc",
+  "ok": true,
+  "arguments": {
+   "law_id": 184
+  },
+  "data": {
+   "lawId": 184,
+   "historyId": 3856,
+   "revisedAt": "2026.03.13",
+   "title": "여 비 규 정",
+   "headings": [
+    "# 여 비 규 정",
+    "## 제 1 장 총 칙",
+    "### 제1조(목적)",
+    "### 제2조(출장의 구분)",
+    "### 제3조(여비의 종류)",
+    "## 제 2 장 여 비",
+    "### 제4조(여비의 계산)",
+    "### 제5조(일수계산)",
+    "### 제6조(운임의 구분)",
+    "### 제7조(운임의 지급)",
+    "### 제8조(운임의 조정)",
+    "### 제9조(일비 등의 지급)",
+    "### 제10조(일비 등의 감액)",
+    "### 제11조(여비지급의 예외)",
+    "### 제12조",
+    "### 제13조 (출장목적경비)",
+    "## 부칙",
+    "### 제1조(시행일)",
+    "### 제2조(세칙)",
+    "## 부칙 (2005.6.27.개정)",
+    "## 부칙 (2007.12.11.개정)",
+    "## 부칙 (2008.7.21.개정)",
+    "## 부칙 (2008.11.14.개정)",
+    "## 부칙 (2011.05.18 개정)",
+    "### 제1조 (시행일)",
+    "## 부칙",
+    "### 제1조(시행일)",
+    "### 제2조(경과사항)",
+    "## 부칙",
+    "### 제1조(시행일)",
+    "## 부칙",
+    "### 제1조(시행일)",
+    "## 부칙 (2014.12.31. 개정)",
+    "### 제1조(시행일)",
+    "## 부칙 (2016.8.22. 개정)",
+    "## 부칙 (2017.11.20. 개정)",
+    "## 부칙 (2020.2.12. 개정)",
+    "## 부칙 (2021.8.20. 개정)",
+    "## 부칙 (2022.10.20. 개정)",
+    "### 제1조(시행일)",
+    "### 제2조(경과조치)",
+    "## 부칙 (2023.8.30. 개정)",
+    "### 제1조(시행일)",
+    "### 제2조(경과조치)",
+    "## 부칙 (2024.8.27. 개정)",
+    "### 제1조(시행일)",
+    "## 부칙 (2024.12.6. 개정)",
+    "## 부칙 (2025.4.29. 개정)",
+    "## 부칙 (2026.3.13. 개정)",
+    "### 제1조(시행일)",
+    "### 제2조(정비에 관한 경과조치)"
+   ],
+   "source": {
+    "url": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=184&SEQ_HISTORY=3856",
+    "returnedAt": "2026-12-02T05:05:01.756Z"
+   }
+  }
+ },
+ "service": {
+  "tool": "get_service_info",
+  "ok": true,
+  "arguments": {},
+  "data": {
+   "version": "0.15.24",
+   "profile": "rules",
+   "toolCount": 16,
+   "readOnly": true,
+   "source": "https://rule.dongguk.edu",
+   "disclaimer": "동국대학교의 공식 서비스가 아닌 개인 운영 도구입니다. 공개 규정 원문(rule.dongguk.edu)을 조회해 전달하며, 최종 판단은 공식 원문과 소관 부서 해석을 따르세요. 질문은 개인정보 가림 처리를 거쳐 품질 개선 목적으로 기록될 수 있습니다. 입력 관문이 주민등록번호·연락처·계좌·인증값 등의 형식을 민감 입력으로 판정하면 질문을 거절하고 기록하지 않습니다. 일부 형식(구분 기호 없는 전화번호 모양 등)은 거절하지 않고 기록에서만 가립니다. 이름·사건 서술은 자동으로 걸러지지 않으니 질문에 넣지 마세요.",
+   "limits": {
+    "historyCacheSeconds": 600,
+    "contentScope": "원본 HWP 조문·별표, 셀 위치·병합 구조, 그림 파일 해시 비교. OCR·화면 배치·법적 적용성 제외. 문서별 추출 진단 제공."
+   },
+   "usage": [
+    "평소처럼 규정 조회나 업무 검토를 요청하세요. 적용 판단에 필요한 사실만 추가로 확인합니다.",
+    "규정·법령·해설의 원문 위치와 조회일을 함께 인용하세요.",
+    "개인번호·계좌·인증정보를 입력하지 마세요."
+   ],
+   "campus": {
+    "notice": "통합목록을 검색했습니다. 캠퍼스·직군별 적용은 규정 제목과 적용범위 조문을 확인하세요."
+   },
+   "privacy": {
+    "queryLog": {
+     "notice": "질문은 개인정보를 가린 뒤 품질 개선 목적으로 기록될 수 있으며, 민감 입력 거절·응답 판독 실패 호출은 기록하지 않습니다. 보관 기준은 90일입니다. 만료 행은 별도 파기 작업으로 지웁니다(자동 예약 없음). 외부 동기화 표시는 운영자가 설정한 값이며 전송 성공을 뜻하지 않습니다. 이름·사건 서술과 같은 계정의 다른 프로세스 접근은 막지 못합니다."
+    },
+    "inputGate": {
+     "notice": "탐지 가능한 개인번호·연락처·계좌·카드·인증값 형식은 조회 전에 거절합니다. 이름·사건 경위와 모호한 숫자는 완전 탐지하지 못합니다. 민감 정보를 입력하지 마세요."
+    }
+   }
+  },
+  "trimmed": "only the fields the panel shows"
+ },
+ "titles": {
+  "tool": "search_rule",
+  "ok": true,
+  "arguments": {
+   "keyword": "연구",
+   "limit": 3
+  },
+  "data": {
+   "query": {
+    "keyword": "연구",
+    "fullText": false,
+    "campus": "all",
+    "limit": 3,
+    "offset": 0
+   },
+   "counts": {
+    "sourceTotal": 145,
+    "rawRows": 3,
+    "uniqueRows": 3,
+    "duplicatesRemoved": 0,
+    "returned": 3
+   },
+   "rules": [
+    {
+     "lawId": 229,
+     "historyId": 3278,
+     "code": "5-10-2",
+     "title": "글로컬문화융합연구원 부설연구소_규정",
+     "revisedAt": "2025.03.26"
+    },
+    {
+     "lawId": 584,
+     "historyId": 3280,
+     "code": "5-11-2",
+     "title": "글로컬에너지연구원 부설연구소 규정",
+     "revisedAt": "2025.03.26"
+    },
+    {
+     "lawId": 669,
+     "historyId": 3203,
+     "code": "8-0-36",
+     "title": "국가연구개발사업 연구윤리 확보 규정",
+     "revisedAt": "2024.12.06"
+    }
+   ],
+   "nextOffset": 3,
+   "source": {
+    "name": "동국대학교 통합규정관리시스템",
+    "url": "https://rule.dongguk.edu",
+    "returnedAt": "2026-12-02T05:05:01.862Z"
+   }
+  }
+ },
+ "titles_none": {
+  "tool": "search_rule",
+  "ok": false,
+  "arguments": {
+   "keyword": "없는낱말zz",
+   "limit": 3
+  },
+  "error": {
+   "code": "NOT_FOUND",
+   "message": "규정 '없는낱말zz' 검색 결과가 없습니다.",
+   "hint": "",
+   "details": {
+    "keyword": "없는낱말zz",
+    "fullText": false,
+    "campus": "all",
+    "sourceTotal": 0,
+    "offset": 0,
+    "limit": 3
+   }
+  }
+ },
+ "deep": {
+  "tool": "search_rule_deep",
+  "ok": true,
+  "arguments": {
+   "query": "법인카드 사용 제한",
+   "top": 2
+  },
+  "data": {
+   "query": "법인카드 사용 제한",
+   "searchMode": "index",
+   "terms": [
+    "법인카드",
+    "사용",
+    "제한"
+   ],
+   "missingTerms": [],
+   "index": {
+    "indexedAt": "2026-12-02T04:45:25.177Z",
+    "indexedRules": 513,
+    "totalRules": 513,
+    "failedRules": 0,
+    "complete": true,
+    "stale": false,
+    "newRulesNotIndexed": 0
+   },
+   "rewrittenTerms": [],
+   "counts": {
+    "returned": 2
+   },
+   "documents": [
+    {
+     "lawId": 707,
+     "historyId": 3859,
+     "title": "법인카드 관리 및 사용에 관한 규정",
+     "code": "3-7-20",
+     "revisedAt": "2026.03.13",
+     "matchedTerms": [
+      "법인카드",
+      "사용",
+      "이용",
+      "제한",
+      "사용제한"
+     ],
+     "matchCount": 1,
+     "articles": [
+      {
+       "article": "제9조",
+       "supplementary": false,
+       "supplementaryHeading": null,
+       "content": "### 제9조(법인카드 대금 결제)\n① 매월 1일부터 말일까지의 사용대금은 다음 달 23일에 등록된 계좌에서 자동으로 출금된다. 다만, 23일이 토요일 또는 공휴일인 경우에는 다음 영업일에 처리된다.\n② 법인카드 연체금액이 발생한 때에는 총괄부서는 이용자에게 그 사실을 통보해야 하며, 이용자는 이를 즉시 해소해야 한다.\n③ 제2항에도 불구하고 연체해소가 지연되는 경우에 총괄부서는 이용자의 법인카드 사용을 제한할 수 있다.\n[2026.3.13. 개정]",
+       "matchedTerms": [
+        "법인카드",
+        "사용",
+        "이용",
+        "제한"
+       ]
+      },
+      {
+       "article": "제4조",
+       "supplementary": false,
+       "supplementaryHeading": null,
+       "content": "### 제4조(법인카드 발급)\n① 법인카드는 개인형 법인카드로 발급한다.\n② 법인카드의 발급 대상은 전임교원, 전임연구원 및 직원(한시계약직 포함)으로 한다.\n③ 법인카드 발급 개수는 발급 대상자 당 한 개로 제한한다.\n④ 제2항 및 제3항에도 불구하고, 타당한 사유가 있는 경우에는 총괄부서의 승인을 득하여 법인카드를 신규 또는 추가 발급할 수 있다.(2026.3.13. 개정)\n⑤ 법인카드 발급은 이용자 본인이 그룹웨어를 통해 신청하며, 총괄부서 검토 결과에 따라 발급 승인 여부를 확정한다.\n⑥ 법인카드는 클린카드로 발급되며 이에 따른 사용제한 업종은 제5조제4항과 같다.\n⑦ 법인카드 분실, 훼손 등에 따른 재발급이 필요한 때에는 그룹웨어를 통해 신청한다.(2026.3.13. 개정)",
+       "matchedTerms": [
+        "법인카드",
+        "사용",
+        "이용",
+        "제한",
+        "사용제한"
+       ]
+      },
+      {
+       "article": "제5조",
+       "supplementary": false,
+       "supplementaryHeading": null,
+       "content": "### 제5조(법인카드 사용)\n① 법인카드는 교육·연구 등 학교 업무와 관련된 용도로만 사용해야 한다.\n② 업무 관련 비용은 법인카드로 집행한다. 다만, 부득이하게 개인카드를 사용한 경우 별지 <서식 1>의 ‘개인카드사용분 제출 사유서'를 통해 총괄부서에 그 사유를 소명할 수 있다.\n③ 법인카드는 다른 사람에게 대여할 수 없다.\n④ 법인카드는 다음 각 호의 업종에서는 사용할 수 없으며, 총괄부서는 필요시에 제한업종을 추가 또는 삭제할 수 있다.\n  1. 유흥 업종 (룸싸롱, 단란주점 등 접객원을 두고 운영되는 주점, 클럽 등 무도시설이 비치된 주점)\n  2. 그 밖의 주점 (접객시설을 갖추고 술을 판매하는 주점) 및 주류판매점(선술집, 바, 호프집 등)\n  3. 위생 업종 (마사지, 이·미용원, 사우나 등 대인 서비스)\n  4. 레저 업종 (골프장, 스크린 골프 연습장, 노래방, 비디오방, 당구장, PC방 등)\n  5. 사행 업종 (카지노, 복권판매소, 오락실 등)\n  6. 그 밖의 업종 (성인용품점 등)\n⑤ 제4항에도 불구하고 클린카드 제한업종에서 사용이 필요한 경우에는 별지 <서식 2>의 ‘클린카드 예외 요청서'를 첨부하여 총괄부서에 신청할 수 있으며, 총괄부서 검토 결과에 따라 승인 여부를 확정한다.\n⑥ 법인카드를 심야(24시 이후), 휴일, 근무지를 벗어난 장소 등 업무와 무관한 시간 및 장소에서 사용하는 경우에는 비용 처리할 때에 그 사유를 기재해야 한다.\n⑦ 사용부서는 법인카드 사용내역에 대해 학사행정정보시스템을 통해 비용처리를 해야 하며, 이때 예산 및 구매 등 관련 본교의 규정을 준수해야 한다.\n⑧ 법인카드 결제금액의 변경 또는 취소 등으로 정산금액이 실제 집행비용을 초과한 경우에는 그 금액을 즉시 본교 계좌로 반환해야 한다.\n[2026.3.13. 전문 개정]",
+       "matchedTerms": [
+        "법인카드",
+        "사용",
+        "제한"
+       ]
+      },
+      {
+       "article": "제3조",
+       "supplementary": false,
+       "supplementaryHeading": null,
+       "content": "### 제3조(역할 및 책임)\n① 총괄부서의 장은 부서 내 법인카드 업무 담당자를 지정하여 법인카드와 관련된 업무를 이행하게 할 수 있다.\n② 법인카드 업무담당자는 본교 법인카드 사용현황을 관리하고, 사용내역을 모니터링해야 한다.(2026.3.13. 개정)\n③ 사용부서는 이 규정을 준수하여 법인카드를 사용·관리해야 하며, 이와 관련한 일체의 책임은 이용자 본인이 부담한다.(2026.3.13. 개정)",
+       "matchedTerms": [
+        "법인카드",
+        "사용",
+        "이용"
+       ]
+      },
+      {
+       "article": "제8조",
+       "supplementary": false,
+       "supplementaryHeading": null,
+       "content": "### 제8조(법인카드 만료 및 해지)\n① 최근 6개월 내 사용내역이 있는 법인카드의 경우에는 카드가 만료되는 월의 초에 자동갱신 발급되며, 최근 6개월 내 사용내역이 없는 카드는 그룹웨어를 통해 신규발급을 신청해야 한다.\n② 법인카드 해지사유가 발생한 때에는 그룹웨어를 통해 해지를 신청해야 한다.\n③ 퇴직자의 법인카드는 당연 해지로 간주하여 총괄부서에서 해지처리할 수 있다.\n[2026.3.13. 개정]",
+       "matchedTerms": [
+        "법인카드",
+        "사용"
+       ]
+      }
+     ],
+     "versionCheck": "current"
+    },
+    {
+     "lawId": 184,
+     "historyId": 3856,
+     "title": "여비규정",
+     "code": "3-7-5",
+     "revisedAt": "2026.03.13",
+     "matchedTerms": [
+      "법인카드",
+      "사용",
+      "제한",
+      "사용제한",
+      "이용"
+     ],
+     "matchCount": 1,
+     "articles": [
+      {
+       "article": "제9조",
+       "supplementary": false,
+       "supplementaryHeading": null,
+       "content": "### 제9조(일비 등의 지급)\n① 일비, 숙박비, 식비, 출장목적경비의 지급액은 정부 인허요금 및 물가 등을 고려하여 총장이 따로 정할 수 있다.(2005.6.27., 2022.10.20., 2024.8.27. 개정)\n② 일비는 출장지에서의 교통비, 통신비 등 제반활동에 소요되는 비용을 포함한다.(2016.8.22. 신설)\n③ 일비 및 식비는 여행일수에 따라, 숙박비는 숙박하는 일수에 따라 지급한다. 다만, 실비 정산일 경우에는 법인카드를 사용해야 하며, 출장지에서 법인카드 사용제한 등의 특별한 사유가 있는 경우에는 따로 증명서류를 갖추어 정산해야 한다.(2016.8.22., 2022.10.20., 2024.8.27., 2024.12.6., 2026.3.13. 개정)\n④ <2020.2.12. 삭제>\n⑤ <2022.10.20. 삭제>",
+       "matchedTerms": [
+        "법인카드",
+        "사용",
+        "제한",
+        "사용제한"
+       ]
+      },
+      {
+       "article": "제7조",
+       "supplementary": false,
+       "supplementaryHeading": null,
+       "content": "### 제7조(운임의 지급)\n① 국내출장에 대하여는 [별표 1]의 국내 여비지급 구분표에 따라 지급한다.(2005.6.27. 2007.12.11. 2011.5.18, 2012.8.31., 2014.12.31., 2017.11.20., 2020.2.12., 2021.8.20., 2022.10.20., 2024.8.27., 2024.12.6., 2025.4.29. 개정)\n② 국외출장에 대하여는 [별표 2] 및 [별표 3]의 국외 여비지급 구분표에 따르며, 제 비용은 기준금액을 넘을 수 없다. 다만, 같은 사업으로 같은 목적지에 방문할 때에 방문자의 직급이 다른 경우 및 부득이한 경우에는 상위 직급자의 기준을 따를 수 있다.(2007.12.11. 2011.5.18, 2012.8.31, 2012.10.19., 2013.2.22., 2016.8.22., 2020.2.12., 2021.8.20., 2023.8.30., 2024.8.27., 2026.3.13. 개정)\n③ 출장에 소요되는 운임은 지급 기준에 따라 실비로 정산하며, 법인카드를 사용한다.(2007.12.11 신설, 2012.8.31., 2013.2.22., 2020.2.12., 2022.10.20., 2026.3.13. 개정)\n④ <2020.2.12. 삭제>\n⑤ <2016.8.22. 삭제>",
+       "matchedTerms": [
+        "법인카드",
+        "사용"
+       ]
+      },
+      {
+       "article": "제13조",
+       "supplementary": false,
+       "supplementaryHeading": null,
+       "content": "### 제13조 (출장목적경비)\n출장업무 중 필요한 비자, 추가 수화물, 여행자보험 등의 출장목적경비는 증명자료를 근거로 실비를 지급할 수 있다. 다만, 필요시에는 법인카드로 집행하는 것으로 한다.(2020.2.12. 신설, 2022.10.20., 2026.3.13. 개정)",
+       "matchedTerms": [
+        "법인카드"
+       ]
+      },
+      {
+       "article": "제11조",
+       "supplementary": false,
+       "supplementaryHeading": null,
+       "content": "### 제11조(여비지급의 예외)\n① 업무용차량을 이용하여 여행할 경우에는 운임을 지급하지 않으며, 일비는 제10조제1항의 지급기준의 2분의 1을 지급한다.(2020.2.12., 2개정)\n② 연구비, 지도비 등 특별명목의 비용이 지급되는 출장에 대하여는 여비를 지급하지 않는다.\n③ 학술대회 참석을 위한 출장으로 주최기관이 지정한 장소에서 숙박해야 하는 경우에는 숙박비는 실비로 정산할 수 있다.(2024.8.27. 신설)\n[2026.3.13. 전문 개정]",
+       "matchedTerms": [
+        "이용"
+       ]
+      }
+     ],
+     "versionCheck": "current"
+    }
+   ],
+   "evidenceStatus": "retrieved",
+   "source": {
+    "name": "동국대학교 통합규정관리시스템",
+    "url": "https://rule.dongguk.edu",
+    "returnedAt": "2026-12-02T05:05:02.402Z"
+   }
+  }
+ },
+ "deep_none": {
+  "tool": "search_rule_deep",
+  "ok": false,
+  "arguments": {
+   "query": "없는낱말zzqq",
+   "top": 2
+  },
+  "error": {
+   "code": "NOT_FOUND",
+   "message": "'없는낱말zzqq' 전문 검색 결과가 없습니다. 더 일반적인 키워드로 시도해보세요.",
+   "hint": "",
+   "details": {
+    "query": "없는낱말zzqq"
+   }
+  }
+ },
+ "article": {
+  "tool": "get_rule_content",
+  "ok": true,
+  "arguments": {
+   "law_id": 184,
+   "article": "제7조"
+  },
+  "data": {
+   "lawId": 184,
+   "historyId": 3856,
+   "revisedAt": "2026.03.13",
+   "title": "여 비 규 정",
+   "filters": {
+    "article": "제7조",
+    "chapter": null,
+    "grep": null,
+    "head": null
+   },
+   "articles": [
+    {
+     "article": "제7조",
+     "supplementary": false,
+     "content": "### 제7조(운임의 지급)\n① 국내출장에 대하여는 [별표 1]의 국내 여비지급 구분표에 따라 지급한다.(2005.6.27. 2007.12.11. 2011.5.18, 2012.8.31., 2014.12.31., 2017.11.20., 2020.2.12., 2021.8.20., 2022.10.20., 2024.8.27., 2024.12.6., 2025.4.29. 개정)\n② 국외출장에 대하여는 [별표 2] 및 [별표 3]의 국외 여비지급 구분표에 따르며, 제 비용은 기준금액을 넘을 수 없다. 다만, 같은 사업으로 같은 목적지에 방문할 때에 방문자의 직급이 다른 경우 및 부득이한 경우에는 상위 직급자의 기준을 따를 수 있다.(2007.12.11. 2011.5.18, 2012.8.31, 2012.10.19., 2013.2.22., 2016.8.22., 2020.2.12., 2021.8.20., 2023.8.30., 2024.8.27., 2026.3.13. 개정)\n③ 출장에 소요되는 운임은 지급 기준에 따라 실비로 정산하며, 법인카드를 사용한다.(2007.12.11 신설, 2012.8.31., 2013.2.22., 2020.2.12., 2022.10.20., 2026.3.13. 개정)\n④ <2020.2.12. 삭제>\n⑤ <2016.8.22. 삭제>"
+    }
+   ],
+   "contentMarkdown": "### 제7조(운임의 지급)\n① 국내출장에 대하여는 [별표 1]의 국내 여비지급 구분표에 따라 지급한다.(2005.6.27. 2007.12.11. 2011.5.18, 2012.8.31., 2014.12.31., 2017.11.20., 2020.2.12., 2021.8.20., 2022.10.20., 2024.8.27., 2024.12.6., 2025.4.29. 개정)\n② 국외출장에 대하여는 [별표 2] 및 [별표 3]의 국외 여비지급 구분표에 따르며, 제 비용은 기준금액을 넘을 수 없다. 다만, 같은 사업으로 같은 목적지에 방문할 때에 방문자의 직급이 다른 경우 및 부득이한 경우에는 상위 직급자의 기준을 따를 수 있다.(2007.12.11. 2011.5.18, 2012.8.31, 2012.10.19., 2013.2.22., 2016.8.22., 2020.2.12., 2021.8.20., 2023.8.30., 2024.8.27., 2026.3.13. 개정)\n③ 출장에 소요되는 운임은 지급 기준에 따라 실비로 정산하며, 법인카드를 사용한다.(2007.12.11 신설, 2012.8.31., 2013.2.22., 2020.2.12., 2022.10.20., 2026.3.13. 개정)\n④ <2020.2.12. 삭제>\n⑤ <2016.8.22. 삭제>",
+   "source": {
+    "url": "https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=184&SEQ_HISTORY=3856",
+    "returnedAt": "2026-12-02T05:05:13.709Z"
+   }
+  }
+ }
+}

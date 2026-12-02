@@ -203,7 +203,7 @@ check('단추 줄: 링크와 단추가 같은 모양·같은 높이로 가운데
   // 조문 복사는 조문 머리(.article-head)에 작은 단추로 들어가고, 조문 아래 단추 줄에는 넣지 않는다.
   assert.match(panel, /head\.appendChild\(copyButton\('조문 복사', build, true\)\)/);
   assert.equal((panel.match(/actions\.appendChild\(copyButton\('조문 복사'/g) || []).length, 1); // 자주 묻는 질문 카드의 아래 줄 하나뿐
-  assert.equal((panel.match(/copyButton\('카드 전체 복사'/g) || []).length, 2);
+  assert.equal((panel.match(/copyButton\('카드 전체 복사'/g) || []).length, 3); // 규정 카드, 타대학 카드, 도구 결과 카드
 });
 
 console.log(`Extension copy: ${passed} passed`);

@@ -8,6 +8,8 @@ const tables = globalThis.DonggukRules.table;
 const compare = globalThis.DonggukRules.compare;
 const copy = globalThis.DonggukRules.copy;
 const summary = globalThis.DonggukRules.summary;
+const intent = globalThis.DonggukRules.intent;
+const cards = globalThis.DonggukRules.cards;
 
 let faqPack = null;
 let faqLoading = null;
@@ -123,14 +125,16 @@ function loadFullSections(rule) {
       let args = api.fullTextArguments(rule);
       let markdown = '';
       let complete = false;
+      let sourceUrl = '';
       for (let page = 0; page < FULL_TEXT_PAGES && args; page++) {
         const result = await fetchTool('get_rule_full_text', args);
         if (!result.parsed.ok || result.parsed.kind !== 'fulltext') throw new Error(describeError(result.status, result.parsed));
         markdown += result.parsed.fullText.markdown;
+        sourceUrl = sourceUrl || result.parsed.fullText.sourceUrl;
         args = result.parsed.fullText.next;
         complete = !args;
       }
-      return { sections: parse.splitExcerpt(markdown), complete };
+      return { sections: parse.splitExcerpt(markdown), complete, sourceUrl };
     })();
     loading.catch(() => fullTextCache.delete(key));
     fullTextCache.set(key, loading);
@@ -370,7 +374,409 @@ function renderRules(rules, queryText) {
     const digest = summary.summarize([{ key: 'dongguk', name: '동국대학교', items: ownItems(rules) }], queryText, known ? known.words : []);
     viewEl.appendChild(summaryCard(`요약 — ${queryText}`, digest.groups, false));
   }
+  viewEl.appendChild(toolsCard(rules, queryText, ''));
   rules.forEach(rule => viewEl.appendChild(ruleCard(rule)));
+}
+
+// ── Cards for the other server tools ─────────────────────────────────────
+// lib/cards.js turns a tool's result into a card model; this draws it. Every
+// text node is the model's string; nothing is read as HTML.
+
+function badge(item) {
+  return el('span', `badge${item.tone ? ` ${item.tone}` : ''}`, item.text);
+}
+
+function labelled(tag, className, label, body) {
+  const node = el(tag, className);
+  if (label) node.appendChild(el('span', 'label', label));
+  node.appendChild(document.createTextNode(body));
+  return node;
+}
+
+// A button on a card that asks the server for something more: another tool
+// for the same rule, the next page, or the ordinary search of a rule.
+function actionButton(action, env, small) {
+  if (action.kind === 'link') {
+    const link = sourceLink(action.label, action.url);
+    if (small) link.className = 'small';
+    return link;
+  }
+  const button = el('button', small ? 'ghost small' : 'ghost', action.label);
+  button.type = 'button';
+  button.addEventListener('click', () => {
+    const rule = action.rule || env.rule;
+    if (action.kind === 'lookup') runSearch(rule.title, rule.lawId, { plain: true });
+    else if (action.kind === 'more') runTool({ ...env.ask, offset: action.offset }, env.rule);
+    else runTool(intent.forRule(action.id, { text: env.ask?.text || '', rest: env.ask?.rest || '', ...(action.extra || {}) }), rule);
+  });
+  return button;
+}
+
+function renderItem(item, env) {
+  const node = el('li', item.tone || '');
+  const head = el('p', 'item-title');
+  head.appendChild(el('b', '', item.title));
+  item.badges.forEach(entry => head.appendChild(badge(entry)));
+  node.appendChild(head);
+  for (const line of item.lines) node.appendChild(labelled('p', 'item-line', line.label, line.text));
+  for (const quote of item.quotes) node.appendChild(labelled('blockquote', 'quote-box', quote.label, quote.text));
+  for (const signal of item.signals) {
+    const row = el('p', 'signal');
+    row.appendChild(el('span', `badge ${signal.level}`, signal.label));
+    row.appendChild(document.createTextNode(signal.text));
+    node.appendChild(row);
+  }
+  if (item.link || item.actions.length) {
+    const row = el('div', 'actions');
+    if (item.link) row.appendChild(actionButton({ kind: 'link', label: item.link.text, url: item.link.url }, env, true));
+    item.actions.forEach(action => row.appendChild(actionButton(action, env, true)));
+    node.appendChild(row);
+  }
+  return node;
+}
+
+function diffSide(className, label, body) {
+  const side = el('div', `side ${className}`);
+  side.appendChild(el('span', 'label', label));
+  if (body) renderProse(side, body);
+  else side.appendChild(el('p', 'none', '없음'));
+  return side;
+}
+
+function renderSection(section, env) {
+  const block = el('section', 'article');
+  if (section.title) block.appendChild(el('h3', '', section.title));
+  if (section.note) block.appendChild(el('p', 'table-note', section.note));
+  if (section.kind === 'items') {
+    if (section.items.length) {
+      const items = el('ul', 'items');
+      section.items.forEach(item => items.appendChild(renderItem(item, env)));
+      block.appendChild(items);
+    }
+  } else if (section.kind === 'facts') {
+    const facts = el('dl', 'facts');
+    for (const item of section.items) {
+      if (item.label) facts.appendChild(el('dt', '', item.label));
+      facts.appendChild(el('dd', item.label ? '' : 'wide', item.text));
+    }
+    block.appendChild(facts);
+  } else if (section.kind === 'outline') {
+    const outline = el('ul', 'outline');
+    for (const item of section.items) {
+      const row = el('li', item.level <= 2 ? 'chapter' : 'entry');
+      if (item.article && env.rule) {
+        const button = el('button', '', item.text);
+        button.type = 'button';
+        button.addEventListener('click', () => runTool(intent.forRule('article', { article: item.article }), env.rule));
+        row.appendChild(button);
+      } else row.textContent = item.text;
+      outline.appendChild(row);
+    }
+    block.appendChild(outline);
+  } else if (section.kind === 'prose') {
+    renderProse(block, section.text);
+  } else if (section.kind === 'diff') {
+    // Each change folds. A short list of short changes starts open.
+    for (const item of section.items) {
+      const change = document.createElement('details');
+      change.className = 'diff';
+      change.open = section.items.length <= 3 && item.before.length + item.after.length < 1500;
+      change.appendChild(el('summary', '', item.title));
+      change.appendChild(diffSide('before', '이전', item.before));
+      change.appendChild(diffSide('after', '이후', item.after));
+      if (item.truncated) change.appendChild(el('p', 'table-note', '길어서 일부만 받았습니다. 규정 원문으로 확인하세요.'));
+      block.appendChild(change);
+    }
+  }
+  return block;
+}
+
+function toolCard(model, env) {
+  const card = el('article', 'card tool');
+  const title = el('h2', '', model.heading);
+  if (model.partial) title.appendChild(el('span', 'badge', '일부 확인'));
+  card.appendChild(title);
+  card.appendChild(el('p', 'meta', [...model.meta, `서버 도구 ${model.tool}`].join(' · ')));
+  if (model.empty) card.appendChild(el('p', 'none', model.empty));
+  model.sections.forEach(section => card.appendChild(renderSection(section, env)));
+  model.notes.forEach(note => card.appendChild(el('p', 'table-note', note)));
+  const actions = el('div', 'actions');
+  if (model.sourceUrl) actions.appendChild(sourceLink('규정 원문 열기', model.sourceUrl));
+  model.actions.forEach(action => actions.appendChild(actionButton(action, env)));
+  actions.appendChild(copyButton('카드 전체 복사', () => cards.bundle(model)));
+  card.appendChild(actions);
+  return card;
+}
+
+// The summary of a tool's result: the server's own names, counts and dates.
+function factsSummaryCard(model) {
+  const card = el('article', 'card summary');
+  card.appendChild(el('h2', '', '요약'));
+  card.appendChild(el('p', 'meta', '서버가 돌려준 값을 그대로 옮겼습니다. 패널이 지어낸 문장은 없습니다.'));
+  const facts = el('dl', 'facts');
+  for (const line of model.summary) {
+    facts.appendChild(el('dt', '', line.label));
+    facts.appendChild(el('dd', '', line.text));
+  }
+  card.appendChild(facts);
+  const actions = el('div', 'actions');
+  actions.appendChild(copyButton('요약 복사', () => cards.summaryBundle(model)));
+  card.appendChild(actions);
+  return card;
+}
+
+function showCard(model, env) {
+  viewEl.replaceChildren();
+  if (model.summary.length) viewEl.appendChild(factsSummaryCard(model));
+  viewEl.appendChild(toolCard(model, env));
+  setStatus(model.empty ? `${model.heading}: ${model.empty}` : `${model.heading} 결과입니다.`);
+}
+
+// "다른 도구로 보기": the same rule or the same words through another tool.
+// `active` is the tool whose result is on screen; it is left out.
+function toolsCard(rules, queryText, active) {
+  const card = el('article', 'card tools');
+  card.appendChild(el('h2', '', '다른 도구로 보기'));
+  let rule = rules[0] || null;
+  const words = String(queryText || '').trim();
+  if (rule) {
+    const row = el('div', 'row');
+    if (rules.length > 1) {
+      const pick = document.createElement('select');
+      pick.setAttribute('aria-label', '규정 선택');
+      rules.forEach((entry, index) => {
+        const option = el('option', '', entry.title);
+        option.value = String(index);
+        pick.appendChild(option);
+      });
+      pick.addEventListener('change', () => { rule = rules[Number(pick.value)] || rules[0]; });
+      row.appendChild(pick);
+    } else row.appendChild(el('span', 'label', `「${rule.title}」`));
+    for (const id of intent.RULE_TOOLS) {
+      if (id === active) continue;
+      const button = el('button', 'ghost small', intent.byId(id).label);
+      button.type = 'button';
+      button.addEventListener('click', () => runTool(intent.forRule(id, { text: '', rest: '' }), rule));
+      row.appendChild(button);
+    }
+    card.appendChild(row);
+  }
+  const row = el('div', 'row');
+  if (words) row.appendChild(el('span', 'label', '이 검색어로'));
+  if (words && active !== 'deep') {
+    const button = el('button', 'ghost small', intent.byId('deep').label);
+    button.type = 'button';
+    button.addEventListener('click', () => runTool(intent.forRule('deep', { rest: words })));
+    row.appendChild(button);
+  }
+  // A rule's name is searched by a short word, not by a sentence.
+  if (words && active !== 'titles' && words.length <= 15 && words.split(' ').length <= 2) {
+    const button = el('button', 'ghost small', intent.byId('titles').label);
+    button.type = 'button';
+    button.addEventListener('click', () => runTool(intent.forRule('titles', { rest: words })));
+    row.appendChild(button);
+  }
+  if (active && (words || rule)) {
+    const button = el('button', 'ghost small', '보통 검색');
+    button.type = 'button';
+    button.addEventListener('click', () => runSearch(words || rule.title, words ? null : rule.lawId, { plain: true }));
+    row.appendChild(button);
+  }
+  if (row.querySelector('button')) card.appendChild(row);
+  return card;
+}
+
+// Rules checked for a revision since the browser started, so the next check
+// can say whether one was revised since: { lawId: { historyId, at } }. Kept in
+// session memory only; nothing is written to disk.
+const SEEN_KEY = 'seenRevisions';
+const SEEN_MAX = 300;
+
+async function readSeen() {
+  try {
+    const stored = await chrome.storage.session.get(SEEN_KEY);
+    return stored[SEEN_KEY] && typeof stored[SEEN_KEY] === 'object' ? stored[SEEN_KEY] : {};
+  } catch {
+    return {};
+  }
+}
+
+async function saveSeen(snapshot) {
+  const entries = Object.entries(snapshot || {}).filter(([, historyId]) => Number.isSafeInteger(Number(historyId)));
+  if (!entries.length) return;
+  try {
+    const seen = await readSeen();
+    const at = new Date().toISOString();
+    for (const [lawId, historyId] of entries) seen[lawId] = { historyId: Number(historyId), at };
+    const keys = Object.keys(seen).sort((a, b) => String(seen[a].at).localeCompare(String(seen[b].at)));
+    keys.slice(0, Math.max(0, keys.length - SEEN_MAX)).forEach(key => delete seen[key]);
+    await chrome.storage.session.set({ [SEEN_KEY]: seen });
+  } catch { /* 저장하지 못하면 다음 확인도 '첫 확인'으로 나온다. */ }
+}
+
+function daysAgo(days) {
+  const date = new Date(Date.now() - days * 86400000);
+  const two = n => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+}
+
+// Finds the rule a request names: the server's search by name first, and when
+// that finds none, the ordinary search, which reads the words more loosely.
+async function findRule(name, seq) {
+  const flat = value => String(value || '').replace(/\s+/g, '');
+  let found = [];
+  const byName = await callTool('search_rule', { keyword: name, limit: 5 }, seq);
+  if (!byName) return null;
+  if (byName.parsed.ok && byName.parsed.kind === 'search') found = byName.parsed.rules;
+  if (!found.length) {
+    const loose = await callTool('lookup_dongguk_rule', { query: name, max_rules: 3, max_sections: 1, max_chars: 1000 }, seq);
+    if (!loose) return null;
+    if (loose.parsed.ok && loose.parsed.kind === 'lookup') found = loose.parsed.rules;
+    else if (loose.parsed.candidates?.length) found = loose.parsed.candidates;
+  }
+  if (!found.length) return { rule: null, others: [] };
+  const rule = found.find(entry => flat(entry.title) === flat(name)) || found[0];
+  return { rule, others: found.filter(entry => entry !== rule) };
+}
+
+function toolFailure(result, rule, ask) {
+  setStatus(describeError(result.status, result.parsed), true);
+  viewEl.replaceChildren(toolsCard(rule ? [rule] : [], ask.text, ask.id));
+}
+
+// Calls the tool for a request and draws its result. Returns the rules the
+// result is about, or null when nothing was drawn.
+async function showTool(ask, rule, seq) {
+  const env = { ask, rule };
+  const context = { rule, offset: ask.offset, fromHistoryId: ask.fromHistoryId, toHistoryId: ask.toHistoryId };
+  if (ask.id === 'fulltext') {
+    // Another revision than the one found has its own address and date.
+    const target = ask.historyId ? { lawId: rule.lawId, title: rule.title, historyId: ask.historyId } : rule;
+    const { sections, complete, sourceUrl } = await loadFullSections(target);
+    if (seq !== requestSeq) return null;
+    showCard(cards.fullText({ rule: { ...target, sourceUrl: target.sourceUrl || sourceUrl }, sections, complete, annexKeys: parse.annexRefs(ask.text) }), env);
+    return [rule];
+  }
+  if (ask.id === 'versions' && !context.fromHistoryId) {
+    const listed = await callTool('list_rule_history', { law_id: rule.lawId }, seq);
+    if (!listed) return null;
+    if (!listed.parsed.ok || listed.parsed.kind !== 'card') { toolFailure(listed, rule, ask); return null; }
+    const { latest, previous } = cards.revisions(listed.parsed.data);
+    if (!latest || !previous) {
+      const model = cards.build('list_rule_history', listed.parsed.data, { rule });
+      model.notes.push(cards.NOTICE.oneRevision);
+      showCard(model, env);
+      setStatus(cards.NOTICE.oneRevision);
+      return [rule];
+    }
+    context.fromHistoryId = previous.historyId;
+    context.toHistoryId = latest.historyId;
+  }
+  if (ask.id === 'updates') {
+    if (rule) {
+      const seen = (await readSeen())[rule.lawId];
+      if (seen) {
+        context.seenHistoryId = seen.historyId;
+        context.seenAt = cards.when(seen.at);
+      }
+    } else context.since = daysAgo(90);
+  }
+  if (ask.id === 'references') context.incomingFirst = /[을를]\s*(?:인용|참조)|어디(?:서|에서)\s*(?:인용|참조)|(?:인용|참조)\s*(?:된|되는)/.test(ask.text);
+  const step = api.toolArguments(ask, context);
+  const result = await callTool(step.tool, step.args, seq);
+  if (!result) return null;
+  if (!result.parsed.ok) { toolFailure(result, rule, ask); return null; }
+  const parsed = result.parsed;
+  if (parsed.kind === 'article') {
+    const found = parsed.article;
+    const shown = {
+      lawId: found.lawId || rule.lawId,
+      historyId: found.historyId,
+      title: found.title || rule.title,
+      revisedAt: found.revisedAt,
+      sourceUrl: found.sourceUrl || parse.ruleUrl(found.lawId || rule.lawId, found.historyId),
+      partial: false,
+      articles: found.articles,
+    };
+    viewEl.replaceChildren(ruleCard(shown));
+    setStatus(found.articles.length ? `「${shown.title}」 ${ask.article} 조문입니다. 서버 도구 ${step.tool}의 결과입니다.` : '조문 본문을 찾지 못했습니다.', !found.articles.length);
+    return [shown];
+  }
+  if (parsed.kind === 'search') {
+    showCard(cards.build('search_rule', parsed.data, context), env);
+    return [];
+  }
+  if (parsed.kind !== 'card') { toolFailure({ status: result.status, parsed: { message: '이 도구의 결과를 읽지 못했습니다.' } }, rule, ask); return null; }
+  if (parsed.tool === 'search_rule_deep') {
+    const { model, rules } = cards.deep(parsed.data);
+    viewEl.replaceChildren();
+    if (rules.length) {
+      const known = compare.topicOf(ask.rest);
+      const digest = summary.summarize([{ key: 'dongguk', name: '동국대학교', items: ownItems(rules) }], ask.rest, known ? known.words : []);
+      viewEl.appendChild(summaryCard(`요약 — ${ask.rest}`, digest.groups, false));
+    }
+    viewEl.appendChild(toolCard(model, env));
+    rules.forEach(entry => viewEl.appendChild(ruleCard(entry)));
+    setStatus(model.empty || `규정 ${rules.length}건에서 찾았습니다. 서버 도구 ${model.tool}의 결과입니다.`);
+    return rules;
+  }
+  const model = cards.build(parsed.tool, parsed.data, context);
+  if (!model) { toolFailure({ status: result.status, parsed: { message: '이 도구의 결과를 읽지 못했습니다.' } }, rule, ask); return null; }
+  if (model.snapshot && rule) saveSeen(model.snapshot);
+  showCard(model, env);
+  return rule ? [rule] : [];
+}
+
+// A question that asks for one of the server's other tools (lib/intent.js),
+// or a button that does. `known` is the rule when the button already has it.
+async function runTool(ask, known) {
+  if (!ask) return;
+  const seq = ++requestSeq;
+  if (ask.text) {
+    currentQuery = ask.text;
+    queryEl.value = ask.text;
+  }
+  viewEl.replaceChildren();
+  let rule = known || null;
+  let others = [];
+  try {
+    if (ask.needsRule && !rule) {
+      if (!ask.ruleQuery) {
+        setStatus(`어느 규정인지 이름을 함께 적어 주세요. 예: ${intent.byId(ask.id).example}`, true);
+        return;
+      }
+      setStatus(`‘${ask.ruleQuery}’ 규정을 찾는 중입니다.`);
+      const found = await findRule(ask.ruleQuery, seq);
+      if (!found || seq !== requestSeq) return;
+      if (!found.rule) {
+        await runSearch(ask.text, null, { plain: true, note: `‘${ask.ruleQuery}’ 이름의 규정을 정하지 못해 보통 검색으로 찾았습니다.` });
+        return;
+      }
+      rule = found.rule;
+      others = found.others;
+    }
+    setStatus(`${rule ? `「${rule.title}」 ` : ''}${ask.label} 결과를 불러오는 중입니다.`);
+    const rules = await showTool(ask, rule, seq);
+    if (!rules || seq !== requestSeq) return;
+    if (others.length) {
+      const hint = el('div', 'card tools');
+      hint.appendChild(el('p', 'meta', `‘${ask.ruleQuery}’ 이름에 맞는 규정이 더 있습니다. 다른 규정으로 보려면 고르세요.`));
+      const row = el('div', 'row');
+      for (const other of others) {
+        const button = el('button', 'ghost small', other.title);
+        button.type = 'button';
+        button.addEventListener('click', () => runTool({ ...ask, text: '' }, other));
+        row.appendChild(button);
+      }
+      hint.appendChild(row);
+      viewEl.appendChild(hint);
+    }
+    viewEl.appendChild(toolsCard(rules, ask.text, ask.id));
+  } catch (error) {
+    if (seq !== requestSeq) return;
+    setStatus(error?.code === 'INVALID_ARGUMENT' ? error.message : (error?.message || '네트워크에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.'), true);
+    viewEl.replaceChildren(toolsCard(rule ? [rule] : [], ask.text, ask.id));
+  }
 }
 
 function renderCandidates(candidates) {
@@ -578,6 +984,24 @@ function renderFaqList() {
   }
   card.appendChild(list);
   viewEl.appendChild(card);
+  viewEl.appendChild(examplesCard());
+}
+
+// What can be asked: one example for each server tool. A press runs it.
+function examplesCard() {
+  const card = el('article', 'card tools');
+  card.appendChild(el('h2', '', '이렇게도 물을 수 있습니다'));
+  card.appendChild(el('p', 'meta', '질문에 든 말에 따라 규정 서버의 도구 16개 가운데 맞는 것을 부릅니다. 누르면 예시 질문으로 찾습니다.'));
+  const row = el('div', 'row');
+  for (const entry of intent.TOOL_MAP) {
+    const button = el('button', 'ghost small', entry.label);
+    button.type = 'button';
+    button.title = entry.example;
+    button.addEventListener('click', () => runSearch(entry.example, null, { skipFaq: true }));
+    row.appendChild(button);
+  }
+  card.appendChild(row);
+  return card;
 }
 
 function showFaq(entries, queryText) {
@@ -638,7 +1062,10 @@ async function loadFaq() {
 }
 
 async function runSearch(rawQuery, lawId, options = {}) {
-  const normalized = api.normalizeQuery(rawQuery);
+  // A draft to check for citations may be longer than a search.
+  const routed = !lawId && !options.plain;
+  const draft = routed ? intent.detect(api.normalizeQuery(rawQuery, api.DRAFT_MAX).text) : null;
+  const normalized = api.normalizeQuery(rawQuery, draft?.id === 'verify' ? api.DRAFT_MAX : api.QUERY_MAX);
   if (!normalized.text) {
     setStatus('검색어를 입력하세요.', true);
     return;
@@ -649,14 +1076,24 @@ async function runSearch(rawQuery, lawId, options = {}) {
     setStatus(sensitive.MESSAGE, true);
     return;
   }
-  if (!lawId) {
+  if (routed) {
+    if (draft?.id === 'verify') {
+      await runTool(draft);
+      return;
+    }
     const wanted = compare.detect(normalized.text);
     if (wanted.compare) {
       await runComparison(normalized.text, wanted);
       return;
     }
+    // One of the server's other tools, when the question asks for it.
+    const ask = intent.detect(normalized.text);
+    if (ask) {
+      await runTool(ask);
+      return;
+    }
   }
-  if (!lawId && !options.skipFaq) {
+  if (routed && !options.skipFaq) {
     if (!faqPack) await ensureFaq();
     const hits = faq.matchFaq(faqPack, normalized.text);
     if (hits.length) {
@@ -688,7 +1125,8 @@ async function runSearch(rawQuery, lawId, options = {}) {
     return;
   }
   const count = result.parsed.rules.reduce((sum, rule) => sum + rule.articles.length, 0);
-  setStatus(count ? `조문 ${count}곳을 찾았습니다.` : '규정은 찾았으나 일치하는 조문 발췌가 없습니다.');
+  const found = count ? `조문 ${count}곳을 찾았습니다.` : '규정은 찾았으나 일치하는 조문 발췌가 없습니다. 아래 ‘다른 도구로 보기’로 목차나 전문을 볼 수 있습니다.';
+  setStatus([options.note, found].filter(Boolean).join(' '));
   renderRules(result.parsed.rules, normalized.text);
 }
 
