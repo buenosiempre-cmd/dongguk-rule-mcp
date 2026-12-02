@@ -5,6 +5,8 @@ const parse = globalThis.DonggukRules.parse;
 const api = globalThis.DonggukRules.api;
 const faq = globalThis.DonggukRules.faq;
 const tables = globalThis.DonggukRules.table;
+const compare = globalThis.DonggukRules.compare;
+const copy = globalThis.DonggukRules.copy;
 
 let faqPack = null;
 let faqLoading = null;
@@ -16,8 +18,10 @@ const viewEl = document.querySelector('#view');
 
 let requestSeq = 0;
 let currentQuery = '';
-let restoreResults = null;
-let restoreStatus = '';
+
+// 규정 전문(별표 포함)은 규정마다 한 번만 받는다. 값은 조문·별표 블록 목록의 Promise.
+const fullTextCache = new Map();
+const FULL_TEXT_PAGES = 4;
 
 function setStatus(message, warn) {
   statusEl.textContent = message || '';
@@ -94,20 +98,223 @@ function renderProse(container, text) {
   container.appendChild(prose);
 }
 
-function renderArticle(parent, article, rule) {
+function sourceLink(text, href) {
+  const link = el('a', '', text);
+  link.href = href;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  return link;
+}
+
+const ARTICLE_LABEL = /^제\d+조(?:의\d+)?$/;
+
+function canExpand(rule, label) {
+  if (!rule || !Number.isSafeInteger(Number(rule.lawId)) || Number(rule.lawId) <= 0) return false;
+  return ARTICLE_LABEL.test(label || '') || parse.annexKey(label) !== null;
+}
+
+// The whole rule as article and appendix blocks. A long rule comes in pages;
+// appendices are at the end, so the pages are read in order up to a limit.
+function loadFullSections(rule) {
+  const key = `${rule.lawId}_${rule.historyId || 0}`;
+  if (!fullTextCache.has(key)) {
+    const loading = (async () => {
+      let args = api.fullTextArguments(rule);
+      let markdown = '';
+      let complete = false;
+      for (let page = 0; page < FULL_TEXT_PAGES && args; page++) {
+        const result = await fetchTool('get_rule_full_text', args);
+        if (!result.parsed.ok || result.parsed.kind !== 'fulltext') throw new Error(describeError(result.status, result.parsed));
+        markdown += result.parsed.fullText.markdown;
+        args = result.parsed.fullText.next;
+        complete = !args;
+      }
+      return { sections: parse.splitExcerpt(markdown), complete };
+    })();
+    loading.catch(() => fullTextCache.delete(key));
+    fullTextCache.set(key, loading);
+  }
+  return fullTextCache.get(key);
+}
+
+function renderAnnex(container, section) {
+  const block = el('section', 'annex');
+  block.appendChild(el('h4', '', [section.label, section.title].filter(Boolean).join(' ')));
+  renderProse(block, section.text);
+  container.appendChild(block);
+}
+
+// The whole article and the appendices it points to; for an appendix block,
+// that appendix in full. Kept as text so the copy button can use it too.
+async function loadFull(rule, label) {
+  const own = parse.annexKey(label);
+  if (!ARTICLE_LABEL.test(label || '') && own !== null) {
+    const { sections, complete } = await loadFullSections(rule);
+    const found = parse.annexSections(sections, [own]);
+    if (!found.length) throw new Error(complete ? '이 별표를 전문에서 찾지 못했습니다. 규정 원문 열기로 확인하세요.' : '규정이 길어 이 별표까지 읽지 못했습니다. 규정 원문 열기로 확인하세요.');
+    return { title: '', body: found.map(section => section.text).join('\n\n'), extra: [], annexes: [], annexNote: '' };
+  }
+  const result = await fetchTool('get_rule_content', api.articleArguments(rule, label));
+  if (!result.parsed.ok) throw new Error(describeError(result.status, result.parsed));
+  const items = result.parsed.article?.articles || [];
+  if (!items.length) throw new Error('조문 본문을 찾지 못했습니다.');
+  const data = { title: items[0].title, body: items[0].text, extra: items.slice(1), annexes: [], annexNote: '' };
+  const wanted = parse.annexRefs(items.map(item => item.text).join('\n'));
+  if (wanted.length) {
+    try {
+      const { sections } = await loadFullSections(rule);
+      data.annexes = parse.annexSections(sections, wanted).map(section => ({ label: section.label, title: section.title, text: section.text }));
+    } catch {
+      data.annexNote = '이 조문이 가리키는 별표를 불러오지 못했습니다. 규정 원문 열기로 확인하세요.';
+    }
+  }
+  return data;
+}
+
+const itemHeading = item => [item.label, item.title ? `(${item.title})` : ''].filter(Boolean).join(' ');
+
+function renderFull(full, data) {
+  renderProse(full, data.body);
+  data.extra.forEach(item => {
+    full.appendChild(el('h4', '', itemHeading(item)));
+    renderProse(full, item.text);
+  });
+  data.annexes.forEach(section => renderAnnex(full, section));
+  if (data.annexNote) full.appendChild(el('p', 'table-note', data.annexNote));
+}
+
+// "조문 전체 보기": the whole text opens inside the same card, below the
+// heading, and the same button folds it again. Nothing else on the panel moves.
+// `state` tells the copy button what is on screen: the full text or the excerpt.
+function expandButton(block, excerpt, rule, label, state) {
+  const annexOnly = !ARTICLE_LABEL.test(label || '');
+  const openText = annexOnly ? '별표 전체 보기' : '조문 전체 보기';
+  const full = el('div', 'full');
+  full.hidden = true;
+  excerpt.after(full);
+  const button = el('button', 'ghost', openText);
+  button.type = 'button';
+  button.setAttribute('aria-expanded', 'false');
+  const show = open => {
+    state.open = open;
+    full.hidden = !open;
+    excerpt.hidden = open;
+    button.textContent = open ? '접기' : openText;
+    button.setAttribute('aria-expanded', String(open));
+    if (!open) block.scrollIntoView({ block: 'nearest' });
+  };
+  button.addEventListener('click', async () => {
+    if (!full.hidden) { show(false); return; }
+    if (state.full) { show(true); return; }
+    block.querySelector('.expand-error')?.remove();
+    button.disabled = true;
+    button.textContent = '불러오는 중…';
+    try {
+      const data = await loadFull(rule, label);
+      renderFull(full, data);
+      state.full = data;
+      show(true);
+    } catch (error) {
+      full.replaceChildren();
+      button.textContent = openText;
+      const note = el('p', 'table-note expand-error', error?.message || '네트워크에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.');
+      full.after(note);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  return button;
+}
+
+// What an article block shows right now, for the copy button: the opened full
+// text with its appendices, or the excerpt.
+function shownPart(article, state) {
+  if (!state.open || !state.full) return { label: article.label, title: article.title, text: article.text, annexes: [] };
+  const extra = state.full.extra.map(item => `${itemHeading(item)}\n${item.text}`);
+  return {
+    label: article.label,
+    title: state.full.title || article.title,
+    text: [state.full.body, ...extra].filter(Boolean).join('\n\n'),
+    annexes: state.full.annexes,
+  };
+}
+
+// Puts the text on the clipboard, and with it the same content as HTML so a
+// table pasted into a document keeps its merged cells.
+async function writeClipboard(bundle) {
+  if (!bundle || !bundle.text) return false;
+  try {
+    if (navigator.clipboard?.write && typeof ClipboardItem === 'function') {
+      await navigator.clipboard.write([new ClipboardItem({
+        'text/plain': new Blob([bundle.text], { type: 'text/plain' }),
+        'text/html': new Blob([bundle.html], { type: 'text/html' }),
+      })]);
+      return true;
+    }
+  } catch { /* 표 서식 없이 글자만이라도 복사한다. */ }
+  try {
+    await navigator.clipboard.writeText(bundle.text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function copyButton(labelText, build) {
+  const button = el('button', 'ghost copy', labelText);
+  button.type = 'button';
+  button.setAttribute('aria-live', 'polite');
+  let timer = 0;
+  button.addEventListener('click', async () => {
+    const ok = await writeClipboard(build());
+    button.textContent = ok ? '복사됨' : '복사하지 못했습니다';
+    button.classList.toggle('done', ok);
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      button.textContent = labelText;
+      button.classList.remove('done');
+    }, 1800);
+  });
+  return button;
+}
+
+// Returns a function that gives the block's current content, so the card's
+// own copy button can gather every article as it is shown.
+function renderArticle(parent, article, rule, source) {
   const block = el('section', 'article');
   const heading = [article.label, article.title ? `(${article.title})` : ''].filter(Boolean).join(' ');
   block.appendChild(el('h3', '', heading || '일치 본문'));
-  renderProse(block, article.text);
-  if (rule && /^제\d+조(?:의\d+)?$/.test(article.label || '')) {
-    const actions = el('div', 'actions');
-    const button = el('button', 'ghost', '조문 전체 보기');
-    button.type = 'button';
-    button.addEventListener('click', () => openArticle(rule, article.label));
-    actions.appendChild(button);
-    block.appendChild(actions);
-  }
+  const excerpt = el('div', 'excerpt');
+  renderProse(excerpt, article.text);
+  block.appendChild(excerpt);
+  const state = { full: null, open: false };
+  const current = () => shownPart(article, state);
+  const actions = el('div', 'actions');
+  if (canExpand(rule, article.label)) actions.appendChild(expandButton(block, excerpt, rule, article.label, state));
+  actions.appendChild(copyButton('조문 복사', () => copy.articleBundle(current(), source)));
+  block.appendChild(actions);
   parent.appendChild(block);
+  return current;
+}
+
+function ruleCard(rule) {
+  const card = el('article', 'card');
+  const title = el('h2', '', rule.title);
+  if (rule.partial) title.appendChild(el('span', 'badge', '일부 확인'));
+  card.appendChild(title);
+  const bits = [];
+  if (rule.revisedAt) bits.push(`개정 ${rule.revisedAt}`);
+  card.appendChild(el('p', 'meta', bits.join(' · ') || '개정일 정보 없음'));
+  if (!rule.articles.length) card.appendChild(el('p', '', '일치하는 조문 발췌가 없습니다.'));
+  const source = { ruleName: rule.title, revisedAt: rule.revisedAt };
+  const shown = rule.articles.map(article => renderArticle(card, article, rule, source));
+  const actions = el('div', 'actions');
+  if (rule.sourceUrl) actions.appendChild(sourceLink('규정 원문 열기', rule.sourceUrl));
+  if (shown.length) {
+    actions.appendChild(copyButton('카드 전체 복사', () => copy.cardBundle({ ...source, sameSource: true, parts: shown.map(current => current()) })));
+  }
+  if (actions.childElementCount) card.appendChild(actions);
+  return card;
 }
 
 function renderRules(rules) {
@@ -116,31 +323,7 @@ function renderRules(rules) {
     viewEl.appendChild(el('p', 'hint', '보여 줄 규정이 없습니다. 검색어를 더 짧게 바꿔 보세요.'));
     return;
   }
-  for (const rule of rules) {
-    const card = el('article', 'card');
-    const title = el('h2', '', rule.title);
-    if (rule.partial) title.appendChild(el('span', 'badge', '일부 확인'));
-    card.appendChild(title);
-    const bits = [];
-    if (rule.revisedAt) bits.push(`개정 ${rule.revisedAt}`);
-    card.appendChild(el('p', 'meta', bits.join(' · ') || '개정일 정보 없음'));
-    if (!rule.articles.length) card.appendChild(el('p', '', '일치하는 조문 발췌가 없습니다.'));
-    rule.articles.forEach(article => renderArticle(card, article, rule));
-    if (rule.sourceUrl) {
-      const actions = el('div', 'actions');
-      const link = el('a', '', '규정 원문 열기');
-      link.href = rule.sourceUrl;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      actions.appendChild(link);
-      card.appendChild(actions);
-    }
-    viewEl.appendChild(card);
-  }
-  restoreResults = () => {
-    setStatus(restoreStatus);
-    renderRules(rules);
-  };
+  rules.forEach(rule => viewEl.appendChild(ruleCard(rule)));
 }
 
 function renderCandidates(candidates) {
@@ -157,37 +340,111 @@ function renderCandidates(candidates) {
     card.appendChild(row);
   });
   viewEl.appendChild(card);
-  restoreResults = () => {
-    setStatus(restoreStatus);
-    renderCandidates(candidates);
-  };
 }
 
-function renderArticleView(ruleTitle, article) {
-  viewEl.replaceChildren();
-  const card = el('article', 'card');
-  const back = el('button', 'back', '검색 결과로');
-  back.type = 'button';
-  const previous = restoreResults;
-  back.addEventListener('click', () => {
-    if (previous) previous();
-    else if (currentQuery) runSearch(currentQuery);
-  });
-  card.appendChild(back);
-  card.appendChild(el('h2', '', ruleTitle || article.title || '조문'));
-  if (article.revisedAt) card.appendChild(el('p', 'meta', `개정 ${article.revisedAt}`));
-  (article.articles || []).forEach(item => renderArticle(card, item, null));
-  if (!article.articles?.length) card.appendChild(el('p', '', '조문 본문을 찾지 못했습니다.'));
-  if (article.sourceUrl) {
-    const actions = el('div', 'actions');
-    const link = el('a', '', '규정 원문 열기');
-    link.href = article.sourceUrl;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    actions.appendChild(link);
-    card.appendChild(actions);
+const SCHOOL_BADGES = { none: '자료 없음', failed: '조회 실패', unsupported: '지원하지 않는 대학' };
+const SCHOOL_MESSAGES = {
+  none: '조회한 범위에서 이 주제의 규정을 찾지 못했습니다. 규정이 없다는 뜻은 아닙니다.',
+  failed: '이 대학의 규정 사이트를 조회하지 못했습니다. 잠시 뒤 다시 검색해 보세요.',
+  unsupported: '이 대학은 비교 대상에 등록되어 있지 않습니다.',
+};
+
+// One university of a comparison: its rule, the articles the server quoted,
+// and for delegation tables the appendix rows. Text is the server's quote.
+function schoolCard(school) {
+  const card = el('article', 'card school');
+  const title = el('h2', '', school.name);
+  if (SCHOOL_BADGES[school.state]) title.appendChild(el('span', `badge ${school.state}`, SCHOOL_BADGES[school.state]));
+  else if (school.partial) title.appendChild(el('span', 'badge', '일부 확인'));
+  card.appendChild(title);
+  // When every quoted article is from one rule, its dates and link are shown
+  // once for the card instead of under each article.
+  const datesOf = item => [item.revisedAt ? `개정 ${item.revisedAt}` : '', item.effectiveAt ? `시행 ${item.effectiveAt}` : ''].filter(Boolean).join(' · ');
+  const same = pick => school.items.length > 0 && school.items.every(item => pick(item) === pick(school.items[0]));
+  const oneRule = same(item => item.ruleName) && same(item => item.url) && same(datesOf);
+  const meta = [school.ruleName, oneRule ? datesOf(school.items[0]) : ''].filter(Boolean).join(' · ');
+  if (meta) card.appendChild(el('p', 'meta', meta));
+  if (SCHOOL_MESSAGES[school.state]) {
+    card.appendChild(el('p', '', SCHOOL_MESSAGES[school.state] + (school.code ? ` (${school.code})` : '')));
   }
-  viewEl.appendChild(card);
+  for (const item of school.items) {
+    const block = el('section', 'article');
+    const heading = [item.label, item.title ? `(${item.title})` : ''].filter(Boolean).join(' ');
+    block.appendChild(el('h3', '', heading || '근거 조문'));
+    if (item.ruleName && item.ruleName !== school.ruleName) block.appendChild(el('p', 'meta', item.ruleName));
+    if (item.text) renderProse(block, item.text);
+    if (!oneRule && datesOf(item)) block.appendChild(el('p', 'meta', datesOf(item)));
+    const actions = el('div', 'actions');
+    if (!oneRule && item.url) actions.appendChild(sourceLink('원문 열기', item.url));
+    if (item.text) actions.appendChild(copyButton('조문 복사', () => copy.articleBundle(item, { school: school.name, ruleName: school.ruleName })));
+    if (actions.childElementCount) block.appendChild(actions);
+    card.appendChild(block);
+  }
+  if (school.appendixRows.length) {
+    const block = el('section', 'article');
+    block.appendChild(el('h3', '', '별표에서 읽은 행'));
+    const list = el('ul', 'cell-rows');
+    for (const row of school.appendixRows) {
+      const line = el('li');
+      line.appendChild(el('b', '', row.matter));
+      line.appendChild(document.createTextNode([row.mark, row.meaning].filter(Boolean).map(part => ` · ${part}`).join('')));
+      list.appendChild(line);
+    }
+    block.appendChild(list);
+    card.appendChild(block);
+  } else if (school.amounts.length) {
+    const block = el('section', 'article');
+    block.appendChild(el('h3', '', '원문에 적힌 금액'));
+    const list = el('ul', 'cell-rows');
+    school.amounts.forEach(amount => list.appendChild(el('li', '', amount)));
+    block.appendChild(list);
+    card.appendChild(block);
+  }
+  if (school.note) card.appendChild(el('p', 'table-note', school.note));
+  const actions = el('div', 'actions');
+  if (oneRule && school.items[0].url) actions.appendChild(sourceLink('규정 원문 열기', school.items[0].url));
+  if (school.items.length) {
+    const first = school.items[0];
+    actions.appendChild(copyButton('카드 전체 복사', () => copy.cardBundle({
+      school: school.name,
+      ruleName: school.ruleName,
+      revisedAt: oneRule ? first.revisedAt : '',
+      effectiveAt: oneRule ? first.effectiveAt : '',
+      url: oneRule ? first.url : '',
+      sameSource: oneRule,
+      parts: school.items,
+      appendixRows: school.appendixRows,
+      amounts: school.amounts,
+    })));
+  }
+  if (actions.childElementCount) card.appendChild(actions);
+  return card;
+}
+
+// Universities first, then what the ordinary search finds in Dongguk's rules.
+function renderComparison(comparison, own) {
+  viewEl.replaceChildren();
+  viewEl.appendChild(el('p', 'hint', '대학마다 규정에서 주제에 맞는 조문을 그대로 옮겼습니다. 나란히 있다고 같은 기준이라는 뜻은 아닙니다. 금액과 별표는 각 대학 원문에서 확인하세요.'));
+  // The result is long in a narrow panel: one button per university jumps to its card.
+  const jump = el('nav', 'jump');
+  jump.setAttribute('aria-label', '대학으로 이동');
+  const ownTitle = el('h2', 'section-title', '동국대 규정에서 찾은 조문');
+  const targets = comparison.schools.map(school => ({ label: school.name.replace(/학교$/, ''), state: school.state, node: schoolCard(school) }));
+  targets.push({ label: '동국대 조문 검색', state: 'found', node: ownTitle });
+  for (const target of targets) {
+    const button = el('button', `ghost${target.state === 'found' ? '' : ' muted'}`, target.label);
+    button.type = 'button';
+    button.addEventListener('click', () => target.node.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    jump.appendChild(button);
+  }
+  viewEl.appendChild(jump);
+  comparison.schools.forEach((school, index) => viewEl.appendChild(targets[index].node));
+  viewEl.appendChild(ownTitle);
+  if (own?.parsed?.ok && own.parsed.kind === 'lookup' && own.parsed.rules.length) {
+    own.parsed.rules.forEach(rule => viewEl.appendChild(ruleCard(rule)));
+  } else {
+    viewEl.appendChild(el('p', 'hint', own?.parsed?.message || '동국대 규정 검색 결과를 함께 가져오지 못했습니다. 주제만 적어 다시 검색해 보세요.'));
+  }
 }
 
 function describeError(status, parsed) {
@@ -201,15 +458,20 @@ function describeError(status, parsed) {
   return '네트워크에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.';
 }
 
-async function callTool(name, args, seq) {
+async function fetchTool(name, args) {
   const request = api.buildRequest(name, args);
   const response = await fetch(request.url, request.init);
   const text = await response.text();
-  if (seq !== requestSeq) return null;
   let payload;
   try { payload = parse.parseRpcPayload(text); }
   catch { return { status: response.status, parsed: { ok: false, code: 'BAD_RESPONSE', message: '응답을 읽지 못했습니다.' } }; }
   return { status: response.status, parsed: parse.parseToolResult(payload) };
+}
+
+// A search result is dropped when a newer search has started meanwhile.
+async function callTool(name, args, seq) {
+  const result = await fetchTool(name, args);
+  return seq === requestSeq ? result : null;
 }
 
 function renderFaqList() {
@@ -234,8 +496,7 @@ function showFaq(entries, queryText) {
   currentQuery = queryText;
   queryEl.value = queryText;
   viewEl.replaceChildren();
-  restoreStatus = '자주 묻는 질문에서 찾았습니다. 저장된 발췌이며, 최신 원문은 조문 전체 보기나 규정 검색으로 확인하세요.';
-  setStatus(restoreStatus);
+  setStatus('자주 묻는 질문에서 찾았습니다. 저장된 발췌이며, 최신 원문은 조문 전체 보기나 규정 검색으로 확인하세요.');
   for (const entry of entries) {
     const card = el('article', 'card');
     card.appendChild(el('h2', '', entry.question));
@@ -244,24 +505,19 @@ function showFaq(entries, queryText) {
     const source = entry.source || {};
     const where = [source.ruleName, source.article, source.articleTitle ? `(${source.articleTitle})` : ''].filter(Boolean).join(' ');
     card.appendChild(el('p', 'meta', where + (source.revisedAt ? ` · 개정 ${source.revisedAt}` : '')));
-    if (source.excerpt) renderProse(card, source.excerpt);
+    const excerpt = el('div', 'excerpt');
+    if (source.excerpt) renderProse(excerpt, source.excerpt);
+    card.appendChild(excerpt);
     const actions = el('div', 'actions');
-    if (source.lawId && /^제\d+조(?:의\d+)?$/.test(source.article || '')) {
-      const button = el('button', 'ghost', '조문 전체 보기');
-      button.type = 'button';
-      button.addEventListener('click', () => openArticle({
-        title: source.ruleName,
-        lawId: source.lawId,
-        historyId: source.historyId,
-      }, source.article));
-      actions.appendChild(button);
+    const rule = { title: source.ruleName, lawId: source.lawId, historyId: source.historyId };
+    const state = { full: null, open: false };
+    if (ARTICLE_LABEL.test(source.article || '') && canExpand(rule, source.article)) {
+      actions.appendChild(expandButton(card, excerpt, rule, source.article, state));
     }
-    if (source.sourceUrl) {
-      const link = el('a', '', '규정 원문 열기');
-      link.href = source.sourceUrl;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      actions.appendChild(link);
+    if (source.sourceUrl) actions.appendChild(sourceLink('규정 원문 열기', source.sourceUrl));
+    if (source.excerpt) {
+      const article = { label: source.article || '', title: source.articleTitle || '', text: source.excerpt };
+      actions.appendChild(copyButton('조문 복사', () => copy.articleBundle(shownPart(article, state), { ruleName: source.ruleName, revisedAt: source.revisedAt })));
     }
     const more = el('button', 'ghost', '이 말로 규정 검색');
     more.type = 'button';
@@ -270,7 +526,6 @@ function showFaq(entries, queryText) {
     card.appendChild(actions);
     viewEl.appendChild(card);
   }
-  restoreResults = () => showFaq(entries, queryText);
 }
 
 function ensureFaq() {
@@ -306,6 +561,13 @@ async function runSearch(rawQuery, lawId, options = {}) {
     setStatus(sensitive.MESSAGE, true);
     return;
   }
+  if (!lawId) {
+    const wanted = compare.detect(normalized.text);
+    if (wanted.compare) {
+      await runComparison(normalized.text, wanted);
+      return;
+    }
+  }
   if (!lawId && !options.skipFaq) {
     if (!faqPack) await ensureFaq();
     const hits = faq.matchFaq(faqPack, normalized.text);
@@ -330,8 +592,7 @@ async function runSearch(rawQuery, lawId, options = {}) {
   if (!result || seq !== requestSeq) return;
   if (!result.parsed.ok) {
     if (result.parsed.candidates?.length) {
-      restoreStatus = result.parsed.message || '여러 규정 후보가 있습니다.';
-      setStatus(restoreStatus);
+      setStatus(result.parsed.message || '여러 규정 후보가 있습니다.');
       renderCandidates(result.parsed.candidates);
       return;
     }
@@ -339,31 +600,40 @@ async function runSearch(rawQuery, lawId, options = {}) {
     return;
   }
   const count = result.parsed.rules.reduce((sum, rule) => sum + rule.articles.length, 0);
-  restoreStatus = count ? `조문 ${count}곳을 찾았습니다.` : '규정은 찾았으나 일치하는 조문 발췌가 없습니다.';
-  setStatus(restoreStatus);
+  setStatus(count ? `조문 ${count}곳을 찾았습니다.` : '규정은 찾았으나 일치하는 조문 발췌가 없습니다.');
   renderRules(result.parsed.rules);
 }
 
-async function openArticle(rule, label) {
-  if (sensitive.hasSensitiveInput(label)) {
-    setStatus(sensitive.MESSAGE, true);
+// A question that names other universities, or asks about "other
+// universities": the comparison tool and the ordinary Dongguk search run
+// together, and both results are shown.
+async function runComparison(queryText, wanted) {
+  currentQuery = queryText;
+  queryEl.value = queryText;
+  viewEl.replaceChildren();
+  const step = compare.plan(wanted);
+  if (!step) {
+    setStatus('무엇을 비교할지 함께 적어 주세요. 예: 서울대 연세대와 여비 기준 비교', true);
     return;
   }
   const seq = ++requestSeq;
-  setStatus('조문 전체를 불러오는 중입니다.');
-  let result;
-  try { result = await callTool('get_rule_content', api.articleArguments(rule, label), seq); }
-  catch {
-    if (seq === requestSeq) setStatus('네트워크에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.', true);
+  const who = wanted.names.length ? wanted.names.join('·') : '등록된 타대학';
+  setStatus(`${who}와 동국대의 「${step.args.topic}」 규정을 찾는 중입니다. 각 대학 사이트를 직접 읽어 1분까지 걸릴 수 있습니다.`);
+  const settle = promise => promise.catch(() => undefined);
+  const [result, own] = await Promise.all([
+    settle(callTool(step.tool, step.args, seq)),
+    settle(callTool('lookup_dongguk_rule', api.lookupArguments(wanted.rest || step.args.topic), seq)),
+  ]);
+  if (seq !== requestSeq) return;
+  if (!result || !result.parsed.ok || result.parsed.kind !== 'comparison') {
+    setStatus(result ? describeError(result.status, result.parsed) : '타대학 규정을 불러오지 못했습니다. 네트워크를 확인하고 다시 검색하세요.', true);
+    if (own?.parsed?.ok && own.parsed.kind === 'lookup') renderRules(own.parsed.rules);
     return;
   }
-  if (!result || seq !== requestSeq) return;
-  if (!result.parsed.ok) {
-    setStatus(describeError(result.status, result.parsed), true);
-    return;
-  }
-  setStatus('');
-  renderArticleView(rule.title, result.parsed.article);
+  const schools = result.parsed.comparison.schools;
+  const found = schools.filter(school => school.state === 'found').length;
+  setStatus(`대학 ${schools.length}곳 가운데 ${found}곳에서 「${step.args.topic}」 규정을 찾았습니다.`);
+  renderComparison(result.parsed.comparison, own);
 }
 
 form.addEventListener('submit', event => {
