@@ -135,7 +135,8 @@
     if (!label && !text.trim()) return null;
     const lines = text.split('\n');
     const head = headingOf(lines[0] || '');
-    const body = head ? lines.slice(1).join('\n').replace(/^\n+/, '') : text;
+    // "### 제6조(제목) ① …" keeps its first paragraph on the heading line.
+    const body = head ? [head.rest, lines.slice(1).join('\n').replace(/^\n+/, '')].filter(Boolean).join('\n') : text;
     return {
       label: /^제\d+조(?:의\d+)?$/.test(label) ? label : (head?.label || label),
       title: head?.title || '',

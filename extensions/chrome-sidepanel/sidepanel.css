@@ -145,6 +145,9 @@ button:focus-visible, a:focus-visible, textarea:focus-visible {
 .jump .ghost { padding: 4px 10px; font-size: 12px; }
 .jump .muted { color: var(--muted); }
 
+/* A copy button, for a moment after it has copied. */
+.copy.done { color: var(--muted); }
+
 .prose p { margin: 0 0 8px; white-space: pre-wrap; }
 
 table {

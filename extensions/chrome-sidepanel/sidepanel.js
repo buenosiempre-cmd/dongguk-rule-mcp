@@ -6,6 +6,7 @@ const api = globalThis.DonggukRules.api;
 const faq = globalThis.DonggukRules.faq;
 const tables = globalThis.DonggukRules.table;
 const compare = globalThis.DonggukRules.compare;
+const copy = globalThis.DonggukRules.copy;
 
 let faqPack = null;
 let faqLoading = null;
@@ -143,38 +144,49 @@ function renderAnnex(container, section) {
   container.appendChild(block);
 }
 
-// Fills `full` with the whole article, and under it the appendices the
-// article points to. For an appendix block, with that appendix in full.
-async function fillFullText(full, rule, label) {
+// The whole article and the appendices it points to; for an appendix block,
+// that appendix in full. Kept as text so the copy button can use it too.
+async function loadFull(rule, label) {
   const own = parse.annexKey(label);
   if (!ARTICLE_LABEL.test(label || '') && own !== null) {
     const { sections, complete } = await loadFullSections(rule);
     const found = parse.annexSections(sections, [own]);
     if (!found.length) throw new Error(complete ? '이 별표를 전문에서 찾지 못했습니다. 규정 원문 열기로 확인하세요.' : '규정이 길어 이 별표까지 읽지 못했습니다. 규정 원문 열기로 확인하세요.');
-    found.forEach(section => renderProse(full, section.text));
-    return;
+    return { title: '', body: found.map(section => section.text).join('\n\n'), extra: [], annexes: [], annexNote: '' };
   }
   const result = await fetchTool('get_rule_content', api.articleArguments(rule, label));
   if (!result.parsed.ok) throw new Error(describeError(result.status, result.parsed));
   const items = result.parsed.article?.articles || [];
   if (!items.length) throw new Error('조문 본문을 찾지 못했습니다.');
-  items.forEach((item, index) => {
-    if (index > 0) full.appendChild(el('h4', '', [item.label, item.title ? `(${item.title})` : ''].filter(Boolean).join(' ')));
+  const data = { title: items[0].title, body: items[0].text, extra: items.slice(1), annexes: [], annexNote: '' };
+  const wanted = parse.annexRefs(items.map(item => item.text).join('\n'));
+  if (wanted.length) {
+    try {
+      const { sections } = await loadFullSections(rule);
+      data.annexes = parse.annexSections(sections, wanted).map(section => ({ label: section.label, title: section.title, text: section.text }));
+    } catch {
+      data.annexNote = '이 조문이 가리키는 별표를 불러오지 못했습니다. 규정 원문 열기로 확인하세요.';
+    }
+  }
+  return data;
+}
+
+const itemHeading = item => [item.label, item.title ? `(${item.title})` : ''].filter(Boolean).join(' ');
+
+function renderFull(full, data) {
+  renderProse(full, data.body);
+  data.extra.forEach(item => {
+    full.appendChild(el('h4', '', itemHeading(item)));
     renderProse(full, item.text);
   });
-  const wanted = parse.annexRefs(items.map(item => item.text).join('\n'));
-  if (!wanted.length) return;
-  try {
-    const { sections } = await loadFullSections(rule);
-    parse.annexSections(sections, wanted).forEach(section => renderAnnex(full, section));
-  } catch {
-    full.appendChild(el('p', 'table-note', '이 조문이 가리키는 별표를 불러오지 못했습니다. 규정 원문 열기로 확인하세요.'));
-  }
+  data.annexes.forEach(section => renderAnnex(full, section));
+  if (data.annexNote) full.appendChild(el('p', 'table-note', data.annexNote));
 }
 
 // "조문 전체 보기": the whole text opens inside the same card, below the
 // heading, and the same button folds it again. Nothing else on the panel moves.
-function expandButton(block, excerpt, rule, label) {
+// `state` tells the copy button what is on screen: the full text or the excerpt.
+function expandButton(block, excerpt, rule, label, state) {
   const annexOnly = !ARTICLE_LABEL.test(label || '');
   const openText = annexOnly ? '별표 전체 보기' : '조문 전체 보기';
   const full = el('div', 'full');
@@ -183,8 +195,8 @@ function expandButton(block, excerpt, rule, label) {
   const button = el('button', 'ghost', openText);
   button.type = 'button';
   button.setAttribute('aria-expanded', 'false');
-  let loaded = false;
   const show = open => {
+    state.open = open;
     full.hidden = !open;
     excerpt.hidden = open;
     button.textContent = open ? '접기' : openText;
@@ -193,13 +205,14 @@ function expandButton(block, excerpt, rule, label) {
   };
   button.addEventListener('click', async () => {
     if (!full.hidden) { show(false); return; }
-    if (loaded) { show(true); return; }
+    if (state.full) { show(true); return; }
     block.querySelector('.expand-error')?.remove();
     button.disabled = true;
     button.textContent = '불러오는 중…';
     try {
-      await fillFullText(full, rule, label);
-      loaded = true;
+      const data = await loadFull(rule, label);
+      renderFull(full, data);
+      state.full = data;
       show(true);
     } catch (error) {
       full.replaceChildren();
@@ -213,19 +226,75 @@ function expandButton(block, excerpt, rule, label) {
   return button;
 }
 
-function renderArticle(parent, article, rule) {
+// What an article block shows right now, for the copy button: the opened full
+// text with its appendices, or the excerpt.
+function shownPart(article, state) {
+  if (!state.open || !state.full) return { label: article.label, title: article.title, text: article.text, annexes: [] };
+  const extra = state.full.extra.map(item => `${itemHeading(item)}\n${item.text}`);
+  return {
+    label: article.label,
+    title: state.full.title || article.title,
+    text: [state.full.body, ...extra].filter(Boolean).join('\n\n'),
+    annexes: state.full.annexes,
+  };
+}
+
+// Puts the text on the clipboard, and with it the same content as HTML so a
+// table pasted into a document keeps its merged cells.
+async function writeClipboard(bundle) {
+  if (!bundle || !bundle.text) return false;
+  try {
+    if (navigator.clipboard?.write && typeof ClipboardItem === 'function') {
+      await navigator.clipboard.write([new ClipboardItem({
+        'text/plain': new Blob([bundle.text], { type: 'text/plain' }),
+        'text/html': new Blob([bundle.html], { type: 'text/html' }),
+      })]);
+      return true;
+    }
+  } catch { /* 표 서식 없이 글자만이라도 복사한다. */ }
+  try {
+    await navigator.clipboard.writeText(bundle.text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function copyButton(labelText, build) {
+  const button = el('button', 'ghost copy', labelText);
+  button.type = 'button';
+  button.setAttribute('aria-live', 'polite');
+  let timer = 0;
+  button.addEventListener('click', async () => {
+    const ok = await writeClipboard(build());
+    button.textContent = ok ? '복사됨' : '복사하지 못했습니다';
+    button.classList.toggle('done', ok);
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      button.textContent = labelText;
+      button.classList.remove('done');
+    }, 1800);
+  });
+  return button;
+}
+
+// Returns a function that gives the block's current content, so the card's
+// own copy button can gather every article as it is shown.
+function renderArticle(parent, article, rule, source) {
   const block = el('section', 'article');
   const heading = [article.label, article.title ? `(${article.title})` : ''].filter(Boolean).join(' ');
   block.appendChild(el('h3', '', heading || '일치 본문'));
   const excerpt = el('div', 'excerpt');
   renderProse(excerpt, article.text);
   block.appendChild(excerpt);
-  if (canExpand(rule, article.label)) {
-    const actions = el('div', 'actions');
-    actions.appendChild(expandButton(block, excerpt, rule, article.label));
-    block.appendChild(actions);
-  }
+  const state = { full: null, open: false };
+  const current = () => shownPart(article, state);
+  const actions = el('div', 'actions');
+  if (canExpand(rule, article.label)) actions.appendChild(expandButton(block, excerpt, rule, article.label, state));
+  actions.appendChild(copyButton('조문 복사', () => copy.articleBundle(current(), source)));
+  block.appendChild(actions);
   parent.appendChild(block);
+  return current;
 }
 
 function ruleCard(rule) {
@@ -237,12 +306,14 @@ function ruleCard(rule) {
   if (rule.revisedAt) bits.push(`개정 ${rule.revisedAt}`);
   card.appendChild(el('p', 'meta', bits.join(' · ') || '개정일 정보 없음'));
   if (!rule.articles.length) card.appendChild(el('p', '', '일치하는 조문 발췌가 없습니다.'));
-  rule.articles.forEach(article => renderArticle(card, article, rule));
-  if (rule.sourceUrl) {
-    const actions = el('div', 'actions');
-    actions.appendChild(sourceLink('규정 원문 열기', rule.sourceUrl));
-    card.appendChild(actions);
+  const source = { ruleName: rule.title, revisedAt: rule.revisedAt };
+  const shown = rule.articles.map(article => renderArticle(card, article, rule, source));
+  const actions = el('div', 'actions');
+  if (rule.sourceUrl) actions.appendChild(sourceLink('규정 원문 열기', rule.sourceUrl));
+  if (shown.length) {
+    actions.appendChild(copyButton('카드 전체 복사', () => copy.cardBundle({ ...source, sameSource: true, parts: shown.map(current => current()) })));
   }
+  if (actions.childElementCount) card.appendChild(actions);
   return card;
 }
 
@@ -303,11 +374,10 @@ function schoolCard(school) {
     if (item.ruleName && item.ruleName !== school.ruleName) block.appendChild(el('p', 'meta', item.ruleName));
     if (item.text) renderProse(block, item.text);
     if (!oneRule && datesOf(item)) block.appendChild(el('p', 'meta', datesOf(item)));
-    if (!oneRule && item.url) {
-      const actions = el('div', 'actions');
-      actions.appendChild(sourceLink('원문 열기', item.url));
-      block.appendChild(actions);
-    }
+    const actions = el('div', 'actions');
+    if (!oneRule && item.url) actions.appendChild(sourceLink('원문 열기', item.url));
+    if (item.text) actions.appendChild(copyButton('조문 복사', () => copy.articleBundle(item, { school: school.name, ruleName: school.ruleName })));
+    if (actions.childElementCount) block.appendChild(actions);
     card.appendChild(block);
   }
   if (school.appendixRows.length) {
@@ -331,11 +401,23 @@ function schoolCard(school) {
     card.appendChild(block);
   }
   if (school.note) card.appendChild(el('p', 'table-note', school.note));
-  if (oneRule && school.items[0].url) {
-    const actions = el('div', 'actions');
-    actions.appendChild(sourceLink('규정 원문 열기', school.items[0].url));
-    card.appendChild(actions);
+  const actions = el('div', 'actions');
+  if (oneRule && school.items[0].url) actions.appendChild(sourceLink('규정 원문 열기', school.items[0].url));
+  if (school.items.length) {
+    const first = school.items[0];
+    actions.appendChild(copyButton('카드 전체 복사', () => copy.cardBundle({
+      school: school.name,
+      ruleName: school.ruleName,
+      revisedAt: oneRule ? first.revisedAt : '',
+      effectiveAt: oneRule ? first.effectiveAt : '',
+      url: oneRule ? first.url : '',
+      sameSource: oneRule,
+      parts: school.items,
+      appendixRows: school.appendixRows,
+      amounts: school.amounts,
+    })));
   }
+  if (actions.childElementCount) card.appendChild(actions);
   return card;
 }
 
@@ -428,10 +510,15 @@ function showFaq(entries, queryText) {
     card.appendChild(excerpt);
     const actions = el('div', 'actions');
     const rule = { title: source.ruleName, lawId: source.lawId, historyId: source.historyId };
+    const state = { full: null, open: false };
     if (ARTICLE_LABEL.test(source.article || '') && canExpand(rule, source.article)) {
-      actions.appendChild(expandButton(card, excerpt, rule, source.article));
+      actions.appendChild(expandButton(card, excerpt, rule, source.article, state));
     }
     if (source.sourceUrl) actions.appendChild(sourceLink('규정 원문 열기', source.sourceUrl));
+    if (source.excerpt) {
+      const article = { label: source.article || '', title: source.articleTitle || '', text: source.excerpt };
+      actions.appendChild(copyButton('조문 복사', () => copy.articleBundle(shownPart(article, state), { ruleName: source.ruleName, revisedAt: source.revisedAt })));
+    }
     const more = el('button', 'ghost', '이 말로 규정 검색');
     more.type = 'button';
     more.addEventListener('click', () => runSearch(queryText, null, { skipFaq: true }));

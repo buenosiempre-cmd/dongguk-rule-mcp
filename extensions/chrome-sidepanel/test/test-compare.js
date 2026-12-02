@@ -148,6 +148,8 @@ check('조문 비교 응답: 대학마다 규정 이름, 조문 여러 개, 원�
   assert.equal(snu.ruleName, '서울대학교 여비 규정');
   assert.deepEqual(snu.items.map(item => item.label), ['제6조', '제2조', '제13조']);
   assert.equal(snu.items[2].title, '일비·숙박비·식비의 지급');
+  // 제목 줄에 이어 적힌 첫 항(①)도 본문에 들어 있다.
+  assert.match(snu.items[2].text, /^① 국내외 여행자의/);
   assert.equal(snu.partial, true);
   // 조문 번호를 띄어 쓴 대학도 같은 꼴로 읽는다("제 7 조의3").
   assert.ok(comparison.schools[2].items.some(item => item.label === '제7조의3'));
