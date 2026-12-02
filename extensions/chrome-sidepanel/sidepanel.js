@@ -497,6 +497,7 @@ function toolCard(model, env) {
   if (model.partial) title.appendChild(el('span', 'badge', '일부 확인'));
   card.appendChild(title);
   card.appendChild(el('p', 'meta', [...model.meta, `서버 도구 ${model.tool}`].join(' · ')));
+  model.cautions.forEach(note => card.appendChild(el('p', 'caution', note)));
   if (model.empty) card.appendChild(el('p', 'none', model.empty));
   model.sections.forEach(section => card.appendChild(renderSection(section, env)));
   model.notes.forEach(note => card.appendChild(el('p', 'table-note', note)));
@@ -529,7 +530,8 @@ function showCard(model, env) {
   viewEl.replaceChildren();
   if (model.summary.length) viewEl.appendChild(factsSummaryCard(model));
   viewEl.appendChild(toolCard(model, env));
-  setStatus(model.empty ? `${model.heading}: ${model.empty}` : `${model.heading} 결과입니다.`);
+  const caution = model.cautions.length ? ' 카드 위쪽의 안내를 먼저 확인하세요.' : '';
+  setStatus((model.empty ? `${model.heading}: ${model.empty}` : `${model.heading} 결과입니다.`) + caution, Boolean(caution));
 }
 
 // "다른 도구로 보기": the same rule or the same words through another tool.
@@ -620,27 +622,49 @@ function daysAgo(days) {
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
-// Finds the rule a request names: the server's search by name first, and when
-// that finds none, the ordinary search, which reads the words more loosely.
+// Finds the rule a request names by the server's search by name
+// (api.resolveRule). When no rule has that name, the ordinary search reads
+// the words more loosely, but what it lists is only offered as candidates:
+// the rule it happens to list first is never taken for the rule asked about.
+const NAME_SEARCH_LIMIT = 20;
 async function findRule(name, seq) {
-  const flat = value => String(value || '').replace(/\s+/g, '');
-  let found = [];
-  const byName = await callTool('search_rule', { keyword: name, limit: 5 }, seq);
-  if (!byName) return null;
-  if (byName.parsed.ok && byName.parsed.kind === 'search') found = byName.parsed.rules;
-  if (!found.length) {
-    const loose = await callTool('lookup_dongguk_rule', { query: name, max_rules: 3, max_sections: 1, max_chars: 1000 }, seq);
-    if (!loose) return null;
-    if (loose.parsed.ok && loose.parsed.kind === 'lookup') found = loose.parsed.rules;
-    else if (loose.parsed.candidates?.length) found = loose.parsed.candidates;
-  }
-  if (!found.length) return { rule: null, others: [] };
-  const rule = found.find(entry => flat(entry.title) === flat(name)) || found[0];
-  return { rule, others: found.filter(entry => entry !== rule) };
+  const found = await api.resolveRule(name, async keyword => {
+    const byName = await callTool('search_rule', { keyword, limit: NAME_SEARCH_LIMIT }, seq);
+    if (!byName) return null;
+    return byName.parsed.ok && byName.parsed.kind === 'search' ? byName.parsed.rules : [];
+  });
+  if (!found || found.kind !== 'none') return found;
+  const loose = await callTool('lookup_dongguk_rule', { query: name, max_rules: 3, max_sections: 1, max_chars: 1000 }, seq);
+  if (!loose) return null;
+  const candidates = loose.parsed.ok && loose.parsed.kind === 'lookup' ? loose.parsed.rules : (loose.parsed.candidates || []);
+  return { ...found, candidates };
+}
+
+// The final consonant of a word's last syllable, 0 when it has none.
+function finalOf(word) {
+  const code = String(word || '').trim().slice(-1).charCodeAt(0);
+  return code >= 0xac00 && code <= 0xd7a3 ? (code - 0xac00) % 28 : 0;
+}
+
+// "「여비규정」으로", "「연구비 관리 내규」로".
+function towards(title) {
+  const final = finalOf(title);
+  return `「${title}」${final !== 0 && final !== 8 ? '으로' : '로'}`;
+}
+
+// "‘타대학’을", "‘타교’를".
+function quotedObject(word) {
+  return `‘${word}’${finalOf(word) ? '을' : '를'}`;
+}
+
+// The ordinary search found no rule at all.
+function foundNothing(parsed) {
+  return parsed.ok ? !parsed.rules.length : parsed.code === 'NOT_FOUND' && !parsed.candidates.length;
 }
 
 function toolFailure(result, rule, ask) {
-  setStatus(describeError(result.status, result.parsed), true);
+  const cut = ask.id === 'verify' ? cards.failureNote(ask.draft, result.parsed?.code) : '';
+  setStatus([cut, describeError(result.status, result.parsed)].filter(Boolean).join(' '), true);
   viewEl.replaceChildren(toolsCard(rule ? [rule] : [], ask.text, ask.id));
 }
 
@@ -648,7 +672,7 @@ function toolFailure(result, rule, ask) {
 // result is about, or null when nothing was drawn.
 async function showTool(ask, rule, seq) {
   const env = { ask, rule };
-  const context = { rule, offset: ask.offset, fromHistoryId: ask.fromHistoryId, toHistoryId: ask.toHistoryId };
+  const context = { rule, offset: ask.offset, fromHistoryId: ask.fromHistoryId, toHistoryId: ask.toHistoryId, draft: ask.draft };
   if (ask.id === 'fulltext') {
     // Another revision than the one found has its own address and date.
     const target = ask.historyId ? { lawId: rule.lawId, title: rule.title, historyId: ask.historyId } : rule;
@@ -739,6 +763,7 @@ async function runTool(ask, known) {
   viewEl.replaceChildren();
   let rule = known || null;
   let others = [];
+  let guessed = false;
   try {
     if (ask.needsRule && !rule) {
       if (!ask.ruleQuery) {
@@ -749,15 +774,30 @@ async function runTool(ask, known) {
       const found = await findRule(ask.ruleQuery, seq);
       if (!found || seq !== requestSeq) return;
       if (!found.rule) {
-        await runSearch(ask.text, null, { plain: true, note: `‘${ask.ruleQuery}’ 이름의 규정을 정하지 못해 보통 검색으로 찾았습니다.` });
+        // No rule of that name: nothing is looked up in a rule the reader did
+        // not name. The reader picks one, or searches the ordinary way.
+        if (!found.candidates.length) {
+          await runSearch(ask.text || ask.ruleQuery, null, { plain: true, note: `‘${ask.ruleQuery}’ 이름의 규정을 찾지 못해 보통 검색으로 찾았습니다.` });
+          return;
+        }
+        const several = found.kind === 'candidates';
+        setStatus(several
+          ? `‘${ask.ruleQuery}’이(가) 이름에 든 규정이 여럿입니다. 볼 규정을 고르세요.`
+          : `‘${ask.ruleQuery}’ 이름의 규정을 찾지 못했습니다. 비슷한 규정을 후보로 보여 드립니다.`, !several);
+        renderCandidates(found.candidates, candidate => runTool({ ...ask, text: '' }, candidate),
+          `${several ? '이름이 꼭 맞는 규정이 없습니다.' : '이 이름의 규정이 없어 어느 규정인지 정하지 않았습니다.'} 고르면 그 규정의 ${ask.label} 결과를 보여 줍니다.`);
+        viewEl.appendChild(toolsCard([], ask.text || ask.ruleQuery, ask.id));
         return;
       }
       rule = found.rule;
       others = found.others;
+      guessed = found.kind === 'guess';
     }
     setStatus(`${rule ? `「${rule.title}」 ` : ''}${ask.label} 결과를 불러오는 중입니다.`);
     const rules = await showTool(ask, rule, seq);
     if (!rules || seq !== requestSeq) return;
+    // The rule was chosen for the reader: the status line says so.
+    if (guessed) setStatus(`이름이 정확히 맞지 않아 ${towards(rule.title)} 찾았습니다. ${statusEl.textContent}`, true);
     if (others.length) {
       const hint = el('div', 'card tools');
       hint.appendChild(el('p', 'meta', `‘${ask.ruleQuery}’ 이름에 맞는 규정이 더 있습니다. 다른 규정으로 보려면 고르세요.`));
@@ -779,20 +819,45 @@ async function runTool(ask, known) {
   }
 }
 
-function renderCandidates(candidates) {
+// Rules to pick from when one is not settled. `pick` is what a choice does;
+// without it the ordinary search runs again within the chosen rule.
+const CANDIDATE_MAX = 10;
+function renderCandidates(candidates, pick, hint) {
   viewEl.replaceChildren();
-  const card = el('article', 'card');
+  const card = el('article', 'card candidates');
   card.appendChild(el('h2', '', '규정 후보'));
-  card.appendChild(el('p', 'meta', '하나가 정해지지 않았습니다. 볼 규정을 고르면 그 규정의 조문을 다시 찾습니다.'));
-  candidates.forEach(candidate => {
+  card.appendChild(el('p', 'meta', hint || '하나가 정해지지 않았습니다. 볼 규정을 고르면 그 규정의 조문을 다시 찾습니다.'));
+  candidates.slice(0, CANDIDATE_MAX).forEach(candidate => {
     const row = el('div', 'actions');
     const button = el('button', 'ghost', `${candidate.title}${candidate.revisedAt ? ` · ${candidate.revisedAt}` : ''}`);
     button.type = 'button';
-    button.addEventListener('click', () => runSearch(currentQuery, candidate.lawId));
+    button.addEventListener('click', () => (pick ? pick(candidate) : runSearch(currentQuery, candidate.lawId)));
     row.appendChild(button);
     card.appendChild(row);
   });
+  if (candidates.length > CANDIDATE_MAX) card.appendChild(el('p', 'table-note', `후보가 많아 앞의 ${CANDIDATE_MAX}건만 보였습니다. 규정 이름을 더 정확히 적어 보세요.`));
   viewEl.appendChild(card);
+}
+
+// "타대학 학점 인정 기준" is about Dongguk's own rule, so the ordinary search
+// answers it. The comparison is one press away for the reader who meant it.
+// `missed` says the search of Dongguk's rules found nothing: the button is
+// there all the same.
+function offerComparison(queryText, wanted, missed) {
+  const asked = { ...wanted, compare: true, offered: false };
+  if (!compare.plan(asked)) return;
+  const card = el('article', 'card tools offer');
+  const lead = missed
+    ? `동국대 규정을 묻는 말로 보고 찾았으나 찾지 못했습니다. 다른 대학의 「${asked.topic}」 규정을 보려면 누르세요.`
+    : `동국대 규정을 묻는 말로 보고 동국대 규정에서 찾았습니다. 다른 대학의 「${asked.topic}」 규정과 견주어 보려면 누르세요.`;
+  card.appendChild(el('p', 'meta', `${lead} 각 대학 사이트를 읽어 1분까지 걸릴 수 있습니다.`));
+  const row = el('div', 'row');
+  const button = el('button', 'ghost small', '타대학과 비교');
+  button.type = 'button';
+  button.addEventListener('click', () => runComparison(queryText, asked));
+  row.appendChild(button);
+  card.appendChild(row);
+  viewEl.prepend(card);
 }
 
 const SCHOOL_BADGES = { none: '자료 없음', failed: '조회 실패', unsupported: '지원하지 않는 대학' };
@@ -1062,26 +1127,34 @@ async function loadFaq() {
 }
 
 async function runSearch(rawQuery, lawId, options = {}) {
-  // A draft to check for citations may be longer than a search.
+  // A draft to check for citations may be longer than a search, and it keeps
+  // its line breaks: the server reads citations paragraph by paragraph.
   const routed = !lawId && !options.plain;
-  const draft = routed ? intent.detect(api.normalizeQuery(rawQuery, api.DRAFT_MAX).text) : null;
-  const normalized = api.normalizeQuery(rawQuery, draft?.id === 'verify' ? api.DRAFT_MAX : api.QUERY_MAX);
+  const kept = api.normalizeDraft(rawQuery);
+  // Whether it is a draft is read from the whole text: one whose citations
+  // all come after the limit is still a draft, and the card says it was cut.
+  const draft = routed ? intent.detect(rawQuery) : null;
+  const normalized = draft?.id === 'verify' ? kept : api.normalizeQuery(rawQuery, api.QUERY_MAX);
   if (!normalized.text) {
     setStatus('검색어를 입력하세요.', true);
     return;
   }
-  if (sensitive.hasSensitiveInput(normalized.text)) {
+  // The same text on one line as well: a number must not pass by standing on two lines.
+  if (sensitive.hasSensitiveInput(normalized.text) || sensitive.hasSensitiveInput(normalized.text.replace(/\s+/g, ' '))) {
     queryEl.value = '';
     viewEl.replaceChildren();
     setStatus(sensitive.MESSAGE, true);
     return;
   }
+  let wanted = null;
   if (routed) {
     if (draft?.id === 'verify') {
-      await runTool(draft);
+      // A selection from a page arrives on one line: the browser gives no line breaks.
+      const state = { total: kept.total, sent: kept.text.length, truncated: kept.truncated, paragraphs: kept.paragraphs, oneSentence: kept.oneSentence, selection: Boolean(options.selection) };
+      await runTool({ ...draft, text: kept.text, rest: kept.text, draft: state });
       return;
     }
-    const wanted = compare.detect(normalized.text);
+    wanted = compare.detect(normalized.text);
     if (wanted.compare) {
       await runComparison(normalized.text, wanted);
       return;
@@ -1089,7 +1162,10 @@ async function runSearch(rawQuery, lawId, options = {}) {
     // One of the server's other tools, when the question asks for it.
     const ask = intent.detect(normalized.text);
     if (ask) {
+      const before = requestSeq;
       await runTool(ask);
+      // Only while this request's result is still the one on screen.
+      if (wanted.offered && requestSeq === before + 1) offerComparison(normalized.text, wanted);
       return;
     }
   }
@@ -1098,6 +1174,7 @@ async function runSearch(rawQuery, lawId, options = {}) {
     const hits = faq.matchFaq(faqPack, normalized.text);
     if (hits.length) {
       showFaq(hits, normalized.text);
+      if (wanted?.offered) offerComparison(normalized.text, wanted);
       return;
     }
   }
@@ -1109,25 +1186,46 @@ async function runSearch(rawQuery, lawId, options = {}) {
   const args = api.lookupArguments(normalized.text);
   if (lawId) args.law_id = lawId;
   let result;
-  try { result = await callTool('lookup_dongguk_rule', args, seq); }
-  catch {
+  // "타대학 교류학생 등록금 납부": Dongguk's rules seldom say 타대학, so the
+  // question as written may find nothing. Then it is searched once more
+  // without that word, and the status line says so.
+  let again = null;
+  try {
+    result = await callTool('lookup_dongguk_rule', args, seq);
+    const retry = result && seq === requestSeq && foundNothing(result.parsed) ? compare.withoutOthers(wanted, normalized.text) : null;
+    if (retry) {
+      setStatus(`${quotedObject(retry.word)} 빼고 다시 찾는 중입니다.`);
+      const second = await callTool('lookup_dongguk_rule', api.lookupArguments(retry.query), seq);
+      if (!second) return;
+      // The second answer stands unless it found nothing either.
+      again = { ...retry, used: !foundNothing(second.parsed) };
+      if (again.used) result = second;
+    }
+  } catch {
     if (seq === requestSeq) setStatus('네트워크에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.', true);
     return;
   }
   if (!result || seq !== requestSeq) return;
+  const without = again?.used ? `${quotedObject(again.word)} 빼고 찾았습니다.` : '';
   if (!result.parsed.ok) {
     if (result.parsed.candidates?.length) {
-      setStatus(result.parsed.message || '여러 규정 후보가 있습니다.');
-      renderCandidates(result.parsed.candidates);
+      setStatus([without, result.parsed.message || '여러 규정 후보가 있습니다.'].filter(Boolean).join(' '), Boolean(without));
+      renderCandidates(result.parsed.candidates, again?.used ? candidate => runSearch(again.query, candidate.lawId) : undefined);
+      if (wanted?.offered) offerComparison(normalized.text, wanted);
       return;
     }
-    setStatus(describeError(result.status, result.parsed), true);
+    const tried = again && !again.used ? `${quotedObject(again.word)} 빼고 다시 찾아도 없었습니다.` : '';
+    setStatus([describeError(result.status, result.parsed), tried].filter(Boolean).join(' '), true);
+    // Nothing found in Dongguk's rules: the comparison is still one press
+    // away. Not after another failure, such as too many calls.
+    if (wanted?.offered && foundNothing(result.parsed)) offerComparison(normalized.text, wanted, true);
     return;
   }
   const count = result.parsed.rules.reduce((sum, rule) => sum + rule.articles.length, 0);
   const found = count ? `조문 ${count}곳을 찾았습니다.` : '규정은 찾았으나 일치하는 조문 발췌가 없습니다. 아래 ‘다른 도구로 보기’로 목차나 전문을 볼 수 있습니다.';
-  setStatus([options.note, found].filter(Boolean).join(' '));
-  renderRules(result.parsed.rules, normalized.text);
+  setStatus([options.note, without, found].filter(Boolean).join(' '), Boolean(without));
+  renderRules(result.parsed.rules, again?.used ? again.query : normalized.text);
+  if (wanted?.offered) offerComparison(normalized.text, wanted, !result.parsed.rules.length);
 }
 
 // A question that names other universities, or asks about "other
@@ -1182,7 +1280,7 @@ async function consumePending() {
       setStatus(sensitive.MESSAGE, true);
       return;
     }
-    if (pending.text) runSearch(pending.text);
+    if (pending.text) runSearch(pending.text, null, { selection: true });
   } finally {
     takingPending = false;
   }

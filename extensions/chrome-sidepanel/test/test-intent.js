@@ -207,4 +207,214 @@ check('결과 아래 단추가 쓰는 도구는 모두 표에 있다', () => {
   assert.deepEqual(intent.forRule('versions', { fromHistoryId: 3350 }).fromHistoryId, 3350);
 });
 
-console.log(`sidepanel intent tests passed (${passed})`);
+// ── 레드팀 검수(2026-12-02) P1-3·P2-4: 업무 글의 흔한 말을 도구 요청으로 읽지 않는다 ──
+check('규정 하나를 보는 도구는 남은 말이 규정 이름일 때만 고른다', () => {
+  // 증거 q2.txt 가운데 보고서 P1-3 표의 문항과 같은 유형.
+  const ordinary = [
+    '관계 법령에 따라 지급한다', '이 규정은 관련 법령이 정하는 바에 따른다',
+    '연구비 변경 사항 신청 절차', '교육과정 변경 내용 승인', '계약 변경 사항 통지',
+    '2026년 3월 1일 기준 재직 교원 수당 지급', '2025.3.1 현재 재직 중인 교원 연구년 자격',
+    '인사위원회 위원장 구성', '위원회 위원장 구성과 임기', '학장 구성원 회의',
+    '동국대학교 연혁', '모든 규정은 총장이 정한다', '품의 없이 집행 가능한 금액',
+  ];
+  for (const question of ordinary) assert.equal(intent.detect(question), null, question);
+  // '기안문'·'품의'라는 말만으로는 인용 점검이 아니다. 조문을 보여 달라는 말이다.
+  const expected = [
+    ['지출품의 관련 재무회계규정 제20조 보여줘', 'article', '지출품의 관련 재무회계규정', '제20조'],
+    ['기안문 작성 방법 사무관리규정 제10조', 'article', '기안문 작성 방법 사무관리규정', '제10조'],
+    ['이 기안문 인용 점검해줘 「여비규정」 제7조', 'verify', '', '제7조'],
+    ['품의서 점검 여비규정 제7조', 'verify', '', '제7조'],
+  ];
+  for (const [question, id, ruleQuery] of expected) {
+    const ask = intent.detect(question);
+    assert.equal(ask?.id, id, question);
+    assert.equal(ask.ruleQuery, ruleQuery, question);
+  }
+  // 규정 이름이 있으면 전과 같이 그 도구로 간다.
+  const named = [
+    ['여비규정 관련 법령', 'upper', '여비규정'], ['여비규정 변경 사항', 'versions', '여비규정'],
+    ['학칙 연혁', 'history', '학칙'], ['여비규정 장 구성', 'toc', '여비규정'],
+    ['2025년 3월 1일 기준 여비규정', 'applicable', '여비규정'],
+  ];
+  for (const [question, id, ruleQuery] of named) {
+    const ask = intent.detect(question);
+    assert.deepEqual([ask?.id, ask?.needsRule, ask?.ruleQuery], [id, true, ruleQuery], question);
+  }
+  // 이름이 없는 요청은 전과 같이 이름을 묻는다.
+  assert.deepEqual([intent.detect('상위법령 알려줘').id, intent.detect('상위법령 알려줘').ruleQuery], ['upper', '']);
+});
+
+check('개정을 묻는 말에 규정 이름이 있으면 그 규정을 버리지 않는다', () => {
+  // 보고서 P2-4 재현 1의 세 문항. 전에는 규정을 버리고 전체 규정의 최근 개정 목록을 불렀다.
+  const cases = [
+    ['여비규정 개정된 내용', 'versions'],
+    ['여비규정 최근에 뭐가 개정됐어', 'versions'],
+    ['2026-11-01 이후 개정된 여비규정', 'history'],
+  ];
+  for (const [question, id] of cases) {
+    const ask = intent.detect(question);
+    assert.deepEqual([ask?.id, ask?.needsRule, ask?.ruleQuery], [id, true, '여비규정'], question);
+    assert.notEqual(api.toolArguments(ask, { rule: { lawId: 184, title: '여비규정' }, fromHistoryId: 1, toHistoryId: 2 }).tool, 'check_rule_updates', question);
+  }
+  // 규정 이름이 없으면 전과 같이 전체 규정의 최근 개정을 본다.
+  assert.deepEqual([intent.detect('최근 개정된 규정').id, intent.detect('최근 개정된 규정').needsRule], ['updates', false]);
+});
+
+// ── 레드팀 검수 P1-1·P2-3: 인용 점검 글 ───────────────────────────────────
+const { extractRuleCitations } = require('../../../src/citations');
+const DRAFT = '1. 국내 여비는 「여비규정」 제7조에 따라 지급한다.\n\n2. 지급 절차\n제999조에 따라 정산한다.\n\n3. 「재무회계규정」 제45조를 준용한다.\n\n붙임 계획서 제3조 참조.';
+// 서버가 글에서 읽어 내는 인용: 규정 이름이 붙은 것과 규정명 미상인 것.
+const verdictOf = text => {
+  const read = extractRuleCitations(text);
+  return { cited: read.citations.map(item => item.raw), floating: read.floating.map(item => `${item.raw}: ${item.reason}`) };
+};
+
+check('인용 점검 글은 줄바꿈을 남겨 보내고, 서버 판정이 원문과 같다', () => {
+  const original = verdictOf(DRAFT);
+  assert.deepEqual(original.cited, ['여비규정 제7조', '재무회계규정 제45조']);
+  assert.deepEqual(original.floating, ['제999조: 같은 문단에 규정명 없음', '제3조: 같은 문단에 규정명 없음']);
+  // 붙여 넣은 그대로: 줄 끝 CRLF, 줄 안의 겹친 공백, 앞뒤 빈 줄.
+  const pasted = `\n\n  ${DRAFT.replace(/\n/g, '\r\n').replace(/ /g, '  ')}  \n\n\n`;
+  const ask = intent.detect(pasted);
+  assert.equal(ask.id, 'verify');
+  const sent = api.toolArguments(ask, {}).args.text;
+  assert.equal(sent, DRAFT);
+  assert.equal(sent.split('\n\n').length, 4);
+  assert.deepEqual(verdictOf(sent), original);
+  assertFits('verify_rule_citations', { text: sent });
+  // 전에는 한 줄로 접어 보냈다: 글에 없는 인용 2건이 생기고 규정명 미상이 사라진다.
+  const folded = verdictOf(DRAFT.replace(/\s+/g, ' '));
+  assert.deepEqual(folded.cited, ['여비규정 제7조', '여비규정 제999조', '재무회계규정 제45조', '재무회계규정 제3조']);
+  assert.deepEqual(folded.floating, []);
+});
+
+check('빈 줄 없이 줄만 바꾼 글은 그대로 보내고 문단이 없다고 알린다', () => {
+  // 재검수 신규 1의 재현 글. 서버는 빈 줄만 문단으로 보므로 '제3조'가 앞의 규정에 물린다.
+  const lines = '인용 점검: 국내 여비는 「여비규정」에 따라 지급한다.\n붙임 사업계획서 제3조 참조.';
+  const ask = intent.detect(lines);
+  assert.equal(ask.id, 'verify');
+  assert.equal(api.toolArguments(ask, {}).args.text, lines);
+  assert.equal(api.normalizeDraft(lines).paragraphs, false);
+  assert.deepEqual(verdictOf(lines), { cited: ['여비규정 제3조'], floating: [] });
+  // 빈 줄로 나누면 '제3조'가 규정명 미상으로 나온다. 패널은 글을 바꾸지 않으므로 카드에 안내를 적는다(test-cards.js).
+  const parted = lines.replace('\n', '\n\n');
+  assert.equal(api.normalizeDraft(parted).paragraphs, true);
+  assert.deepEqual(verdictOf(parted), { cited: ['「여비규정」'], floating: ['제3조: 같은 문단에 규정명 없음'] });
+});
+
+check('인용 점검 글 다듬기: 줄 안의 공백만 접고, 문단과 잘림을 알려 준다', () => {
+  const draft = api.normalizeDraft(' 가  나\t다 \r\n\r\n\r\n\r\n 라\u2028마 ');
+  assert.deepEqual(draft, { text: '가 나 다\n\n라\n마', truncated: false, total: 10, paragraphs: true, oneSentence: false });
+  assert.equal(api.normalizeDraft('한 줄\n두 줄').paragraphs, false);
+  assert.equal(api.normalizeDraft('우클릭으로 고른 글은 한 줄이다').paragraphs, false);
+  assert.deepEqual(api.normalizeDraft(''), { text: '', truncated: false, total: 0, paragraphs: false, oneSentence: true });
+  // 한 줄에 한 문장인지. 숫자 뒤의 점(날짜·번호)은 문장의 끝이 아니다.
+  for (const text of ['인용 점검: 「여비규정」 제7조에 따라 지급한다', '「여비규정」 제7조에 따라 지급한다.', '「여비규정」 제7조에 따라 지급한다.)', '"「여비규정」 제7조에 따라 지급한다."', '「여비규정」(2026. 3. 1. 개정) 제7조에 따라 지급한다.']) {
+    assert.equal(api.normalizeDraft(text).oneSentence, true, text);
+  }
+  for (const text of ['「여비규정」에 따라 지급한다. 붙임 사업계획서 제3조 참조.', '「여비규정」에 따라 지급한다.붙임 계획서 제3조', '「여비규정」에 따라 지급함(국내). 「재무회계규정」 제3조', '「여비규정」에 따라 지급한다\n붙임 계획서 제3조',
+    '「여비규정」에 따라 지급한다. [붙임] 사업계획서 제3조 참조.', '「여비규정」에 따라 지급한다. ※ 사업계획서 제3조 참조.', '「여비규정」에 따라 지급한다. - 사업계획서 제3조 참조.',
+    '「여비규정」에 따라 지급한다. ○ 사업계획서 제3조 참조.', '「여비규정」에 따라 지급한다. □ 사업계획서 제3조', '「여비규정」에 따라 지급한다. <붙임> 사업계획서 제3조']) {
+    assert.equal(api.normalizeDraft(text).oneSentence, false, text);
+  }
+  // 4,000자를 넘으면 자르되 낱말을 쪼개지 않는다: '제45조의2'가 '제45조'로 가지 않는다.
+  const head = `${'가'.repeat(3990)} 「여비규정」`;
+  const long = `${head} 제45조의2에 따른다. ${'나'.repeat(700)}`;
+  const cut = api.normalizeDraft(long);
+  assert.equal(cut.truncated, true);
+  assert.equal(cut.total, long.length);
+  assert.ok(cut.text.length <= api.DRAFT_MAX);
+  assert.equal(cut.text, head);
+  assert.equal(api.toolArguments(intent.detect(`「여비규정」 제7조\n\n${long}`), {}).args.text.length <= api.DRAFT_MAX, true);
+  // 빈칸이 없는 긴 글은 한도에서 자른다.
+  assert.equal(api.normalizeDraft('가'.repeat(5000)).text.length, api.DRAFT_MAX);
+  // 보통 검색어는 전처럼 한 줄로 접는다.
+  assert.deepEqual(api.normalizeQuery('국내  출장\n숙박비'), { text: '국내 출장 숙박비', truncated: false });
+});
+
+// ── 레드팀 검수 P1-3: 규정 이름을 못 찾으면 추정하지 않는다 ───────────────────
+function searching(table) {
+  const calls = [];
+  const search = async keyword => { calls.push(keyword); return table[keyword] || []; };
+  return { calls, search };
+}
+
+async function ruleChecks() {
+  const travel = { lawId: 184, title: '여비규정' };
+  const abroad = { lawId: 185, title: '국외여비규정' };
+  const finance = { lawId: 31, title: '재무회계규정' };
+
+  let { calls, search } = searching({ 여비규정: [abroad, travel] });
+  let found = await api.resolveRule('여비규정', search);
+  assert.deepEqual([found.kind, found.rule, found.others, calls], ['exact', travel, [abroad], ['여비규정']]);
+  // 띄어 쓴 이름도 같은 이름이다.
+  ({ calls, search } = searching({ '여비 규정': [travel] }));
+  assert.equal((await api.resolveRule('여비 규정', search)).kind, 'exact');
+
+  // 이름 검색 0건: 어느 규정도 고르지 않는다. 낱말을 앞에서 하나씩 덜어 이름만 다시 찾아 본다.
+  ({ calls, search } = searching({}));
+  found = await api.resolveRule('연구비 변경 신청 절차 규정', search);
+  assert.deepEqual([found.kind, found.rule, found.candidates], ['none', null, []]);
+  assert.deepEqual(calls, ['연구비 변경 신청 절차 규정', '변경 신청 절차 규정', '신청 절차 규정', '절차 규정']);
+  assert.ok(calls.length <= api.RULE_TRIES);
+  ({ calls, search } = searching({}));
+  assert.equal((await api.resolveRule('개인정보 보호 규정', search)).kind, 'none');
+  assert.deepEqual(calls, ['개인정보 보호 규정', '보호 규정'], '"규정" 한 낱말로는 찾지 않는다');
+
+  // 같은 이름이 없고 하나만 나오면 그 규정으로 보되 추정이라고 알린다.
+  ({ calls, search } = searching({ 여비규정: [{ lawId: 9, title: '교직원 여비규정' }] }));
+  found = await api.resolveRule('여비규정', search);
+  assert.deepEqual([found.kind, found.rule.title], ['guess', '교직원 여비규정']);
+  // 같은 이름이 없고 여럿이면 고르게 한다. 첫 규정을 채택하지 않는다.
+  const personnel = [{ lawId: 1, title: '교원인사규정' }, { lawId: 2, title: '직원인사규정' }];
+  ({ calls, search } = searching({ 인사규정: personnel }));
+  found = await api.resolveRule('인사규정', search);
+  assert.deepEqual([found.kind, found.rule, found.candidates], ['candidates', null, personnel]);
+  // 앞말이 붙은 이름: 뒤쪽 낱말이 규정 이름과 꼭 같을 때만 그 규정으로 보고, 추정이라고 알린다.
+  ({ calls, search } = searching({ 재무회계규정: [finance, { lawId: 32, title: '재무회계규정 시행세칙' }] }));
+  found = await api.resolveRule('지출품의 관련 재무회계규정', search);
+  assert.deepEqual([found.kind, found.rule], ['guess', finance]);
+  assert.deepEqual(calls, ['지출품의 관련 재무회계규정', '관련 재무회계규정', '재무회계규정']);
+  // 뒤쪽 낱말로는 비슷한 이름을 채택하지 않는다.
+  ({ calls, search } = searching({ 회계규정: [finance] }));
+  assert.equal((await api.resolveRule('지출 회계규정', search)).kind, 'none');
+  // 새 검색이 시작돼 응답을 버린 경우.
+  assert.equal(await api.resolveRule('여비규정', async () => null), null);
+  passed++;
+  console.log('  ok 규정 이름 찾기: 이름 검색 0건이면 추정하지 않고, 추정으로 고르면 그렇다고 알린다');
+}
+
+check('패널 화면: 줄바꿈을 남긴 글로 점검하고, 규정을 추정으로 고르지 않는다', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const panel = fs.readFileSync(path.join(__dirname, '..', 'sidepanel.js'), 'utf8');
+  // 인용 점검은 줄바꿈을 남긴 글로 판단하고 보낸다. 우클릭 경로는 따로 표시한다.
+  assert.ok(panel.includes('const kept = api.normalizeDraft(rawQuery);'));
+  assert.ok(panel.includes("const normalized = draft?.id === 'verify' ? kept : api.normalizeQuery(rawQuery, api.QUERY_MAX);"));
+  assert.ok(panel.includes('runSearch(pending.text, null, { selection: true })'));
+  assert.ok(panel.includes('draft: ask.draft'));
+  assert.ok(panel.includes('oneSentence: kept.oneSentence'));
+  // 서버가 오류로 답해 카드가 없을 때도 잘린 글은 잘렸다고 적는다.
+  assert.ok(panel.includes("const cut = ask.id === 'verify' ? cards.failureNote(ask.draft, result.parsed?.code) : '';"));
+  assert.ok(panel.includes("setStatus([cut, describeError(result.status, result.parsed)].filter(Boolean).join(' '), true);"));
+  // 개인정보 관문은 줄을 이은 글로도 본다.
+  assert.ok(panel.includes("sensitive.hasSensitiveInput(normalized.text.replace(/\\s+/g, ' '))"));
+  // 규정 이름은 이름 검색으로만 정한다. 보통 검색의 첫 규정을 채택하지 않는다.
+  assert.ok(panel.includes('api.resolveRule(name, async keyword =>'));
+  assert.doesNotMatch(panel, /\|\| found\[0\]/);
+  assert.ok(panel.includes('renderCandidates(found.candidates, candidate => runTool({ ...ask, text: \'\' }, candidate),'));
+  assert.ok(panel.includes('이름이 정확히 맞지 않아 ${towards(rule.title)} 찾았습니다.'));
+  // 규정을 정하지 못하면 도구를 부르기 전에 끝낸다.
+  const tool = panel.slice(panel.indexOf('async function runTool('), panel.indexOf('function renderCandidates('));
+  assert.ok(tool.indexOf('if (!found.rule) {') > 0 && tool.indexOf('if (!found.rule) {') < tool.indexOf('await showTool(ask, rule, seq)'));
+  const none = tool.slice(tool.indexOf('if (!found.rule) {'), tool.indexOf('rule = found.rule;'));
+  assert.equal((none.match(/return;/g) || []).length, 2);
+  assert.doesNotMatch(none, /showTool|api\.toolArguments/);
+});
+
+ruleChecks().then(() => {
+  console.log(`sidepanel intent tests passed (${passed})`);
+}).catch(error => {
+  console.error(error);
+  process.exit(1);
+});

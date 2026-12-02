@@ -23,15 +23,19 @@
   const MAX_QUESTION = 120;
 
   // Checked from the top; the first whose words occur wins.
-  //   rule: true      the tool works on one rule, which is found first
+  //   rule: true      the tool works on one rule, which is found first. It is
+  //                   chosen only when what is left of the question is a rule's
+  //                   name, or nothing ("상위법령 알려줘": the panel asks which rule).
+  //                   Words such as 변경 사항, 관계 법령 and 연혁 are common in
+  //                   ordinary sentences, so they alone do not choose a tool.
   //   rule: 'maybe'   it does when the question names a rule
-  //   strict          only when what is left of the question is a rule's name
+  //   strict          only when a rule's name is left, never for nothing
   //   date            only when the question has a date
   //   rest            only when something is left to search for
   const INTENTS = Object.freeze([
     { id: 'verify', tool: 'verify_rule_citations', label: '인용 점검', rule: false,
       example: '인용 점검: 「여비규정」 제7조에 따라 지급한다',
-      words: /인용\s*(?:을\s*|이\s*)?(?:점검|검증|확인|맞)[가-힣]*|기안문[가-힣]*|품의서?[가-힣]*/ },
+      words: /인용\s*(?:을\s*|이\s*)?(?:점검|검증|확인|맞)[가-힣]*|(?:기안문|품의서?|공문)(?:을|를|의)?\s*(?:인용\s*)?(?:점검|검증|검토)[가-힣]*/ },
     { id: 'upper', tool: 'get_rule_upper_laws', label: '상위 법령', rule: true,
       example: '재무회계규정의 상위법령은 뭐야',
       words: /(?:상위|근거|위임|관련|관계)\s*(?:법령|법률|법규|법(?=[은는이가을를도]?(?:\s|[?.!]|$)))|근거가?\s*되는\s*(?:법령|법률|법)|모법/ },
@@ -40,7 +44,7 @@
       words: /인용\s*관계|(?:인용|참조)\s*(?:하는|한|된|되는|하고)[가-힣]*|어디(?:서|에서)\s*(?:인용|참조)[가-힣]*/ },
     { id: 'versions', tool: 'compare_rule_versions', label: '개정 전후 비교', rule: true,
       example: '여비규정 개정 전후 비교',
-      words: /(?:(?:최근|이번|마지막|직전)\s*)?개정\s*(?:전\s*후|내용|사항|대비)[가-힣]*(?:\s*비교[가-힣]*)?|신\s*구\s*(?:조문\s*)?(?:대비|대조|비교)[가-힣]*|전\s*후\s*비교[가-힣]*|(?:뭐|무엇|뭣|어디)(?:가|이)?\s*(?:바뀌|바뀐|달라|변경)[가-힣]*|(?:달라진|바뀐|변경된)\s*(?:점|내용|것|부분|조문)[가-힣]*|변경\s*(?:내용|사항)[가-힣]*/ },
+      words: /(?:(?:최근|이번|마지막|직전)\s*)?개정\s*(?:전\s*후|내용|사항|대비)[가-힣]*(?:\s*비교[가-힣]*)?|신\s*구\s*(?:조문\s*)?(?:대비|대조|비교)[가-힣]*|전\s*후\s*비교[가-힣]*|(?:뭐|무엇|뭣|어디)(?:가|이)?\s*(?:바뀌|바뀐|달라|변경|개정)[가-힣]*|(?:달라진|바뀐|변경된|개정된)\s*(?:점|내용|것|부분|조문)[가-힣]*|변경\s*(?:내용|사항)[가-힣]*/ },
     { id: 'history', tool: 'list_rule_history', label: '개정 연혁', rule: true,
       example: '여비규정 개정 연혁',
       words: /개정\s*(?:이력|연혁|내역|기록)[가-힣]*|연혁[가-힣]*|언제\s*(?:개정|바뀌|바뀐|제정)[가-힣]*|몇\s*(?:번|차례|회)\s*개정[가-힣]*/ },
@@ -52,10 +56,10 @@
       words: /(?:최근|요즘|새로)\s*(?:에\s*)?(?:개정|바뀐|바뀌|변경)[가-힣]*|개정\s*(?:됐|되었|된|여부|됨)[가-힣]*|최신(?:본)?\s*(?:인지|이야|인가|맞)[가-힣]*|이후\s*(?:에\s*)?(?:개정|바뀐|변경)[가-힣]*/ },
     { id: 'toc', tool: 'get_rule_toc', label: '목차', rule: true,
       example: '여비규정 목차',
-      words: /목차[가-힣]*|조문\s*(?:목록|구성)[가-힣]*|몇\s*조\s*까지[가-힣]*|장\s*구성[가-힣]*/ },
+      words: /목차[가-힣]*|조문\s*(?:목록|구성)[가-힣]*|몇\s*조\s*까지[가-힣]*|(?<![가-힣])장\s*구성(?!원)[가-힣]*/ },
     { id: 'deep', tool: 'search_rule_deep', label: '여러 규정 본문 탐색', rule: false, rest: true,
       example: '법인카드 사용 제한 어느 규정에 있어',
-      words: /(?:본문|전문)\s*(?:검색|탐색)[가-힣]*|(?:여러|모든|전체)\s*규정(?:에서|에|을)?|(?:어느|어떤|무슨)\s*규정(?:들)?(?:에서|에)(?:\s*(?:나오|나와|있|정하|다루)[가-힣]*)?/ },
+      words: /(?:본문|전문)\s*(?:검색|탐색)[가-힣]*|(?:여러|모든|전체)\s*규정(?:들)?(?:에서|에|을)?(?![가-힣])|(?:어느|어떤|무슨)\s*규정(?:들)?(?:에서|에)(?:\s*(?:나오|나와|있|정하|다루)[가-힣]*)?/ },
     { id: 'fulltext', tool: 'get_rule_full_text', label: '전문·별표', rule: true, strict: true,
       example: '여비규정 전문 보여줘',
       words: /(?<![가-힣])전문(?=[을은이도]?(?:\s|[?.!]|$))|전체\s*(?:내용|보기|조문)[가-힣]*|통째[가-힣]*|별\s*표(?:\s*\d+(?:\s*의\s*\d+)?)?[가-힣]*|별\s*지[가-힣]*|서식[가-힣]*/ },
@@ -81,7 +85,9 @@
 
   const PARTICLE = /(?:에서는|에서|에는|으로|은|는|이|가|을|를|의|에|도|만|와|과|로)$/;
   const PARTICLE_ONLY = /^(?:에서는|에서|에는|으로|이란|란|은|는|이|가|을|를|의|에|도|만|와|과|로)$/;
-  const HEAD = /^(?:혹시|그럼|그러면|저기|근데|그런데)$/;
+  const HEAD = /^(?:혹시|그럼|그러면|저기|근데|그런데|확인|점검|조회)$/;
+  // Words for "lately" say nothing about which rule: "여비규정 최근에 뭐가 개정됐어".
+  const FILLER = /^(?:최근|요즘|요새|이번|지금)(?:에|에는|엔)?$/;
   const TAIL = /^(?:뭐|뭔|뭘|무엇|어디|어느|어떤|무슨|알려|보여|찾아|해줘|해주|줘|주세요|있어|있나|있니|있는지|인가|인지|일까|좀|확인|점검|조회|비교|어떻게|돼|되나|되어|궁금|부탁|봐|볼래|보기|들어간|들어가는|포함된|포함하는|관련된?|대해서?|관해서?|것|거|건)[가-힣]*$/;
   const GENERIC = /^(?:규정|규정들|조문|조항)$/;
 
@@ -114,16 +120,19 @@
       // "재무회계규정의" → "재무회계규정". A word that is not a rule's name keeps
       // its ending, since "회의" and "평가" end like a particle.
       .map(token => (RULE_NAME.test(token.replace(PARTICLE, '')) ? token.replace(PARTICLE, '') : token))
-      .filter(token => !PARTICLE_ONLY.test(token));
+      .filter(token => !PARTICLE_ONLY.test(token) && !FILLER.test(token));
     while (tokens.length && HEAD.test(tokens[0])) tokens = tokens.slice(1);
     while (tokens.length && TAIL.test(tokens[tokens.length - 1])) tokens = tokens.slice(0, -1);
-    // "재무회계규정 규정": the second word says nothing more.
-    tokens = tokens.filter((token, index) => !(GENERIC.test(token) && tokens.slice(0, index).some(prior => RULE_NAME.test(prior))));
+    // "재무회계규정 규정", "규정 여비규정": the bare word says nothing more.
+    const named = tokens.some(token => RULE_NAME.test(token) && !GENERIC.test(token));
+    tokens = tokens.filter(token => !(named && GENERIC.test(token)));
     // "규정" alone names no rule.
     return tokens.every(token => GENERIC.test(token)) ? '' : tokens.join(' ');
   }
 
   // A draft that cites rules: asked for in words, or plain from its citations.
+  // "기안문" or "품의" alone does not ask for a check: "지출품의 관련
+  // 재무회계규정 제20조 보여줘" asks for the article.
   function wantsVerify(text) {
     const cites = (text.match(CITATION) || []).length;
     const asked = INTENTS[0].words.test(text) && ARTICLE.test(text);
@@ -139,9 +148,12 @@
   }
 
   function detect(query) {
-    const text = String(query || '').replace(/\s+/g, ' ').trim();
+    // The words are read without line breaks. A draft to check keeps its own:
+    // the server looks for a rule's name paragraph by paragraph.
+    const given = String(query || '').trim();
+    const text = given.replace(/\s+/g, ' ');
     if (!text) return null;
-    if (wantsVerify(text)) return answer(INTENTS[0], { text, rest: text });
+    if (wantsVerify(text)) return answer(INTENTS[0], { text: given, rest: given });
     if (text.length > MAX_QUESTION) return null;
     const date = dateOf(text);
     const article = articleOf(text);
@@ -151,8 +163,14 @@
       const rest = remainder(text, item.words);
       const named = RULE_NAME.test(rest);
       if (item.strict && !named) continue;
+      if (item.rule === true && rest && !named) continue;
       if (item.rest && !rest) continue;
-      const needsRule = item.rule === true || (item.rule === 'maybe' && named && !date);
+      // "2026-11-01 이후 개정된 여비규정": one rule and a date. The list of all
+      // rules revised since then would drop the rule; its history has the dates.
+      if (item.id === 'updates' && named && date) {
+        return answer(byId('history'), { needsRule: true, ruleQuery: rest, article, date, text, rest });
+      }
+      const needsRule = item.rule === true || (item.rule === 'maybe' && named);
       return answer(item, { needsRule, ruleQuery: needsRule ? rest : '', article, date, text, rest });
     }
     return null;
