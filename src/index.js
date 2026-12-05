@@ -1923,8 +1923,9 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
             input={...a,rule_keyword:undefined,keywords:[validStr(a.keywords),topicAsRuleKeyword,topicTerms].filter(Boolean).join(', ').slice(0,KEYWORDS_MAX_CHARS)};
           }
         }
-        // Only a question with several words can hide a spaced title; a failed list read falls back to the name pattern.
-        if(!catalog&&!validStr(input.rule_keyword)&&!input.law_id&&/[\s()（）]/.test(validStr(input.query)||'')){try{catalog=await loadCatalog();}catch{}}
+        // The name pattern stops at spaces and punctuation, so such a query may hide a longer current title.
+        // A failed list read falls back to the name pattern.
+        if(!catalog&&!validStr(input.rule_keyword)&&!input.law_id&&/[^가-힣A-Za-z0-9·ㆍ‧•・]/.test(validStr(input.query)||'')){try{catalog=await loadCatalog();}catch{}}
         const normalized=normalizeLookupArguments(input,catalog);
         r=await hLookup(normalized.keyword,{
           terms:normalized.terms,autoTerms:normalized.autoTerms,scopeQuery:validStr(input.query)||normalized.keyword,campus:input.campus,maxRules:input.max_rules,maxSections:input.max_sections,

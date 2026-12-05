@@ -89,8 +89,8 @@ const check = (name, condition) => { assert.ok(condition, name); passed++; conso
   check('서버가 거절하는 범위를 스키마에 선언', props.filter(p => bounds[p.k]).every(p => p.v.type === 'integer' && p.v.minimum === bounds[p.k][0] && p.v.maximum === bounds[p.k][1]));
 
   // A title that does not exist: look-alike rules may be previewed, but the answer has to say so.
-  const catalog = [{ lawId: 1, historyId: 10, title: '여비규정', code: '1-1-1', revisedAt: '2024.01.01' }, { lawId: 5, historyId: 50, title: '연구기관 설립 및 운영규정', code: '5-1-1', revisedAt: '2024.01.01' }];
-  const bodies = { '1_10': { title: '여비규정', markdown: '# 여비규정\n\n### 제1조(목적)\n여비를 정한다.' }, '5_50': { title: '연구기관 설립 및 운영규정', markdown: '# 연구기관 설립 및 운영규정\n\n### 제1조(목적)\n이 운영규정은 연구기관의 운영을 정한다.' } };
+  const catalog = [{ lawId: 1, historyId: 10, title: '여비규정', code: '1-1-1', revisedAt: '2024.01.01' }, { lawId: 5, historyId: 50, title: '연구기관 설립 및 운영규정', code: '5-1-1', revisedAt: '2024.01.01' }, { lawId: 6, historyId: 60, title: '교원-자녀 간 수강 관리에 관한 규정', code: '6-1-1', revisedAt: '2024.01.01' }];
+  const bodies = { '1_10': { title: '여비규정', markdown: '# 여비규정\n\n### 제1조(목적)\n여비를 정한다.' }, '5_50': { title: '연구기관 설립 및 운영규정', markdown: '# 연구기관 설립 및 운영규정\n\n### 제1조(목적)\n이 운영규정은 연구기관의 운영을 정한다.' }, '6_60': { title: '교원-자녀 간 수강 관리에 관한 규정', markdown: '# 교원-자녀 간 수강 관리에 관한 규정\n\n### 제1조(목적)\n교원의 자녀 수강을 관리한다.' } };
   seed('catalog', 'all', catalog);
   for (const rule of catalog) {
     seed('history', String(rule.lawId), [{ historyId: rule.historyId, revisedAt: rule.revisedAt }]);
@@ -100,7 +100,7 @@ const check = (name, condition) => { assert.ok(condition, name); passed++; conso
   saveCorpus(path.join(root, 'dongguk-rule-mcp/v2/public'), await buildCorpus({ catalog, loadContent: async (lawId, historyId) => bodies[`${lawId}_${historyId}`] }));
   for (const page of [10, 15]) seed('search', key('여비규정', false, 1, page, '0'), { total: 1, hits: [catalog[0]] });
   const missing = await call('lookup_dongguk_rule', { query: '드론택시운영규정' });
-  check('없는 제목: 첫머리에 알림과 구조화 표시', missing.sc.ok && missing.text.startsWith('# 통합 규정 조회: \'드론택시운영규정\'\n\n> **같은 제목의 규정 없음:**') && missing.text.indexOf('같은 제목의 규정 없음') < missing.text.indexOf('## [1]') && missing.sc.data.search.requestedTitle.inCurrentCatalog === false && missing.sc.data.search.requestedTitle.catalogTotal === 2);
+  check('없는 제목: 첫머리에 알림과 구조화 표시', missing.sc.ok && missing.text.startsWith('# 통합 규정 조회: \'드론택시운영규정\'\n\n> **같은 제목의 규정 없음:**') && missing.text.indexOf('같은 제목의 규정 없음') < missing.text.indexOf('## [1]') && missing.sc.data.search.requestedTitle.inCurrentCatalog === false && missing.sc.data.search.requestedTitle.catalogTotal === catalog.length);
   const present = await call('lookup_dongguk_rule', { query: '여비규정' });
   check('있는 제목에는 알림 없음', present.sc.ok && !present.sc.data.search.requestedTitle && !present.text.includes('같은 제목의 규정 없음'));
   const titles = ['여비규정', '학부 장학규정', '위임전결규정', 'LMO(유전자변형생물체)연구시설 생물안전관리규정', '등록금에 관한 시행세칙'];
@@ -117,6 +117,8 @@ const check = (name, condition) => { assert.ok(condition, name); passed++; conso
   check('붙여 쓴 제목: 인용 점검이 실존으로 확인', cited.sc.ok && cited.sc.data.citations[0].status === 'EXISTS' && cited.sc.data.citations[0].rule.lawId === 5);
   const asOf = await call('applicable_rule', { rule_keyword: compact, date: '2025-01-01' });
   check('붙여 쓴 제목: 기준일 조회', asOf.sc.ok && asOf.sc.data.lawId === 5);
+  const hyphen = await call('lookup_dongguk_rule', { query: '교원-자녀간수강관리에관한규정' });
+  check('붙임표가 있는 붙여 쓴 제목: 뒷부분이 아니라 전체 제목으로 고름', hyphen.sc.ok && hyphen.sc.data.rules[0].lawId === 6 && hyphen.sc.data.search.identityStatus === 'catalog_title');
   const nothing = await call('search_rule', { keyword: '드론택시운영규정' });
   check('없는 제목 검색은 그대로 NOT_FOUND', nothing.sc.error?.code === 'NOT_FOUND');
   const rows = ['여비규정', '학부 장학규정', '교원 인사 및 업적평가 내규(인문계열)', '교원 인사 및 업적평가 내규(자연계열)', '장학금 지급에 관한 시행세칙'].map((title, i) => ({ lawId: i + 1, title }));
