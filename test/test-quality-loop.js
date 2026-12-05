@@ -24,6 +24,7 @@ const { namesMissingTitle, nearTitles, titlesIgnoringSpaces, extractRelevantBloc
 const { parseSearch, tidyArticleInput } = require('../src/parsers.js');
 const { sourceLines } = require('../src/source-line.js');
 const { createDiskCache } = require('../src/cache.js');
+const { extractRuleCitations } = require('../src/citations.js');
 
 function seed(category, key, value) {
   const folder = path.join(root, 'dongguk-rule-mcp/v2/public', category);
@@ -195,6 +196,12 @@ const check = (name, condition) => { assert.ok(condition, name); passed++; conso
   check('긴 공백이 든 조문 입력도 바로 끝남', Date.now() - started < 500);
   const paragraph = await call('get_rule_content', { law_id: 1, article: '제1조 제1항' });
   check('항까지 적은 조문 조회는 조를 답하고 알림', paragraph.sc.ok && paragraph.text.includes('여비를 정한다') && paragraph.text.includes("입력의 '제1항' 부분") && paragraph.sc.data.filters.article === '제1조');
+
+  const spacedDecree = extractRuleCitations('고등 교육 관련 특별 법 제3조 및 개인정보 보호법 시행령 제5조');
+  check('띄어 쓴 법령명은 앞 낱말까지 한 이름', JSON.stringify(spacedDecree).includes('개인정보 보호법 시행령'));
+  const slow = Date.now();
+  extractRuleCitations('법 '.repeat(10000)); extractRuleCitations('관한 법 '.repeat(4000));
+  check('법령명이 많은 긴 입력도 바로 끝남', Date.now() - slow < 1500);
 
   await client.close(); await server.close();
   fs.rmSync(root, { recursive: true, force: true });

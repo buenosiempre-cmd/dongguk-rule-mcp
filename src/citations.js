@@ -36,18 +36,26 @@ function withoutProsePrefix(name) {
 
 // Preserve the name before an article independently of classifying its source.
 // Spaced generic tails need their preceding words; stop at prose/another citation.
-function extendCitationName(source, start, tail) {
-  const words = [...source.slice(0, start).matchAll(/\S+/g)];
+// `all` holds the segment's words: splitting the text before every name took
+// time that grew with the square of the input.
+function extendCitationName(source, start, tail, all) {
+  let before = 0;
+  for (let high = all.length; before < high;) {
+    const middle = (before + high) >> 1;
+    if (all[middle].index < start) before = middle + 1; else high = middle;
+  }
+  // The word that runs into the name is read only up to it.
+  const wordAt = i => i === before - 1 ? source.slice(all[i].index, Math.min(all[i].index + all[i][0].length, start)) : all[i][0];
   const generic = /^(?:법|법률|시행령|시행규칙|규칙|규정|정관|보장법|특별법|특례법|기본법|촉진법|지원법|진흥법|육성법|관리법|보호법|연금법|조치법)$/;
-  if (!generic.test(tail.replace(/\s+시행(?:령|규칙)$/, '')) && !/(?:관한|위한|대한)$/.test(words.at(-1)?.[0] || '')) return { name: tail, start };
+  if (!generic.test(tail.replace(/\s+시행(?:령|규칙)$/, '')) && !/(?:관한|위한|대한)$/.test(before ? wordAt(before - 1).slice(-2) : '')) return { name: tail, start };
   let from = start;
-  for (let i = words.length - 1, count = 0; i >= 0 && count < 8; i--, count++) {
-    const word = words[i][0];
+  for (let i = before - 1, count = 0; i >= 0 && count < 8; i--, count++) {
+    const word = wordAt(i);
     if (!/^[가-힣A-Za-z0-9·ㆍ‧•・]+$/.test(word) || NAME_BOUNDARY.test(word)
-      || /제\d+(?:조|항|호)/.test(word) || !/^[ \t]+$/.test(source.slice(words[i].index + word.length, from))) break;
+      || /제\d+(?:조|항|호)/.test(word) || !/^[ \t]+$/.test(source.slice(all[i].index + word.length, from))) break;
     // A preceding named source is a boundary, except the base of its decree.
     if (new RegExp(`${NAME_SUFFIX}$`).test(word) || (LAW_SUFFIX.test(word) && !(count === 0 && /^시행/.test(tail)))) break;
-    from = words[i].index;
+    from = all[i].index;
   }
   return { name: source.slice(from, start) + tail, start: from };
 }
@@ -132,9 +140,10 @@ function scanMentions(segment) {
   // 3) Preserve explicit sources before reading articles, regardless of the
   // intervening connector, punctuation or alias definition.
   const named = new RegExp(`(?<![가-힣A-Za-z0-9「·ㆍ‧•・])(${NAME_CHAR}{0,40}(?:시행규칙|시행령|법률|법|${NAME_SUFFIX})(?:[ \\t]+시행(?:령|규칙))?)${NAME_END}`, 'g');
+  const words = [...segment.matchAll(/\S+/g)];
   while ((m = named.exec(segment)) !== null) {
     if (overlaps(spans, m.index, named.lastIndex) || ORDINARY_LAW_WORD.test(m[1])) continue;
-    const extended = extendCitationName(segment, m.index, m[1]);
+    const extended = extendCitationName(segment, m.index, m[1], words);
     if (overlaps(spans, extended.start, named.lastIndex)) continue;
     const spaced = extended.start < m.index;
     if (!spaced && !LAW_SUFFIX.test(m[1])) continue; // established rule-name pass below
