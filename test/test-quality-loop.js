@@ -20,7 +20,7 @@ const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
 const { InMemoryTransport } = require('@modelcontextprotocol/sdk/inMemory.js');
 const { createServer } = require('../src/index.js');
 const { rewriteMissingToken, buildCorpus, saveCorpus } = require('../src/corpus.js');
-const { namesMissingTitle } = require('../src/lookup.js');
+const { namesMissingTitle, nearTitles } = require('../src/lookup.js');
 const { sourceLines } = require('../src/source-line.js');
 
 function seed(category, key, value) {
@@ -60,7 +60,15 @@ const check = (name, condition) => { assert.ok(condition, name); passed++; conso
   }
   const yes = await call('search_rule', { keyword: '여비', full_text: 'true' });
   check('문자열 "true"는 전문검색', yes.sc.ok && yes.sc.data.query.fullText === true && yes.sc.data.rules.length === 2);
-  for (const [tool, args] of [['search_rule', { keyword: '여비', full_text: 'yes' }], ['search_rule', { keyword: '여비', full_text: 0 }], ['lookup_dongguk_rule', { query: '여비규정', include_history: 'no' }], ['applicable_rule', { law_id: 1, date: '2025-01-01', compare_with_current: 1 }]]) {
+  for (const value of ['', '  ', 0, '0']) {
+    const r = await call('search_rule', { keyword: '여비', full_text: value });
+    check(`${JSON.stringify(value)}는 전문검색을 켜지 않음(빈 값은 생략)`, r.sc.ok && r.sc.data.query.fullText === false);
+  }
+  for (const value of [1, '1', 'TRUE']) {
+    const r = await call('search_rule', { keyword: '여비', full_text: value });
+    check(`${JSON.stringify(value)}는 전문검색`, r.sc.ok && r.sc.data.query.fullText === true);
+  }
+  for (const [tool, args] of [['search_rule', { keyword: '여비', full_text: 2 }], ['search_rule', { keyword: '여비', full_text: ['false'] }], ['get_rule_references', { law_id: 1, include_law_text: 'yes' }], ['search_rule', { keyword: '여비', full_text: 'yes' }], ['lookup_dongguk_rule', { query: '여비규정', include_history: 'no' }], ['applicable_rule', { law_id: 1, date: '2025-01-01', compare_with_current: 'maybe' }]]) {
     const r = await call(tool, args);
     check(`${tool}: true·false 밖의 값은 INVALID_ARGUMENT`, r.sc.ok === false && r.sc.error.code === 'INVALID_ARGUMENT');
   }
@@ -105,6 +113,13 @@ const check = (name, condition) => { assert.ok(condition, name); passed++; conso
   check('있는 제목에는 알림 없음', present.sc.ok && !present.sc.data.search.requestedTitle && !present.text.includes('같은 제목의 규정 없음'));
   const titles = ['여비규정', '학부 장학규정', '위임전결규정', 'LMO(유전자변형생물체)연구시설 생물안전관리규정', '등록금에 관한 시행세칙'];
   check('제목 판정: 붙여 쓴 제목·일부·별칭·기관명 접두는 있는 것', ['여비규정', '학부장학규정', '장학규정', '전결규정', '연구시설생물안전관리규정', '동국대학교여비규정', '등록금에관한시행세칙'].every(name => !namesMissingTitle(name, titles)));
+  const written = ['연구기관 설립 및 운영규정', 'LMO(유전자변형생물체)연구시설 생물안전관리규정', '학점은행제 운영에 관한 시행세칙', '학부 학과신설 등 정원조정에 관한 규정', '정보공시 및 통계관리규정'];
+  check('가까운 제목: 및·괄호·에 관한·등·의를 뺀 이름은 현행 제목을 제시', [['연구기관설립운영규정', 0], ['LMO연구시설생물안전관리규정', 1], ['학점은행제운영시행세칙', 2], ['학부학과신설등정원조정규정', 3], ['동국대학교정보공시통계관리규정', 4]].every(([name, i]) => nearTitles(name, written).join() === written[i]));
+  check('가까운 제목: 지어낸 이름에는 없음', ['드론택시운영규정', '연구기관폐지규정', '장학금경매시행세칙'].every(name => nearTitles(name, written).length === 0));
+  check('제목 판정: 규약·수칙·준칙·강령으로 끝나는 지어낸 이름도', ['드론택시이용수칙', '화성기지거주준칙', '우주선승무원행동강령', '해저터널통행규약'].every(name => namesMissingTitle(name, written)));
+  const near = await call('lookup_dongguk_rule', { query: '연구기관설립운영규정' });
+  check('표기만 다른 제목: 현행 제목을 알리고 다른 규정이라 단정하지 않음', near.sc.ok && near.sc.data.search.requestedTitle.nearTitles.join() === '연구기관 설립 및 운영규정' && near.text.includes('표기만 조금 다른 현행 제목: 「연구기관 설립 및 운영규정」') && !near.text.includes('낱말이 겹치는 다른 제목'));
+  check('없는 제목: 요청한 이름과 다르다고 알림', missing.text.includes('아래 규정은 요청한 이름과 제목이 다릅니다') && !missing.sc.data.search.requestedTitle.nearTitles);
   check('제목 판정: 없는 한 낱말 제목만 알림', namesMissingTitle('드론택시운영규정', titles) && !namesMissingTitle('드론 택시 운영규정', titles) && !namesMissingTitle('출장비', titles) && !namesMissingTitle('규정', titles) && !namesMissingTitle('드론택시운영규정', []));
 
   await client.close(); await server.close();
