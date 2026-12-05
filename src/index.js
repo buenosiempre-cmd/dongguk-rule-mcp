@@ -144,6 +144,7 @@ const {
   parseHistory,
   searchResultMetrics,
   normalizeArticleSelector,
+  tidyArticleInput,
   extractArticleSections,
   supplementarySelector,
   extractChapter,
@@ -732,6 +733,7 @@ async function hContent(rawLawId, hid, {article,chapter,grep,head}={}) {
   const hasArticle=article!==undefined && article!==null && article!=='';
   const articleSelector=hasArticle?normalizeArticleSelector(article):null;
   if(hasArticle && !articleSelector) return failure('INVALID_ARGUMENT', 'article은 48, "제48조", "제10조의2", "부칙 제2조", "부칙(2024.8.27.) 제1조" 형식이어야 합니다.');
+  if(grep!==undefined && grep!==null && typeof grep!=='string') return failure('INVALID_ARGUMENT', 'grep은 조문에서 찾을 낱말(문자열)이어야 합니다.');
   const chp = toId(chapter);
   if(chapter!==undefined && chapter!==null && !chp) return failure('INVALID_ARGUMENT', 'chapter는 양의 정수여야 합니다. (예: chapter=5 → 제5장)');
   const resolved=await resolve(lawId,hid);
@@ -1867,6 +1869,8 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
         return serializeOutcome(name,failure('INVALID_ARGUMENT', `${key}는 양의 정수여야 합니다(최대 9007199254740991).`));
       }
     }
+    let narrower='';
+    if(typeof a.article==='string'){const tidy=tidyArticleInput(a.article);a.article=tidy.value;narrower=tidy.dropped;}
     let r;
     switch(name){
       case 'get_service_info': {
@@ -1987,6 +1991,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
     if(response.structuredContent.ok){
       const lines=sourceLines(response.structuredContent.data,response.content[0].text);
       if(lines.length) response.content[0].text+=`\n\n${lines.join('\n')}`;
+      if(narrower) response.content[0].text+=`\n\n> 입력의 '${narrower}' 부분은 따로 고르지 않고 ${a.article.trim()} 전체를 기준으로 답했습니다.${/^[(（]/.test(narrower)?' 괄호 안의 제목은 조문 제목과 대조하지 않았으니 확인하세요.':''}`;
     }
     if(a.campus && a.campus!=='all'){
       if(response.structuredContent.ok) response.structuredContent.data.campusScope=campusScope(a.campus);
