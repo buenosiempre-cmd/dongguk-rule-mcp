@@ -190,6 +190,9 @@ const check = (name, condition) => { assert.ok(condition, name); passed++; conso
 
   check('조문 뒤의 제목·항·호·목은 조 단위로', ['제5조 제1항', '제5조제1항제2호', '5조 1항', '제5조(목적)', '제5조 ①', '제5조의2 제3항 가목', '부칙(2024.8.27.) 제1조 제2항', '부칙 제2조(경과조치)'].map(v => tidyArticleInput(v).value).join('|') === '제5조|제5조|5조|제5조|제5조|제5조의2|부칙(2024.8.27.) 제1조|부칙 제2조' && tidyArticleInput('제５조').value === '제5조');
   check('뜻이 갈리거나 조가 아닌 입력은 그대로', ['제5조의 2항', '5 1항', '제5조부터 제7조', '제5조, 제6조', '제오조', '별표 1', '제5조의2', '48', '부칙(2024.8.27.) 제1조'].every(v => tidyArticleInput(v).value === v && !tidyArticleInput(v).dropped));
+  const started = Date.now();
+  for (const filler of [' '.repeat(1990), '\t'.repeat(1990), ' 1'.repeat(990), '( '.repeat(990)]) for (const head of ['1조', '부칙 제1조', '부칙(', '제']) tidyArticleInput(`${head}${filler}x`);
+  check('긴 공백이 든 조문 입력도 바로 끝남', Date.now() - started < 500);
   const paragraph = await call('get_rule_content', { law_id: 1, article: '제1조 제1항' });
   check('항까지 적은 조문 조회는 조를 답하고 알림', paragraph.sc.ok && paragraph.text.includes('여비를 정한다') && paragraph.text.includes("입력의 '제1항' 부분") && paragraph.sc.data.filters.article === '제1조');
 

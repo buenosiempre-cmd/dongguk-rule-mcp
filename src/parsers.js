@@ -147,11 +147,24 @@ function searchResultMetrics(result) {
 // People and models write "제5조 제1항", "제5조(목적)" or full-width digits. The article is the
 // unit served, so what follows the article number selects nothing narrower. "5조의 2항" can
 // mean two things and is left as written.
+// Such an input is short. Long text is not examined, and runs of blanks are collapsed first,
+// so the pattern below never has two ways to spend the same blank.
+const ARTICLE_INPUT_MAX = 80;
 function tidyArticleInput(value) {
   const text = String(value).replace(/[０-９]/g, digit => String.fromCharCode(digit.charCodeAt(0) - 0xfee0));
-  const match = /^\s*((?:부칙\s*(?:[(（<〈\[][^()（）<>〈〉\[\]]*[)）>〉\]]\s*)?)?(?:제\s*)?\d+\s*조(?:\s*의\s*\d+(?!\s*[\d항호목]))?)\s*((?:[(（][^()（）]*[)）])?\s*(?:[①-⑳]|(?:제\s*)?\d+\s*항)?\s*(?:제?\s*\d+\s*호)?\s*(?:[가-하]\s*목)?)\s*$/.exec(text);
-  if (!match || !match[2].trim()) return { value: text, dropped: '' };
-  return { value: match[1], dropped: match[2].trim() };
+  if (text.length > ARTICLE_INPUT_MAX) return { value: text, dropped: '' };
+  const match = /^((?:부칙 ?(?:[(（<〈\[][^()（）<>〈〉\[\]]*[)）>〉\]] ?)?)?(?:제 ?)?\d+ ?조(?: ?의 ?\d+(?! ?[\d항호목]))?)([^]*)$/.exec(text.replace(/\s+/g, ' ').trim());
+  if (!match) return { value: text, dropped: '' };
+  const dropped = takeNarrower(match[2]);
+  return dropped ? { value: match[1], dropped } : { value: text, dropped: '' };
+}
+
+// The rest after an article number, if it is only a title in parentheses, 항, 호 and 목.
+function takeNarrower(tail) {
+  let rest = tail.trim();
+  if (!rest) return '';
+  for (const part of [/^[(（][^()（）]*[)）]/, /^(?:[①-⑳]|(?:제 ?)?\d+ ?항)/, /^(?:제 ?)?\d+ ?호/, /^[가-하] ?목/]) rest = rest.replace(part, '').trim();
+  return rest ? '' : tail.trim();
 }
 
 function normalizeArticleSelector(value) {
