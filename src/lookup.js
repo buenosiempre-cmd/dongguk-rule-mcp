@@ -13,6 +13,21 @@ function normalizeText(value) {
   return normalizeMiddots(value).replace(/\s+/g, '').toLowerCase();
 }
 
+const NAMED_TITLE = /(?:규정|규칙|세칙|내규|지침|요강|요령|규약|헌장|정관|회칙|학칙|수칙|준칙|강령)(?:[(（][^()（）]*[)）])?$/;
+const namedLikeTitle = value => { const name = normalizeText(value); return name.length >= 4 && name.length <= 80 && NAMED_TITLE.test(name); };
+
+// Current titles that match a typed rule name once spaces are ignored. The official
+// title search is literal, so "입학전형운영규정" finds nothing for "입학전형 운영 규정".
+// An equal title wins; a name of six letters or more may also match inside longer ones.
+function titlesIgnoringSpaces(keyword, catalog) {
+  if (!namedLikeTitle(keyword)) return [];
+  const name = normalizeText(keyword);
+  const rows = (catalog || []).map(rule => ({ rule, title: normalizeText(rule.title) }));
+  const equal = rows.filter(row => row.title === name);
+  const found = equal.length ? equal : name.length >= 6 ? rows.filter(row => row.title.includes(name)) : [];
+  return found.map(row => row.rule);
+}
+
 const TITLE_SHAPE = /(?:규정|규칙|세칙|내규|지침|요강|정관|회칙|학칙|규약|수칙|준칙|강령)$/;
 const INSTITUTION_PREFIX = /^(?:동국대학교|동국대|본교|서울캠퍼스|wise캠퍼스|경주캠퍼스)/;
 
@@ -644,6 +659,8 @@ module.exports = {
   normalizeText,
   namesMissingTitle,
   nearTitles,
+  titlesIgnoringSpaces,
+  namedLikeTitle,
   ruleNameFromQuery,
   titleInQuery,
   withoutRuleName,

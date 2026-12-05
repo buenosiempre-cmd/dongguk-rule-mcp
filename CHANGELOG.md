@@ -7,6 +7,7 @@
 - 문자열 불리언: `full_text`에 문자열 `"false"`를 보내면 켜짐으로 읽히던 것 등을 고쳤습니다. 켜고 끄는 입력(`full_text`·`include_history`·`compare_with_current`·`include_law_text`·`include_text`·`include_candidates`·`include_appendices`)은 `true`·`false`·`1`·`0`(문자열 포함)을 적힌 대로 읽고, 빈 문자열은 생략으로 보며, 그 밖의 값은 `INVALID_ARGUMENT`입니다.
 - 원문 링크: 구조화 결과에만 있던 규정 원문 주소를 답 본문에도 붙입니다(목차·조문·연혁·인용 점검·기준일 조회·인용 관계·상위법령·개정 비교).
 - 도구 입력 설명: 설명이 없던 입력에 설명을 달고, 번호와 개수 입력의 정수·범위를 스키마에 적었습니다.
+- 붙여 쓴 규정 제목: 공식 제목 검색은 띄어쓰기까지 그대로 대조해, 띄어 쓰는 제목을 붙여 입력하면 찾지 못했습니다. 규정 제목 모양의 입력이 제목 검색에서 0건일 때만 현행 목록과 띄어쓰기를 빼고 맞춥니다(같은 제목 우선, 6자 이상은 긴 제목의 일부도). `search_rule`은 이 사실을 본문과 `query.matchedBy`로 알립니다.
 - MCP Registry: `server.json`과 `package.json`의 `mcpName`을 저장소에 두고, 버전·이름·원격 주소가 맞는지 시험합니다.
 
 ## v0.15.25 (2026-12-02)
