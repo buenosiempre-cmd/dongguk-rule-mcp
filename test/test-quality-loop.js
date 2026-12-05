@@ -188,8 +188,8 @@ const check = (name, condition) => { assert.ok(condition, name); passed++; conso
   const separated = ['교원-자녀 간 수강 및 성적평가 관리에 관한 규정', '글로컬문화융합연구원 부설연구소_규정', 'WISE캠퍼스 전임교원 인사규정 시행세칙'];
   check('붙임표·밑줄·와이즈 표기는 원 제목을 가까운 제목으로', nearTitles('교원 자녀 간 수강 및 성적평가 관리에 관한 규정', separated)[0] === separated[0] && nearTitles('글로컬문화융합연구원 부설연구소 규정', separated)[0] === separated[1] && nearTitles('와이즈캠퍼스 전임교원 인사규정 시행세칙', separated)[0] === separated[2]);
 
-  check('조문 뒤의 제목·항·호·목은 조 단위로', ['제5조 제1항', '제5조제1항제2호', '5조 1항', '제5조(목적)', '제5조 ①', '제5조의2 제3항 가목', '부칙(2024.8.27.) 제1조 제2항', '부칙 제2조(경과조치)'].map(v => tidyArticleInput(v).value).join('|') === '제5조|제5조|5조|제5조|제5조|제5조의2|부칙(2024.8.27.) 제1조|부칙 제2조' && tidyArticleInput('제５조').value === '제5조');
-  check('뜻이 갈리거나 조가 아닌 입력은 그대로', ['제5조의 2항', '5 1항', '제5조부터 제7조', '제5조, 제6조', '제오조', '별표 1', '제5조의2', '48', '부칙(2024.8.27.) 제1조'].every(v => tidyArticleInput(v).value === v && !tidyArticleInput(v).dropped));
+  check('조문 뒤의 제목·항·호·목은 조 단위로', ['제5조 제1항', '제5조제1항제2호', '5조 1항', '제5조 ①', '제5조의2 제3항 가목', '부칙(2024.8.27.) 제1조 제2항', '부칙 제2조(경과조치)'].map(v => tidyArticleInput(v).value).join('|') === '제5조|제5조|5조|제5조|제5조의2|부칙(2024.8.27.) 제1조|부칙 제2조' && tidyArticleInput('제５조').value === '제5조');
+  check('뜻이 갈리거나 조가 아닌 입력은 그대로', ['제5조의 2항', '5 1항', '제5조부터 제7조', '제5조, 제6조', '제오조', '별표 1', '제5조의2', '48', '부칙(2024.8.27.) 제1조', '제2조(경과조치)', '제1조(시행일)', '제5조(목적)', '제2조(경과조치) 제1항', '제1조(부칙)'].every(v => tidyArticleInput(v).value === v && !tidyArticleInput(v).dropped));
   const started = Date.now();
   for (const filler of [' '.repeat(1990), '\t'.repeat(1990), ' 1'.repeat(990), '( '.repeat(990)]) for (const head of ['1조', '부칙 제1조', '부칙(', '제']) tidyArticleInput(`${head}${filler}x`);
   check('긴 공백이 든 조문 입력도 바로 끝남', Date.now() - started < 500);

@@ -1991,7 +1991,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
     if(response.structuredContent.ok){
       const lines=sourceLines(response.structuredContent.data,response.content[0].text);
       if(lines.length) response.content[0].text+=`\n\n${lines.join('\n')}`;
-      if(narrower) response.content[0].text+=`\n\n> 입력의 '${narrower}' 부분은 따로 고르지 않고 ${a.article.trim()} 전체를 기준으로 답했습니다.`;
+      if(narrower) response.content[0].text+=`\n\n> 입력의 '${narrower}' 부분은 따로 고르지 않고 ${a.article.trim()} 전체를 기준으로 답했습니다.${/^[(（]/.test(narrower)?' 괄호 안의 제목은 조문 제목과 대조하지 않았으니 확인하세요.':''}`;
     }
     if(a.campus && a.campus!=='all'){
       if(response.structuredContent.ok) response.structuredContent.data.campusScope=campusScope(a.campus);

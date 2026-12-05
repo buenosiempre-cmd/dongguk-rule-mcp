@@ -156,7 +156,9 @@ function tidyArticleInput(value) {
   const match = /^((?:부칙 ?(?:[(（<〈\[][^()（）<>〈〉\[\]]*[)）>〉\]] ?)?)?(?:제 ?)?\d+ ?조(?: ?의 ?\d+(?! ?[\d항호목]))?)([^]*)$/.exec(text.replace(/\s+/g, ' ').trim());
   if (!match) return { value: text, dropped: '' };
   const dropped = takeNarrower(match[2]);
-  return dropped ? { value: match[1], dropped } : { value: text, dropped: '' };
+  // Addendum articles are headed "제2조(경과조치)" too: without 부칙, dropping a title can serve another article.
+  if (!dropped || (/^[(（]/.test(dropped) && !match[1].startsWith('부칙'))) return { value: text, dropped: '' };
+  return { value: match[1], dropped };
 }
 
 // The rest after an article number, if it is only a title in parentheses, 항, 호 and 목.
