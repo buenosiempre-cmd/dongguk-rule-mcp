@@ -16,19 +16,23 @@ function normalizeText(value) {
 const NAMED_TITLE = /(?:규정|규칙|세칙|내규|지침|요강|요령|규약|헌장|정관|회칙|학칙|수칙|준칙|강령)(?:[(（][^()（）]*[)）])?$/;
 const namedLikeTitle = value => { const name = normalizeText(value); return name.length >= 4 && name.length <= 80 && NAMED_TITLE.test(name); };
 
+// Spaces and the width of parentheses are the writer's choice, not part of a title.
+const compactTitle = value => normalizeText(value).replace(/（/g, '(').replace(/）/g, ')');
+
 // Current titles that match a typed rule name once spaces are ignored. The official
 // title search is literal, so "입학전형운영규정" finds nothing for "입학전형 운영 규정".
 // An equal title wins; a name of six letters or more may also match inside longer ones.
 function titlesIgnoringSpaces(keyword, catalog) {
   if (!namedLikeTitle(keyword)) return [];
-  const name = normalizeText(keyword);
-  const rows = (catalog || []).map(rule => ({ rule, title: normalizeText(rule.title) }));
+  const name = compactTitle(keyword);
+  const rows = (catalog || []).map(rule => ({ rule, title: compactTitle(rule.title) }));
   const equal = rows.filter(row => row.title === name);
   const found = equal.length ? equal : name.length >= 6 ? rows.filter(row => row.title.includes(name)) : [];
   return found.map(row => row.rule);
 }
 
-const INSTITUTION_PREFIX = /^(?:동국대학교|동국대|본교|서울캠퍼스|wise캠퍼스|경주캠퍼스)/;
+const SAME_INSTITUTION_PREFIX = /^(?:동국대학교|동국대|본교|서울캠퍼스)/;
+const CAMPUS_PREFIX = /^(?:wise캠퍼스|와이즈캠퍼스|경주캠퍼스)/;
 
 // True when a one-word question has the shape of a rule title and no current title
 // is, or contains, that name. Questions in words and topics are never judged here.
@@ -39,8 +43,15 @@ function namesMissingTitle(keyword, titles, { markedAsName = false } = {}) {
   if (!namedLikeTitle(word) || !titles?.length) return false;
   if (/\s/.test(word) && (!markedAsName || /(?:관련|어떤|무슨|해당|모든|전체)/.test(word))) return false;
   const names = [word, ...expandAliases(word)].map(normalizeText);
-  names.push(...names.map(name => name.replace(INSTITUTION_PREFIX, '')).filter(name => name.length >= 2));
-  return !titles.map(normalizeText).some(title => names.some(name => title.includes(name)));
+  names.push(...names.map(name => name.replace(SAME_INSTITUTION_PREFIX, '')).filter(name => name.length >= 2));
+  const current = titles.map(normalizeText);
+  // A WISE name is present only in a WISE title: a Seoul rule of the same name is another rule.
+  return !names.some(name => {
+    const campus = CAMPUS_PREFIX.exec(name)?.[0];
+    if (!campus) return current.some(title => title.includes(name));
+    const rest = name.slice(campus.length);
+    return rest.length >= 2 && current.some(title => /wise|경주/.test(title) && title.includes(rest));
+  });
 }
 
 const quotedNames = value => [...String(value || '').matchAll(/「([^「」\n]+)」|『([^『』\n]+)』|“([^“”\n]+)”|‘([^‘’\n]+)’|"([^"\n]+)"|'([^'\n]+)'/g)]
@@ -48,15 +59,14 @@ const quotedNames = value => [...String(value || '').matchAll(/「([^「」\n]+)
 const isQuotedName = (query, name) => quotedNames(query).some(quoted => normalizeText(quoted) === normalizeText(name));
 
 // Current titles that differ from the asked name only in how it is written:
-// parentheses, middle dots, and the joining words 및·에 관한·의·등.
+// parentheses, middle dots and other separators, and the joining words 및·에 관한·의·등.
 const looseTitle = value => normalizeText(String(value || '').replace(/[(（][^)）]*[)）]/g, ''))
-  .replace(/[·ㆍ‧・•,]/g, '').replace(/에관한|및|등의|등|의/g, '');
+  .replace(/[·ㆍ‧・•,._\-]/g, '').replace(/에관한|및|등의|등|의/g, '');
 // A campus name is part of the title: never drop it, or a Seoul rule is offered for a WISE one.
-const SAME_INSTITUTION_PREFIX = /^(?:동국대학교|동국대|본교|서울캠퍼스)/;
 function nearTitles(keyword, titles) {
   const name = looseTitle(keyword);
   const bare = name.replace(SAME_INSTITUTION_PREFIX, '');
-  const renamed = value => value.replace(/^경주캠퍼스/, 'wise캠퍼스');
+  const renamed = value => value.replace(/^(?:경주|와이즈)캠퍼스/, 'wise캠퍼스');
   for (const wanted of [name, bare, renamed(name), renamed(bare)]) {
     const found = (titles || []).filter(title => looseTitle(title) === wanted);
     if (found.length) return found.slice(0, 4);
@@ -188,6 +198,16 @@ function appendixSelectors(value) {
 function articleSelectors(value) {
   return [...String(value || '').matchAll(/제[ \t]*\d+[ \t]*조(?:[ \t]*의[ \t]*\d+)?/g)]
     .map(match => match[0].replace(/[ \t]/g, ''));
+}
+
+// Asked sub-articles (제N조의M) that head no paragraph of this text: an excerpt found for
+// them only mentions the number, often another regulation's article.
+function unheadedSubArticles(markdown, rawTerms) {
+  const asked = articleSelectors(Array.isArray(rawTerms) ? rawTerms.join(' ') : rawTerms)
+    .map(selector => /^제(\d+)조의(\d+)$/.exec(selector)).filter(Boolean);
+  return [...new Set(asked.filter(([, article, branch]) => !new RegExp(
+    `^[ \\t]*(?:#{1,6}[ \\t]*)?(?:\\*\\*)?(?:\\|[ \\t]*)?제[ \\t]*${article}[ \\t]*조[ \\t]*의[ \\t]*${branch}(?!\\d)(?=[ \\t]*(?:[(（\\[【<*|]|삭제|$))`, 'm',
+  ).test(String(markdown || '').replace(/\r\n?/g, '\n'))).map(([selector]) => selector))];
 }
 
 function termTokens(rawTerms) {
@@ -673,6 +693,8 @@ module.exports = {
   titlesIgnoringSpaces,
   namedLikeTitle,
   isQuotedName,
+  compactTitle,
+  unheadedSubArticles,
   ruleNameFromQuery,
   titleInQuery,
   withoutRuleName,
