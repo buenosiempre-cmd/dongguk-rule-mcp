@@ -21,7 +21,7 @@ const { InMemoryTransport } = require('@modelcontextprotocol/sdk/inMemory.js');
 const { createServer } = require('../src/index.js');
 const { rewriteMissingToken, buildCorpus, saveCorpus } = require('../src/corpus.js');
 const { namesMissingTitle, nearTitles, titlesIgnoringSpaces, extractRelevantBlocks, isQuotedName, unheadedSubArticles } = require('../src/lookup.js');
-const { parseSearch } = require('../src/parsers.js');
+const { parseSearch, tidyArticleInput } = require('../src/parsers.js');
 const { sourceLines } = require('../src/source-line.js');
 const { createDiskCache } = require('../src/cache.js');
 
@@ -187,6 +187,11 @@ const check = (name, condition) => { assert.ok(condition, name); passed++; conso
   check('언급만 있는 가지번호는 구분', unheadedSubArticles(branchBody, '제7조의2 수당').join() === '제7조의2' && unheadedSubArticles(branchBody, '제21조의2').length === 1 && !unheadedSubArticles(branchBody, '제7조 수당').length);
   const separated = ['교원-자녀 간 수강 및 성적평가 관리에 관한 규정', '글로컬문화융합연구원 부설연구소_규정', 'WISE캠퍼스 전임교원 인사규정 시행세칙'];
   check('붙임표·밑줄·와이즈 표기는 원 제목을 가까운 제목으로', nearTitles('교원 자녀 간 수강 및 성적평가 관리에 관한 규정', separated)[0] === separated[0] && nearTitles('글로컬문화융합연구원 부설연구소 규정', separated)[0] === separated[1] && nearTitles('와이즈캠퍼스 전임교원 인사규정 시행세칙', separated)[0] === separated[2]);
+
+  check('조문 뒤의 제목·항·호·목은 조 단위로', ['제5조 제1항', '제5조제1항제2호', '5조 1항', '제5조(목적)', '제5조 ①', '제5조의2 제3항 가목', '부칙(2024.8.27.) 제1조 제2항', '부칙 제2조(경과조치)'].map(v => tidyArticleInput(v).value).join('|') === '제5조|제5조|5조|제5조|제5조|제5조의2|부칙(2024.8.27.) 제1조|부칙 제2조' && tidyArticleInput('제５조').value === '제5조');
+  check('뜻이 갈리거나 조가 아닌 입력은 그대로', ['제5조의 2항', '5 1항', '제5조부터 제7조', '제5조, 제6조', '제오조', '별표 1', '제5조의2', '48', '부칙(2024.8.27.) 제1조'].every(v => tidyArticleInput(v).value === v && !tidyArticleInput(v).dropped));
+  const paragraph = await call('get_rule_content', { law_id: 1, article: '제1조 제1항' });
+  check('항까지 적은 조문 조회는 조를 답하고 알림', paragraph.sc.ok && paragraph.text.includes('여비를 정한다') && paragraph.text.includes("입력의 '제1항' 부분") && paragraph.sc.data.filters.article === '제1조');
 
   await client.close(); await server.close();
   fs.rmSync(root, { recursive: true, force: true });

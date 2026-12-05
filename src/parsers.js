@@ -144,6 +144,16 @@ function searchResultMetrics(result) {
   return { rawRows, uniqueRows, duplicatesRemoved };
 }
 
+// People and models write "제5조 제1항", "제5조(목적)" or full-width digits. The article is the
+// unit served, so what follows the article number selects nothing narrower. "5조의 2항" can
+// mean two things and is left as written.
+function tidyArticleInput(value) {
+  const text = String(value).replace(/[０-９]/g, digit => String.fromCharCode(digit.charCodeAt(0) - 0xfee0));
+  const match = /^\s*((?:부칙\s*(?:[(（<〈\[][^()（）<>〈〉\[\]]*[)）>〉\]]\s*)?)?(?:제\s*)?\d+\s*조(?:\s*의\s*\d+(?!\s*[\d항호목]))?)\s*((?:[(（][^()（）]*[)）])?\s*(?:[①-⑳]|(?:제\s*)?\d+\s*항)?\s*(?:제?\s*\d+\s*호)?\s*(?:[가-하]\s*목)?)\s*$/.exec(text);
+  if (!match || !match[2].trim()) return { value: text, dropped: '' };
+  return { value: match[1], dropped: match[2].trim() };
+}
+
 function normalizeArticleSelector(value) {
   if (typeof value === 'number' && Number.isSafeInteger(value) && value > 0) {
     return { number: value, subNumber: null, supplementary: false, supplementaryDate: null, canonical: `제${value}조`, label: `제${value}조` };
@@ -287,6 +297,7 @@ module.exports = {
   parseHistory,
   searchResultMetrics,
   normalizeArticleSelector,
+  tidyArticleInput,
   listArticleBlocks,
   extractArticleSections,
   supplementarySelector,
