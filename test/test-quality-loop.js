@@ -116,6 +116,7 @@ const check = (name, condition) => { assert.ok(condition, name); passed++; conso
   const written = ['연구기관 설립 및 운영규정', 'LMO(유전자변형생물체)연구시설 생물안전관리규정', '학점은행제 운영에 관한 시행세칙', '학부 학과신설 등 정원조정에 관한 규정', '정보공시 및 통계관리규정'];
   check('가까운 제목: 및·괄호·에 관한·등·의를 뺀 이름은 현행 제목을 제시', [['연구기관설립운영규정', 0], ['LMO연구시설생물안전관리규정', 1], ['학점은행제운영시행세칙', 2], ['학부학과신설등정원조정규정', 3], ['동국대학교정보공시통계관리규정', 4]].every(([name, i]) => nearTitles(name, written).join() === written[i]));
   check('가까운 제목: 지어낸 이름에는 없음', ['드론택시운영규정', '연구기관폐지규정', '장학금경매시행세칙'].every(name => nearTitles(name, written).length === 0));
+  check('가까운 제목: 다른 캠퍼스의 규정은 제시하지 않음', ['WISE캠퍼스정보공시통계관리규정', '경주캠퍼스정보공시통계관리규정'].every(name => nearTitles(name, written).length === 0) && nearTitles('경주캠퍼스정보공시통계관리규정', ['WISE캠퍼스 정보공시 및 통계관리규정']).length === 1);
   check('제목 판정: 규약·수칙·준칙·강령으로 끝나는 지어낸 이름도', ['드론택시이용수칙', '화성기지거주준칙', '우주선승무원행동강령', '해저터널통행규약'].every(name => namesMissingTitle(name, written)));
   const near = await call('lookup_dongguk_rule', { query: '연구기관설립운영규정' });
   check('표기만 다른 제목: 현행 제목을 알리고 다른 규정이라 단정하지 않음', near.sc.ok && near.sc.data.search.requestedTitle.nearTitles.join() === '연구기관 설립 및 운영규정' && near.text.includes('표기만 조금 다른 현행 제목: 「연구기관 설립 및 운영규정」') && !near.text.includes('낱말이 겹치는 다른 제목'));

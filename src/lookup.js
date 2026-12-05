@@ -45,12 +45,17 @@ function namesMissingTitle(keyword, titles) {
 // parentheses, middle dots, and the joining words 및·에 관한·의·등.
 const looseTitle = value => normalizeText(String(value || '').replace(/[(（][^)）]*[)）]/g, ''))
   .replace(/[·ㆍ‧・•,]/g, '').replace(/에관한|및|등의|등|의/g, '');
+// A campus name is part of the title: never drop it, or a Seoul rule is offered for a WISE one.
+const SAME_INSTITUTION_PREFIX = /^(?:동국대학교|동국대|본교|서울캠퍼스)/;
 function nearTitles(keyword, titles) {
   const name = looseTitle(keyword);
-  const bare = name.replace(INSTITUTION_PREFIX, '');
-  const same = wanted => (titles || []).filter(title => looseTitle(title) === wanted);
-  const found = same(name);
-  return (found.length ? found : same(bare)).slice(0, 3);
+  const bare = name.replace(SAME_INSTITUTION_PREFIX, '');
+  const renamed = value => value.replace(/^경주캠퍼스/, 'wise캠퍼스');
+  for (const wanted of [name, bare, renamed(name), renamed(bare)]) {
+    const found = (titles || []).filter(title => looseTitle(title) === wanted);
+    if (found.length) return found.slice(0, 4);
+  }
+  return [];
 }
 
 // Preserve an explicitly quoted official title, including its spaces. For
