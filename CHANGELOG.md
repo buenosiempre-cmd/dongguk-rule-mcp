@@ -2,7 +2,7 @@
 
 ## 다음 판 (미발행)
 
-- 없는 규정 제목: 규정 제목 모양의 한 낱말(예: `…규정`, `…지침`, `…수칙`)이 현행 목록의 어떤 제목에도 없는데 다른 규정을 미리보기로 보일 때, `lookup_dongguk_rule`이 본문 첫머리와 `search.requestedTitle`로 그 제목이 없다고 알립니다. 괄호·가운뎃점·`및`·`에 관한`·`의`·`등`만 다른 현행 제목이 있으면 `search.requestedTitle.nearTitles`와 본문에 그 제목을 적습니다. 검색·순위·발췌는 바꾸지 않습니다.
+- 없는 규정 제목: 규정 제목 모양의 한 낱말(예: `…규정`, `…지침`, `…수칙`)이 현행 목록의 어떤 제목에도 없는데 다른 규정을 미리보기로 보일 때, `lookup_dongguk_rule`이 본문 첫머리와 `search.requestedTitle`로 그 제목이 없다고 알립니다. 괄호·가운뎃점·`및`·`에 관한`·`의`·`등`만 다른 현행 제목이 있으면 `search.requestedTitle.nearTitles`와 본문에 그 제목을 적습니다. 캠퍼스 이름(`WISE캠퍼스`·`경주캠퍼스`)은 떼지 않아 다른 캠퍼스 규정을 제시하지 않습니다. 검색·순위·발췌는 바꾸지 않습니다.
 - 축약 검색: 규정 종류 낱말 앞에 한 글자만 남는 줄임(`…허가규정` → `가규정`)은 하지 않습니다.
 - 문자열 불리언: `full_text`에 문자열 `"false"`를 보내면 켜짐으로 읽히던 것 등을 고쳤습니다. 켜고 끄는 입력(`full_text`·`include_history`·`compare_with_current`·`include_law_text`·`include_text`·`include_candidates`·`include_appendices`)은 `true`·`false`·`1`·`0`(문자열 포함)을 적힌 대로 읽고, 빈 문자열은 생략으로 보며, 그 밖의 값은 `INVALID_ARGUMENT`입니다.
 - 원문 링크: 구조화 결과에만 있던 규정 원문 주소를 답 본문에도 붙입니다(목차·조문·연혁·인용 점검·기준일 조회·인용 관계·상위법령·개정 비교).
