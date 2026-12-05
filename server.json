@@ -1,0 +1,35 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.buenosiempre-cmd/dongguk-rule-mcp",
+  "description": "동국대 규정을 AI에게 물으면, 공식 원문에서 찾은 조문과 링크를 붙여 답합니다.",
+  "title": "동국 규정 MCP",
+  "repository": {
+    "url": "https://github.com/buenosiempre-cmd/dongguk-rule-mcp",
+    "source": "github",
+    "id": "1289371964"
+  },
+  "version": "0.15.25",
+  "websiteUrl": "https://dgu.kr-univ-rules.com",
+  "icons": [
+    {
+      "src": "https://dgu.kr-univ-rules.com/icon-192.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "192x192"
+      ]
+    },
+    {
+      "src": "https://dgu.kr-univ-rules.com/icon.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "512x512"
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://dgu.kr-univ-rules.com/mcp/rules"
+    }
+  ]
+}

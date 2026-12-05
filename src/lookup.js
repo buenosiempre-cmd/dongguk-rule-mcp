@@ -13,6 +13,19 @@ function normalizeText(value) {
   return normalizeMiddots(value).replace(/\s+/g, '').toLowerCase();
 }
 
+const TITLE_SHAPE = /(?:규정|규칙|세칙|내규|지침|요강|정관|회칙|학칙)$/;
+const INSTITUTION_PREFIX = /^(?:동국대학교|동국대|본교|서울캠퍼스|wise캠퍼스|경주캠퍼스)/;
+
+// True when a one-word question has the shape of a rule title and no current title
+// is, or contains, that name. Questions in words and topics are never judged here.
+function namesMissingTitle(keyword, titles) {
+  const word = String(keyword || '').trim();
+  if (!word || /\s/.test(word) || !TITLE_SHAPE.test(word) || normalizeText(word).length < 4 || !titles?.length) return false;
+  const names = [word, ...expandAliases(word)].map(normalizeText);
+  names.push(...names.map(name => name.replace(INSTITUTION_PREFIX, '')).filter(name => name.length >= 2));
+  return !titles.map(normalizeText).some(title => names.some(name => title.includes(name)));
+}
+
 // Preserve an explicitly quoted official title, including its spaces. For
 // unquoted questions, only recognize one named rule; multiple names remain a
 // search question so the caller cannot silently choose the first regulation.
@@ -612,6 +625,7 @@ function selectRuleEditions(members, scope) {
 module.exports = {
   clampNumber,
   normalizeText,
+  namesMissingTitle,
   ruleNameFromQuery,
   titleInQuery,
   withoutRuleName,

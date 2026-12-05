@@ -133,8 +133,9 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { clampNumber, normalizeText, searchVariants, rankRuleHits, selectRuleCandidate, extractRelevantBlocks, ruleNameFromQuery, titleInQuery, withoutRuleName, queryContentTokens, parseKeywords, appendixSelectors, articleSelectors, requestedRuleScope } = require('./lookup.js');
+const { clampNumber, normalizeText, namesMissingTitle, searchVariants, rankRuleHits, selectRuleCandidate, extractRelevantBlocks, ruleNameFromQuery, titleInQuery, withoutRuleName, queryContentTokens, parseKeywords, appendixSelectors, articleSelectors, requestedRuleScope } = require('./lookup.js');
 const { sentenceTitleFallback } = require('./title-fallback.js');
+const { sourceLines } = require('./source-line.js');
 const { delegationNotices, annotateDelegationExcerpt, delegationSummary, formatDelegationNotices } = require('./delegation-notices.js');
 const {
   parseSearch,
@@ -1218,6 +1219,13 @@ async function hLookup(rawKeyword, {
   const identityStatus=catalogRule?'catalog_title':explicitLawId?'explicit_id':selection.status==='unique'?'exact_title':'candidate_preview';
   const metrics=searchResultMetrics(result);
   const rawTerms=Array.isArray(terms)?terms.join(', '):String(terms || '');
+  // A title that does not exist still ranks look-alike rules; say so before showing them.
+  let missingTitle=null;
+  if(identityStatus==='candidate_preview'){
+    let catalog=null;
+    try{catalog=await loadCatalog();}catch{}
+    if(catalog&&namesMissingTitle(keyword,catalog.map(entry=>entry.title))) missingTitle={name:keyword,inCurrentCatalog:false,catalogTotal:catalog.length};
+  }
   // Explicit excerpt conditions take precedence over candidate-search words.
   // Only derived conditions expand vocabulary, retaining structural selectors.
   // The rule was identified by its name and the rest of the question is in `terms`.
@@ -1241,7 +1249,8 @@ async function hLookup(rawKeyword, {
     : topicTerms ? [...new Set([rawTerms,...result.searchTerms])].join(', ')
     : rawTerms;
   const rewrittenTerms=rewriteDetails(result.rewrittenTerms,focus?.rewrittenTerms,keywordInfo?.rewritten);
-  let out=`# 통합 규정 조회: '${keyword}'\n\n` + rewriteWarning(rewrittenTerms) +
+  let out=`# 통합 규정 조회: '${keyword}'\n\n` +
+    (missingTitle?`> **같은 제목의 규정 없음:** '${missingTitle.name}'이라는 제목은 현행 규정 목록 ${missingTitle.catalogTotal}건에 없습니다. 아래는 낱말이 겹치는 다른 제목의 규정입니다. 요청한 규정으로 인용하지 말고 제목을 확인하세요.\n\n`:'') + rewriteWarning(rewrittenTerms) +
     `> ${asOf ? `기준일 ${asOf}의 개정일 기준 후보를 조회했습니다. 시행일·경과조치를 확인하세요.` : '연혁의 최신 개정본을 조회했습니다(연혁 캐시 최대 10분).'} 원문 유형과 누락 경고를 확인하세요.\n\n` +
     `- 검색 방식: ${searchMode}${result.semantic||focus?.semantic?' + 의미검색(조문 임베딩)':''}\n` +
     (queryUsed!==keyword?`- 정규화 검색어: ${queryUsed}\n`:``) +
@@ -1382,7 +1391,7 @@ async function hLookup(rawKeyword, {
     ...(futureNotices.length?{futureEditionNotices:futureNotices}:{}),
     ...(delegated.length ? { delegationNotices: delegated, delegationSummary: summary } : {}),
     query:{keyword,queryUsed,variants,terms:rawTerms,effectiveTerms,...(keywordInfo?{keywords:keywordPhrases.map(phrase=>phrase.join(' '))}:{}),...(topicAsRuleKeyword?{ruleKeywordUsedAsKeyword:topicAsRuleKeyword}:{}),campus,maxRules,maxSections,maxChars,includeHistory},
-    search:{...(assist?{queryOnlyAssist:assist.data}:{}),mode:searchMode,rewrittenTerms,sourceTotal:result.total,...metrics,identityStatus,...(keywordInfo?{keywords:keywordInfo}:{}),
+    search:{...(assist?{queryOnlyAssist:assist.data}:{}),mode:searchMode,rewrittenTerms,sourceTotal:result.total,...metrics,identityStatus,...(missingTitle?{requestedTitle:missingTitle}:{}),...(keywordInfo?{keywords:keywordInfo}:{}),
       ...(titleFallback?{titleFallback}:{}),
       ...(focus?.semantic?{semantic:true}:{}),
       ...(indexMode?{semantic:!!result.semantic,...(result.ranking&&result.ranking!=='legacy'?{ranking:result.ranking}:{}),...(labelsEnabled()?{labels:true}:{}),selection:indexMulti?'multiple_candidates':'single_candidate',searchTerms:result.searchTerms,
@@ -1664,7 +1673,7 @@ const listedTools=()=>[
   {name:'review_finance_case', title:'재무 사례 공동 검토',description:'출장비·외부 강사료의 교내 규정과 한국법령을 자동 연계하는 기본 도구. 확인한 기준일·캠퍼스·회계·대상 조건을 facts로 전달하세요. 필요한 사실이 없으면 먼저 질문하며 지원 범위 밖 급여·연금·국외 강연·비거주자 업무는 별도 조회가 필요합니다. 일반 교비 비용·계정·증빙·기안문 검토도 지원합니다. 부분 조회·적용 미확인을 지급 가능이나 소득구분 확정으로 해석하지 마세요.',inputSchema:{type:'object',properties:{query:{type:'string',maxLength:2000},text:{type:'string',maxLength:20000,description:'검토할 기안문 본문. 개인번호·계좌·인증정보 제외.'},facts:{type:'object',additionalProperties:false,properties:Object.fromEntries(Object.entries(require('./finance-desk.js').FACT_LABELS).map(([key,label])=>[key,{type:'string',maxLength:120,description:label}]))}},required:['query']},annotations:{readOnlyHint:true},outputSchema:TOOL_OUTPUT_SCHEMA},
   { name:'lookup_dongguk_rule', title:'동국 규정 통합 조회', description:'동국대학교 규정 질문의 기본·우선 도구. 규정 검색→최신 원문 HWP→관련 조문·원문 내 별표(금액표·주석 포함)를 한 번에 반환합니다. 보통은 query와 keywords 두 가지만 넣으세요. query에는 사용자의 질문을 그대로, keywords에는 그 질문을 규정 문장에 쓰이는 명사로 바꾼 핵심어를 넣습니다(예: 질문 "빌린 장비 잃어버리면 물어내야 해?" → keywords "물품, 분실, 변상"). keywords를 함께 넣으면 규정 용어로 더 정확히 찾습니다. 확신이 없으면 비워 두세요(query만으로도 찾습니다). 질문과 핵심어로 따로 고른 조문을 한도 안에서 함께 보존하고, 추가하지 못한 조문은 번호로 알립니다. rule_keyword는 규정의 정확한 이름을 알 때만, terms는 조문·별표 번호를 알 때만 쓰고, 주제어는 모두 keywords에 넣으세요. 별도 첨부 자동 조회·OCR은 미지원입니다. 근거가 충분하면 중복 조회를 생략하세요. partial이면 사유를 확인하고, 발췌 한도인 경우 max_sections·max_chars를 늘려 조회하세요. 모호한 후보·적용범위는 추가 확인이 필요합니다.',
     inputSchema:{ type:'object', properties:{
-      law_id:{type:'number',description:'선택 LAW_ID. 모호한 후보를 선택한 후 직접 원문·별표 조회'},
+      law_id:{type:'integer',minimum:1,description:'선택 LAW_ID. 모호한 후보를 선택한 후 직접 원문·별표 조회'},
       query:{type:'string',description:'전체 자연어 질문. 사용자가 쓴 문장을 줄이지 말고 그대로 넣습니다. 캠퍼스·기관(WISE, 산학협력단, 대학원 등)은 여기서 읽습니다. 예: 대전 출장 가면 일비랑 숙박비 얼마 받아?'},
       keywords:{type:'string',maxLength:KEYWORDS_MAX_CHARS,description:'query와 함께 넣는 규정 용어 핵심어. 명사 2~6개를 쉼표로 구분합니다. 규정 고르기와 조문 고르기에 모두 쓰이며 query의 구어 표현보다 우선합니다. 고르는 요령: (1) 무엇에 관한 일인지 주제 명사와 대상(예: 물품, 계약, 휴학, 여비, 징계 / 직원, 교원, 학생). (2) 무엇을 묻는지 조문 제목에 나올 명사(예: 사유, 자격, 절차, 기간, 지급 기준, 제한, 신고, 위원회 구성). (3) 구어와 동사는 규정의 한자어 명사로 바꿉니다(잃어버리다→분실, 물어내다→변상, 계약을 끊다→계약 해지, 쉬다→휴학·휴직, 깎아 주다→감면, 돌려받다→반환). (4) 규정이 다르게 쓸 수 있는 같은 뜻의 말을 1~2개 더 넣습니다(예: 해지, 해제 / 분실, 망실). 문장·조사·동사와 "규정", "동국대" 같은 말은 넣지 않습니다. 맞는 말이 떠오르지 않으면 비워 두세요. 비우거나 규정에 없는 말이면 query만으로 찾습니다. 예: "휴학 사유, 기간", "계약 해지, 계약상대자, 불이행".'},
       rule_keyword:{type:'string',description:'규정의 정확한 이름을 알 때만 넣습니다(예: 여비규정, 취업규칙, 위임전결규정). 사용자가 규정명을 말하지 않았으면 비워 두세요. 주제어(예: 병가, 출장, 장학금)는 여기가 아니라 keywords에 넣습니다. query와 함께 보낸 값이 규정명과 일치하지 않으면 핵심어로 처리하고 query로 규정을 찾습니다.'},
@@ -1681,19 +1690,19 @@ const listedTools=()=>[
     inputSchema:{ type:'object', properties:{
       keyword:{type:'string',description:'검색어'},
       full_text:{type:'boolean',description:'전문검색 여부',default:false},
-      limit:{type:'number',default:10}, offset:{type:'number',default:0},
+      limit:{type:'integer',minimum:1,maximum:50,default:10,description:'표시할 최대 건수'}, offset:{type:'integer',minimum:0,maximum:500,default:0,description:'이어서 볼 시작 위치. 이전 응답의 nextOffset'},
       campus:{type:'string',description:'업무 캠퍼스 맥락 all/seoul/wise. 공식 목록에는 캠퍼스 필터가 없어 전체 검색 후 적용범위를 확인합니다.',default:'all'},
     }, required:['keyword']},
     outputSchema:TOOL_OUTPUT_SCHEMA,
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
   { name:'get_rule_content', title:'규정 조문 조회', description:'LAW_ID를 이미 알고 특정 조·장만 볼 때 사용하는 보조 도구. 관련 발췌는 lookup_dongguk_rule, 별표·서식을 포함한 전문은 get_rule_full_text를 사용하세요.',
     inputSchema:{ type:'object', properties:{
-      law_id:{type:'number',description:'LAW_ID'},
-      history_id:{type:'number',description:'HISTORY_ID (생략=최신)'},
+      law_id:{type:'integer',minimum:1,description:'LAW_ID'},
+      history_id:{type:'integer',minimum:1,description:'HISTORY_ID (생략=최신)'},
       article:{oneOf:[{type:'number'},{type:'string'}],description:'특정 조문. 예: 48, 제48조, 제10조의2, 부칙 제2조, 부칙(2024.8.27.) 제1조(여러 부칙의 같은 번호는 개정일로 선택)'},
       chapter:{type:'number',description:'특정 장만'},
       grep:{type:'string',description:'키워드 포함 조문'},
-      head:{type:'number',description:'상위 N줄'},
+      head:{type:'integer',minimum:1,maximum:10000,description:'상위 N줄'},
     }, required:['law_id']},
     outputSchema:TOOL_OUTPUT_SCHEMA,
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
@@ -1708,22 +1717,22 @@ const listedTools=()=>[
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
   { name:'get_rule_toc', title:'규정 목차 조회', description:'규정 목차(장·절·조) 빠른 조회.',
     inputSchema:{ type:'object', properties:{
-      law_id:{type:'number'}, history_id:{type:'number'},
+      law_id:{type:'integer',minimum:1,description:'LAW_ID'}, history_id:{type:'integer',minimum:1,description:'HISTORY_ID (생략=최신)'},
     }, required:['law_id']},
     outputSchema:TOOL_OUTPUT_SCHEMA,
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
   { name:'list_rule_history', title:'규정 개정 연혁', description:'규정 개정 연혁 목록 조회.',
     inputSchema:{ type:'object', properties:{
-      law_id:{type:'number',description:'LAW_ID'},
+      law_id:{type:'integer',minimum:1,description:'LAW_ID'},
     }, required:['law_id']},
     outputSchema:TOOL_OUTPUT_SCHEMA,
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
   { name:'compare_rule_versions', title:'규정 개정본 비교', description:'원본 HWP의 조문·별표와 표의 셀·병합 구조, 그림 파일 변경을 비교합니다. 원문 실패 시 HTML 대체 여부와 구체적인 추출 진단을 표시합니다. to_history_id 생략 시 최신 개정본입니다.',
     inputSchema:{ type:'object', properties:{
-      law_id:{type:'number',description:'LAW_ID'},
-      from_history_id:{type:'number',description:'비교 시작 HISTORY_ID'},
+      law_id:{type:'integer',minimum:1,description:'LAW_ID'},
+      from_history_id:{type:'integer',minimum:1,description:'비교 시작 HISTORY_ID'},
       include_appendices:{type:'boolean',description:'HWP 별표·서식의 텍스트·표 구조·그림도 비교(기본 true)',default:true},
-      to_history_id:{type:'number',description:'비교 종료 HISTORY_ID. 생략하면 최신'},
+      to_history_id:{type:'integer',minimum:1,description:'비교 종료 HISTORY_ID. 생략하면 최신'},
       article:{oneOf:[{type:'number'},{type:'string'}],description:'선택 조문. 예: 제10조의2, 부칙 제2조'},
       max_changes:{type:'number',description:'본문에 표시할 최대 변경 조문 수. 기본 20, 최대 50',default:20},
     }, required:['law_id','from_history_id']},
@@ -1740,7 +1749,7 @@ const listedTools=()=>[
     inputSchema:{ type:'object', properties:{
       date:{type:'string',description:'기준일. YYYY-MM-DD / YYYY.MM.DD / YYYYMMDD. 예: 2024-03-15'},
       rule_keyword:{type:'string',description:'규정명. law_id가 있으면 생략 가능. 예: 여비규정'},
-      law_id:{type:'number',description:'LAW_ID. rule_keyword 대신 사용 가능'},
+      law_id:{type:'integer',minimum:1,description:'LAW_ID. rule_keyword 대신 사용 가능'},
       article:{oneOf:[{type:'number'},{type:'string'}],description:'특정 조문만. 예: 15, 제10조의2, 부칙 제2조'},
       compare_with_current:{type:'boolean',description:'현행 대비 변경 요약 포함 여부',default:true},
       max_changes:{type:'number',description:'변경 요약 최대 조문 수. 기본 10, 최대 30',default:10},
@@ -1749,7 +1758,7 @@ const listedTools=()=>[
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
   { name:'search_rule_deep', title:'여러 규정 전문 탐색', description:'여러 규정의 전문을 탐색해야 할 때만 사용하는 보조 도구. 단일 규정 질문에는 lookup_dongguk_rule을 사용하세요.',
     inputSchema:{ type:'object', properties:{
-      query:{type:'string'}, top:{type:'number',default:3}, per_doc:{type:'number'},
+      query:{type:'string',description:'규정 전문에서 찾을 낱말. 예: 겸직, 위임전결'}, top:{type:'integer',minimum:1,maximum:10,default:3,description:'살펴볼 규정 수'}, per_doc:{type:'integer',minimum:1,maximum:100,description:'규정 하나에서 보여 줄 일치 줄 수'},
       mode:{type:'string',enum:['auto','index','live'],default:'auto',description:'auto: 전문 색인이 있으면 색인, 없으면 공식 사이트 검색. index: 색인만. live: 공식 사이트 전문검색만(모든 단어 일치).'},
     }, required:['query']},
     outputSchema:TOOL_OUTPUT_SCHEMA,
@@ -1759,7 +1768,7 @@ const listedTools=()=>[
     inputSchema:{type:'object',properties:{
       topic:{type:'string',minLength:1,maxLength:100,description:'예: 여비, 겸직, 연구비, 등록금 반환, 퇴직급여, 근로장학, 장학금(사안 프레임 등록 주제). 그 밖의 주제는 주제어 일치만.'},
       universities:{type:'array',minItems:1,maxItems:5,items:{type:'string'},description:'타대학 키: korea(고려) uos(서울시립) konkuk(건국) kookmin(국민) ssu(숭실) khu(경희) sookmyung(숙명여대) kw(광운) mju(명지) sogang(서강) ewha(이화) snu(서울대·OC키 필요) yonsei(연세) cau(중앙·PDF 조문만) hongik(홍익) hanyang(한양) skku(성균관·PDF 조문만) sejong(세종·PDF 조문만) gachon(가천·문서 조문만). dongguk은 자동 포함. 다른 키는 unsupported로 표시.'},
-      max_articles:{type:'integer',minimum:1,maximum:5,default:3}
+      max_articles:{type:'integer',minimum:1,maximum:5,default:3,description:'대학별로 보여 줄 최대 조문 수'}
     },required:['topic','universities']}, outputSchema:TOOL_OUTPUT_SCHEMA,
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
   { name:'compare_university_topic', title:'타대학 주제 일괄 비교',
@@ -1781,10 +1790,10 @@ const listedTools=()=>[
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
   { name:'get_rule_references', title:'규정 인용 관계 조회', description:'규정(또는 특정 조문)이 명시적으로 인용한 다른 교내 규정·국가 법령(outgoing)과, 이 규정을 인용하는 교내 규정(incoming, 전문 색인 필요)을 찾습니다. 국가 법령은 법령명·조문을 externalLaws로 정리합니다. include_law_text=true이면 인용된 법령 조문의 현행 원문(최대 8개 조문)을 한국법령 MCP에서 함께 가져옵니다. 인용의 존재와 적용 여부는 다릅니다.',
     inputSchema:{ type:'object', properties:{
-      law_id:{type:'number',description:'LAW_ID'},
+      law_id:{type:'integer',minimum:1,description:'LAW_ID'},
       article:{oneOf:[{type:'number'},{type:'string'}],description:'선택 조문. 예: 3, 제10조의2'},
-      history_id:{type:'number',description:'HISTORY_ID (생략=최신). 인용 대상은 현행 목록과 대조합니다.'},
-      direction:{type:'string',enum:['outgoing','incoming','both'],default:'outgoing'},
+      history_id:{type:'integer',minimum:1,description:'HISTORY_ID (생략=최신). 인용 대상은 현행 목록과 대조합니다.'},
+      direction:{type:'string',enum:['outgoing','incoming','both'],default:'outgoing',description:'outgoing: 이 규정이 인용한 것, incoming: 이 규정을 인용한 교내 규정, both: 둘 다'},
       limit:{type:'integer',minimum:1,maximum:50,default:30,description:'방향별 최대 표시 건수'},
       include_law_text:{type:'boolean',default:false,description:'true이면 인용된 국가 법령 조문의 현행 원문을 함께 가져옵니다(조문이 특정된 인용만, 최대 8개). 법령 서버가 응답하지 않아도 규정 인용 결과는 반환합니다.'},
     }, required:['law_id']},
@@ -1792,9 +1801,9 @@ const listedTools=()=>[
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
   { name:'get_rule_upper_laws', title:'규정의 상위법령 관계', description:'동국대 규정(또는 한 조문)이 근거로 인용한 국가 법령을 현행 법령 목록과 대조합니다. 법령별로 현행 여부·종류·시행일, 인용한 조문이 지금도 있는지(삭제·없음), 옛 법령명 인용(제명 변경), 규정 개정 뒤 법령·조문 개정, 시행예정 개정을 점검 신호로 보여 줍니다. include_text=true이면 인용이 나온 규정 조문 원문(HTML)과 현행 법령 조문 원문을 나란히 붙이며 comparison에 연결 관계와 전달 범위를 제공합니다. 법령을 인용하지 않은 규정에는 제목으로 고른 주제 후보 법령을 따로 표시합니다. 점검 신호는 충돌·적용 여부의 판정이 아닙니다. 법령 서버 연결 정보가 없거나 운영자가 꺼 둔 서버에서는 확인할 법령명·조문 목록과 설정 안내를 제공하고 include_text=true이면 규정 원문과 법령 본문 미확보 상태를 함께 반환합니다.',
     inputSchema:{ type:'object', properties:{
-      law_id:{type:'number',description:'LAW_ID'},
+      law_id:{type:'integer',minimum:1,description:'LAW_ID'},
       article:{oneOf:[{type:'number'},{type:'string'}],description:'선택 조문. 예: 45, 제10조의2. 지정하면 그 조문의 인용만 보고 주제 후보는 생략합니다.'},
-      history_id:{type:'number',description:'HISTORY_ID (생략=최신)'},
+      history_id:{type:'integer',minimum:1,description:'HISTORY_ID (생략=최신)'},
       include_text:{type:'boolean',default:false,description:'true이면 인용 규정 조문(조문당 6,000자·합계 24,000자)과 현행 법령 조문(조문당 3,000자)을 대조. 인용 24건까지, 누락·잘림은 partial'},
       include_candidates:{type:'boolean',default:true,description:'규정 제목으로 고른 주제 후보 법령 포함 여부'},
       max_laws:{type:'integer',minimum:1,maximum:12,default:8,description:'확인할 법령 수. 인용 법령이 주제 후보보다 먼저입니다.'},
@@ -1816,6 +1825,13 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
     if(a.keywords!==undefined&&a.keywords!==null&&typeof a.keywords!=='string') return serializeOutcome(name,failure('INVALID_ARGUMENT','keywords는 쉼표로 구분한 문자열이어야 합니다. 예: "분실, 변상"'));
     if(typeof a.keywords==='string'&&a.keywords.length>KEYWORDS_MAX_CHARS) return serializeOutcome(name,failure('INVALID_ARGUMENT',`keywords는 ${KEYWORDS_MAX_CHARS}자 이내로 입력하세요. 핵심 명사 2~6개면 충분합니다.`));
     for(const [key,min,max] of [['limit',1,50],['offset',0,500],['top',1,10],['per_doc',1,100],['head',1,10000]]){if(a[key]!==undefined&&(!Number.isInteger(a[key])||a[key]<min||a[key]>max))return serializeOutcome(name,failure('INVALID_ARGUMENT',`${key}는 ${min}~${max} 범위 정수여야 합니다.`));}
+    // "false" is a true value in JavaScript: read the two words as written and refuse anything else.
+    for(const key of ['full_text','include_history','compare_with_current']){
+      if(a[key]===undefined||a[key]===null||typeof a[key]==='boolean') continue;
+      const word=typeof a[key]==='string'?a[key].trim().toLowerCase():'';
+      if(word!=='true'&&word!=='false') return serializeOutcome(name,failure('INVALID_ARGUMENT',`${key}는 true 또는 false여야 합니다.`));
+      a[key]=word==='true';
+    }
     if(a.include_appendices!==undefined&&typeof a.include_appendices!=='boolean')return serializeOutcome(name,failure('INVALID_ARGUMENT','include_appendices는 boolean이어야 합니다.'));
     if(!availableTool(name)) return serializeOutcome(name,failure('TOOL_NOT_AVAILABLE',profile!=='finance'?'공통 규정 프로필에서는 내부 재무 기능을 제공하지 않습니다.':'재무 업무 컨텍스트 도구는 기본으로 꺼져 있습니다. 운영자가 DONGGUK_FINANCE_CONTEXT_ENABLED=1을 설정해야 사용할 수 있습니다.'));
     for(const [key,value] of Object.entries(a)) {
@@ -1944,6 +1960,10 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
       default: r=failure('UNKNOWN_TOOL', `알 수 없는 도구: ${name}`, {isError:true});
     }
     const response=serializeOutcome(name,r);
+    if(response.structuredContent.ok){
+      const lines=sourceLines(response.structuredContent.data,response.content[0].text);
+      if(lines.length) response.content[0].text+=`\n\n${lines.join('\n')}`;
+    }
     if(a.campus && a.campus!=='all'){
       if(response.structuredContent.ok) response.structuredContent.data.campusScope=campusScope(a.campus);
       response.content[0].text=`> ${campusScope(a.campus).notice}\n\n`+response.content[0].text;
