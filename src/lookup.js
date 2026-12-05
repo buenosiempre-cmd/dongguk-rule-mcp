@@ -28,7 +28,7 @@ function titlesIgnoringSpaces(keyword, catalog) {
   return found.map(row => row.rule);
 }
 
-const TITLE_SHAPE = /(?:규정|규칙|세칙|내규|지침|요강|정관|회칙|학칙)$/;
+const TITLE_SHAPE = /(?:규정|규칙|세칙|내규|지침|요강|정관|회칙|학칙|규약|수칙|준칙|강령)$/;
 const INSTITUTION_PREFIX = /^(?:동국대학교|동국대|본교|서울캠퍼스|wise캠퍼스|경주캠퍼스)/;
 
 // True when a one-word question has the shape of a rule title and no current title
@@ -39,6 +39,18 @@ function namesMissingTitle(keyword, titles) {
   const names = [word, ...expandAliases(word)].map(normalizeText);
   names.push(...names.map(name => name.replace(INSTITUTION_PREFIX, '')).filter(name => name.length >= 2));
   return !titles.map(normalizeText).some(title => names.some(name => title.includes(name)));
+}
+
+// Current titles that differ from the asked name only in how it is written:
+// parentheses, middle dots, and the joining words 및·에 관한·의·등.
+const looseTitle = value => normalizeText(String(value || '').replace(/[(（][^)）]*[)）]/g, ''))
+  .replace(/[·ㆍ‧・•,]/g, '').replace(/에관한|및|등의|등|의/g, '');
+function nearTitles(keyword, titles) {
+  const name = looseTitle(keyword);
+  const bare = name.replace(INSTITUTION_PREFIX, '');
+  const same = wanted => (titles || []).filter(title => looseTitle(title) === wanted);
+  const found = same(name);
+  return (found.length ? found : same(bare)).slice(0, 3);
 }
 
 // Preserve an explicitly quoted official title, including its spaces. For
@@ -641,6 +653,7 @@ module.exports = {
   clampNumber,
   normalizeText,
   namesMissingTitle,
+  nearTitles,
   titlesIgnoringSpaces,
   namedLikeTitle,
   ruleNameFromQuery,

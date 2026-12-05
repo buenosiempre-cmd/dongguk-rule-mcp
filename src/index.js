@@ -133,7 +133,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { clampNumber, normalizeText, namesMissingTitle, titlesIgnoringSpaces, namedLikeTitle, searchVariants, rankRuleHits, selectRuleCandidate, extractRelevantBlocks, ruleNameFromQuery, titleInQuery, withoutRuleName, queryContentTokens, parseKeywords, appendixSelectors, articleSelectors, requestedRuleScope } = require('./lookup.js');
+const { clampNumber, normalizeText, namesMissingTitle, nearTitles, titlesIgnoringSpaces, namedLikeTitle, searchVariants, rankRuleHits, selectRuleCandidate, extractRelevantBlocks, ruleNameFromQuery, titleInQuery, withoutRuleName, queryContentTokens, parseKeywords, appendixSelectors, articleSelectors, requestedRuleScope } = require('./lookup.js');
 const { sentenceTitleFallback } = require('./title-fallback.js');
 const { sourceLines } = require('./source-line.js');
 const { delegationNotices, annotateDelegationExcerpt, delegationSummary, formatDelegationNotices } = require('./delegation-notices.js');
@@ -1231,7 +1231,10 @@ async function hLookup(rawKeyword, {
   if(identityStatus==='candidate_preview'){
     let catalog=null;
     try{catalog=await loadCatalog();}catch{}
-    if(catalog&&namesMissingTitle(keyword,catalog.map(entry=>entry.title))) missingTitle={name:keyword,inCurrentCatalog:false,catalogTotal:catalog.length};
+    if(catalog&&namesMissingTitle(keyword,catalog.map(entry=>entry.title))) {
+      const near=nearTitles(keyword,catalog.map(entry=>entry.title));
+      missingTitle={name:keyword,inCurrentCatalog:false,catalogTotal:catalog.length,...(near.length?{nearTitles:near}:{})};
+    }
   }
   // Explicit excerpt conditions take precedence over candidate-search words.
   // Only derived conditions expand vocabulary, retaining structural selectors.
@@ -1257,7 +1260,7 @@ async function hLookup(rawKeyword, {
     : rawTerms;
   const rewrittenTerms=rewriteDetails(result.rewrittenTerms,focus?.rewrittenTerms,keywordInfo?.rewritten);
   let out=`# 통합 규정 조회: '${keyword}'\n\n` +
-    (missingTitle?`> **같은 제목의 규정 없음:** '${missingTitle.name}'이라는 제목은 현행 규정 목록 ${missingTitle.catalogTotal}건에 없습니다. 아래는 낱말이 겹치는 다른 제목의 규정입니다. 요청한 규정으로 인용하지 말고 제목을 확인하세요.\n\n`:'') + rewriteWarning(rewrittenTerms) +
+    (missingTitle?`> **같은 제목의 규정 없음:** '${missingTitle.name}'이라는 제목은 현행 규정 목록 ${missingTitle.catalogTotal}건에 없습니다. ${missingTitle.nearTitles?`표기만 조금 다른 현행 제목: ${missingTitle.nearTitles.map(title=>`「${title}」`).join(', ')}. 찾는 규정이 맞는지 확인하고 인용할 때는 현행 제목을 쓰세요.`:'아래 규정은 요청한 이름과 제목이 다릅니다. 찾는 규정인지 확인하기 전에는 요청한 이름으로 인용하지 마세요.'}\n\n`:'') + rewriteWarning(rewrittenTerms) +
     `> ${asOf ? `기준일 ${asOf}의 개정일 기준 후보를 조회했습니다. 시행일·경과조치를 확인하세요.` : '연혁의 최신 개정본을 조회했습니다(연혁 캐시 최대 10분).'} 원문 유형과 누락 경고를 확인하세요.\n\n` +
     `- 검색 방식: ${searchMode}${result.semantic||focus?.semantic?' + 의미검색(조문 임베딩)':''}\n` +
     (queryUsed!==keyword?`- 정규화 검색어: ${queryUsed}\n`:``) +
@@ -1832,12 +1835,13 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
     if(a.keywords!==undefined&&a.keywords!==null&&typeof a.keywords!=='string') return serializeOutcome(name,failure('INVALID_ARGUMENT','keywords는 쉼표로 구분한 문자열이어야 합니다. 예: "분실, 변상"'));
     if(typeof a.keywords==='string'&&a.keywords.length>KEYWORDS_MAX_CHARS) return serializeOutcome(name,failure('INVALID_ARGUMENT',`keywords는 ${KEYWORDS_MAX_CHARS}자 이내로 입력하세요. 핵심 명사 2~6개면 충분합니다.`));
     for(const [key,min,max] of [['limit',1,50],['offset',0,500],['top',1,10],['per_doc',1,100],['head',1,10000]]){if(a[key]!==undefined&&(!Number.isInteger(a[key])||a[key]<min||a[key]>max))return serializeOutcome(name,failure('INVALID_ARGUMENT',`${key}는 ${min}~${max} 범위 정수여야 합니다.`));}
-    // "false" is a true value in JavaScript: read the two words as written and refuse anything else.
-    for(const key of ['full_text','include_history','compare_with_current']){
+    // "false" is a true value in JavaScript: read true/false and 1/0 as written, treat "" as omitted, refuse the rest.
+    for(const key of ['full_text','include_history','compare_with_current','include_law_text','include_text','include_candidates','include_appendices']){
       if(a[key]===undefined||a[key]===null||typeof a[key]==='boolean') continue;
-      const word=typeof a[key]==='string'?a[key].trim().toLowerCase():'';
-      if(word!=='true'&&word!=='false') return serializeOutcome(name,failure('INVALID_ARGUMENT',`${key}는 true 또는 false여야 합니다.`));
-      a[key]=word==='true';
+      const word=typeof a[key]==='string'||typeof a[key]==='number'?String(a[key]).trim().toLowerCase():null;
+      if(word===''){delete a[key];continue;}
+      if(!['true','false','1','0'].includes(word)) return serializeOutcome(name,failure('INVALID_ARGUMENT',`${key}는 true 또는 false여야 합니다.`));
+      a[key]=word==='true'||word==='1';
     }
     if(a.include_appendices!==undefined&&typeof a.include_appendices!=='boolean')return serializeOutcome(name,failure('INVALID_ARGUMENT','include_appendices는 boolean이어야 합니다.'));
     if(!availableTool(name)) return serializeOutcome(name,failure('TOOL_NOT_AVAILABLE',profile!=='finance'?'공통 규정 프로필에서는 내부 재무 기능을 제공하지 않습니다.':'재무 업무 컨텍스트 도구는 기본으로 꺼져 있습니다. 운영자가 DONGGUK_FINANCE_CONTEXT_ENABLED=1을 설정해야 사용할 수 있습니다.'));
