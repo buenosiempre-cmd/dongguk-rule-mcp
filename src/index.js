@@ -133,7 +133,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { clampNumber, normalizeText, namesMissingTitle, nearTitles, titlesIgnoringSpaces, namedLikeTitle, searchVariants, rankRuleHits, selectRuleCandidate, extractRelevantBlocks, ruleNameFromQuery, titleInQuery, withoutRuleName, queryContentTokens, parseKeywords, appendixSelectors, articleSelectors, requestedRuleScope } = require('./lookup.js');
+const { clampNumber, normalizeText, namesMissingTitle, isQuotedName, nearTitles, titlesIgnoringSpaces, namedLikeTitle, searchVariants, rankRuleHits, selectRuleCandidate, extractRelevantBlocks, ruleNameFromQuery, titleInQuery, withoutRuleName, queryContentTokens, parseKeywords, appendixSelectors, articleSelectors, requestedRuleScope } = require('./lookup.js');
 const { sentenceTitleFallback } = require('./title-fallback.js');
 const { sourceLines } = require('./source-line.js');
 const { delegationNotices, annotateDelegationExcerpt, delegationSummary, formatDelegationNotices } = require('./delegation-notices.js');
@@ -1092,6 +1092,7 @@ async function hLookup(rawKeyword, {
   catalogRule=null,
   keywords=null,
   topicAsRuleKeyword=null,
+  namedExplicitly=false,
   allowSentenceFallback=false,
   queryOnlyAssistMode='off',
 }={}) {
@@ -1231,9 +1232,13 @@ async function hLookup(rawKeyword, {
   if(identityStatus==='candidate_preview'){
     let catalog=null;
     try{catalog=await loadCatalog();}catch{}
-    if(catalog&&namesMissingTitle(keyword,catalog.map(entry=>entry.title))) {
-      const near=nearTitles(keyword,catalog.map(entry=>entry.title));
-      missingTitle={name:keyword,inCurrentCatalog:false,catalogTotal:catalog.length,...(near.length?{nearTitles:near}:{})};
+    const titles=catalog?catalog.map(entry=>entry.title):[];
+    // A rule_keyword that did not match was moved to the keywords; the caller still asked for it by name.
+    const asked=[[topicAsRuleKeyword,true],[keyword,namedExplicitly||isQuotedName(scopeQuery,keyword)]]
+      .find(([name,markedAsName])=>name&&namesMissingTitle(name,titles,{markedAsName}))?.[0];
+    if(asked) {
+      const near=nearTitles(asked,titles);
+      missingTitle={name:asked,inCurrentCatalog:false,catalogTotal:catalog.length,...(near.length?{nearTitles:near}:{})};
     }
   }
   // Explicit excerpt conditions take precedence over candidate-search words.
@@ -1934,7 +1939,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
         r=await hLookup(normalized.keyword,{
           terms:normalized.terms,autoTerms:normalized.autoTerms,scopeQuery:validStr(input.query)||normalized.keyword,campus:input.campus,maxRules:input.max_rules,maxSections:input.max_sections,
           maxChars:input.max_chars,includeHistory:input.include_history,explicitLawId:input.law_id||normalized.catalogRule?.lawId,catalogRule:normalized.catalogRule,
-          keywords:input.keywords,topicAsRuleKeyword,allowSentenceFallback:sentenceTitleFallback(a,normalized.keyword),
+          keywords:input.keywords,topicAsRuleKeyword,namedExplicitly:!!validStr(input.rule_keyword),allowSentenceFallback:sentenceTitleFallback(a,normalized.keyword),
           queryOnlyAssistMode:assistMode(a),
         });
         break;
