@@ -154,6 +154,8 @@ function matchBlocks(blocks, tokens, weights) {
 // (특강, 강사) because its last two (강료, 사료) are fragments of other words.
 // Forms shorter than two syllables or found in most rules are not used.
 const VERB_REMNANT = /(?:면|고|서|는|야|어|아|이|요|니|게|던|든|도|만|지|해|돼|네|죠|까|나|라)$/;
+const RULE_TYPE_SUFFIX = /(?:시행세칙|규정|규칙|세칙|지침|정관|내규|요강|규약)$/;
+
 function rewriteMissingToken(token, documentFrequency, total) {
   if (token.length < 3) return null;
   const candidates = [];
@@ -163,7 +165,10 @@ function rewriteMissingToken(token, documentFrequency, total) {
     for (let cut = token.length - 1; cut >= 2; cut--) candidates.push(token.slice(0, cut));
     candidates.sort((a, b) => b.length - a.length);
   }
+  const suffix = RULE_TYPE_SUFFIX.exec(token)?.[0];
   for (const form of candidates) {
+    // "…허가규정" cut down to "가규정" names no rule and matches whatever sentence holds those letters.
+    if (suffix && form.endsWith(suffix) && form.length - suffix.length === 1) continue;
     // Two syllables left of an inflected verb ("늦어지면" → 지면, "올리고" → 리고) are not a word.
     if (form.length === 2 && VERB_REMNANT.test(form)) continue;
     const df = documentFrequency(form);
