@@ -20,7 +20,8 @@ const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
 const { InMemoryTransport } = require('@modelcontextprotocol/sdk/inMemory.js');
 const { createServer } = require('../src/index.js');
 const { rewriteMissingToken, buildCorpus, saveCorpus } = require('../src/corpus.js');
-const { namesMissingTitle, nearTitles, titlesIgnoringSpaces } = require('../src/lookup.js');
+const { namesMissingTitle, nearTitles, titlesIgnoringSpaces, extractRelevantBlocks, isQuotedName } = require('../src/lookup.js');
+const { parseSearch } = require('../src/parsers.js');
 const { sourceLines } = require('../src/source-line.js');
 
 function seed(category, key, value) {
@@ -142,6 +143,28 @@ const check = (name, condition) => { assert.ok(condition, name); passed++; conso
   check('띄어쓰기 무시 대조: 같은 제목이 먼저, 괄호 구분 유지', ids('학부장학규정') === '2' && ids('교원인사및업적평가내규(자연계열)') === '4' && ids('교원인사및업적평가내규') === '3,4');
   check('띄어쓰기 무시 대조: 제목 모양일 때만 긴 제목의 일부', ids('업적평가내규(인문계열)') === '3' && ids('장학금지급에관한') === '' && ids('규정') === '' && ids('장학금') === '');
   check('띄어쓰기 무시 대조: 사생수칙·준칙·강령도 제목 모양', titlesIgnoringSpaces('남산학사사생수칙', [{ lawId: 9, title: '남산학사 사생수칙' }]).length === 1 && titlesIgnoringSpaces('연락처 문의 근거', rows).length === 0);
+
+  // Names written with spaces are judged only when the caller marked them as a name.
+  const known = ['여비규정', '학부 장학규정', '등록금에 관한 시행세칙'];
+  check('띄어 쓴 이름: 이름으로 지정했을 때만 판정', namesMissingTitle('드론 택시 운영규정', known, { markedAsName: true }) && !namesMissingTitle('드론 택시 운영규정', known));
+  check('띄어 쓴 이름: 현행 제목·일부와 주제어 구절은 알리지 않음', ['학부 장학규정', '등록금에 관한 시행세칙', '여비 규정', '휴학 관련 규정', '장학 관련 지침'].every(name => !namesMissingTitle(name, known, { markedAsName: true })));
+  check('따옴표 안의 이름 인식', isQuotedName('「드론 택시 운영규정」 알려줘', '드론 택시 운영규정') && isQuotedName("'여비 규정'", '여비규정') && !isQuotedName('드론 택시 운영규정 알려줘', '운영규정'));
+  for (const [label, args, name] of [['rule_keyword', { rule_keyword: '드론 택시 운영규정' }, '드론 택시 운영규정'], ['따옴표', { query: '「드론 택시 운영규정」 내용 알려줘' }, '드론 택시 운영규정'], ['핵심어로 옮겨진 rule_keyword', { rule_keyword: '드론택시운영규정', query: '연구기관의 운영을 알려줘' }, '드론택시운영규정']]) {
+    const r = await call('lookup_dongguk_rule', args);
+    check(`없는 이름(${label}): 알림`, r.sc.ok ? r.sc.data.search.requestedTitle?.name === name && r.text.includes('같은 제목의 규정 없음') : r.sc.error.code === 'NOT_FOUND');
+  }
+  const spacedReal = await call('lookup_dongguk_rule', { rule_keyword: '연구기관 설립 및 운영규정' });
+  check('있는 띄어 쓴 이름에는 알림 없음', spacedReal.sc.ok && !spacedReal.sc.data.search.requestedTitle);
+
+  // Originals write some headings as "제12조의 2".
+  const body = '### 제12조(임용)\n임용한다.\n\n### 제12조의 2(임상교원 신규임용자격)\n임상교원의 자격은 다음과 같다.\n\n### 제13조(보수)\n보수는 따로 정한다.';
+  const sub = extractRelevantBlocks(body, '제12조의2');
+  check('띄어 쓴 가지번호 조문을 붙인 번호로 발췌', sub.text.includes('임상교원의 자격') && !sub.text.includes('보수는 따로'));
+  check('"조의 2항"은 가지번호로 읽지 않음', extractRelevantBlocks('### 제4조(절차)\n제3조의 2항에 따른다.', '제3조의2').text === '');
+
+  // Some titles arrive escaped twice.
+  const row = '<p class="infoLeft"><span>1</span> 건</p><table><tbody class="tbody"><tr><td class="tbody_txt"><a onclick="lawSearchFullViewSrv(\'445\',\'1972\')">보기</a><a onclick="showSearchText(\'7-5-12\')">c</a><a onclick="showSearchText(\'도시&amp;amp;인간 센터 규정\')">t</a></td></tr></tbody></table>';
+  check('두 번 이스케이프된 제목은 풀어서 읽음', parseSearch(row, 1, 10).hits[0].title === '도시&인간 센터 규정');
 
   await client.close(); await server.close();
   fs.rmSync(root, { recursive: true, force: true });

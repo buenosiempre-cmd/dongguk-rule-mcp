@@ -4,6 +4,10 @@ const cheerio = require('cheerio');
 // Parsed content and corpus reuse must advance together when body extraction changes.
 const CONTENT_PARSER_VERSION = 4;
 
+// Some titles are escaped twice upstream ("도시&amp;인간"); a literal entity is never part of a rule name.
+const TITLE_ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&#x27;': "'", '&apos;': "'" };
+const decodeTitle = value => String(value).replace(/&(?:amp|lt|gt|quot|apos|#39|#x27);/g, entity => TITLE_ENTITIES[entity]);
+
 function parseSearch(html, page, pageShow) {
   const $ = cheerio.load(html);
   let total = 0;
@@ -59,7 +63,7 @@ function parseSearch(html, page, pageShow) {
       lawId,
       historyId,
       code: searchText[0] || '',
-      title: searchText[1] || '',
+      title: decodeTitle(searchText[1] || ''),
       revisedAt,
     });
   });
@@ -85,7 +89,7 @@ function parseSearch(html, page, pageShow) {
 function parseContent(html) {
   const $ = cheerio.load(html);
   const fullBody = $('div.fullbody').length ? $('div.fullbody') : $('body');
-  const title = fullBody.find('div.lawname').text().trim();
+  const title = decodeTitle(fullBody.find('div.lawname').text().trim());
   const lines = [];
   if (title) lines.push(`# ${title}`, '');
   fullBody.find('div').each(function parseBlock() {

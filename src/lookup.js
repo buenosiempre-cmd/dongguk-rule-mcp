@@ -28,18 +28,24 @@ function titlesIgnoringSpaces(keyword, catalog) {
   return found.map(row => row.rule);
 }
 
-const TITLE_SHAPE = /(?:규정|규칙|세칙|내규|지침|요강|정관|회칙|학칙|규약|수칙|준칙|강령)$/;
 const INSTITUTION_PREFIX = /^(?:동국대학교|동국대|본교|서울캠퍼스|wise캠퍼스|경주캠퍼스)/;
 
 // True when a one-word question has the shape of a rule title and no current title
 // is, or contains, that name. Questions in words and topics are never judged here.
-function namesMissingTitle(keyword, titles) {
+// With spaces, only a name the caller marked as one (quoted, or rule_keyword) is judged,
+// and a phrase such as "휴학 관련 규정" asks about a topic.
+function namesMissingTitle(keyword, titles, { markedAsName = false } = {}) {
   const word = String(keyword || '').trim();
-  if (!word || /\s/.test(word) || !TITLE_SHAPE.test(word) || normalizeText(word).length < 4 || !titles?.length) return false;
+  if (!namedLikeTitle(word) || !titles?.length) return false;
+  if (/\s/.test(word) && (!markedAsName || /(?:관련|어떤|무슨|해당|모든|전체)/.test(word))) return false;
   const names = [word, ...expandAliases(word)].map(normalizeText);
   names.push(...names.map(name => name.replace(INSTITUTION_PREFIX, '')).filter(name => name.length >= 2));
   return !titles.map(normalizeText).some(title => names.some(name => title.includes(name)));
 }
+
+const quotedNames = value => [...String(value || '').matchAll(/「([^「」\n]+)」|『([^『』\n]+)』|“([^“”\n]+)”|‘([^‘’\n]+)’|"([^"\n]+)"|'([^'\n]+)'/g)]
+  .map(match => match.slice(1).find(Boolean).trim());
+const isQuotedName = (query, name) => quotedNames(query).some(quoted => normalizeText(quoted) === normalizeText(name));
 
 // Current titles that differ from the asked name only in how it is written:
 // parentheses, middle dots, and the joining words 및·에 관한·의·등.
@@ -170,6 +176,11 @@ function normalizeAppendixLabels(value) {
     (_, number) => '별표' + (number || '').replace(/\s/g, ''));
 }
 
+// Originals also write "제12조의 2"; selectors are compared without those spaces. "제3조의 2항" names a paragraph.
+function normalizeArticleSpacing(value) {
+  return value.replace(/제[ \t]*(\d+)[ \t]*조(?:[ \t]*의[ \t]*(\d+)(?![ \t]*[\d항호목]))?/g, (_, number, sub) => `제${number}조${sub ? `의${sub}` : ''}`);
+}
+
 function appendixSelectors(value) {
   return [...normalizeAppendixLabels(value).matchAll(/별표(?:\d+(?:(?:의|-)\d+)?)?/g)].map(match => match[0]);
 }
@@ -215,7 +226,7 @@ function scoreBlock(block, tokens, context = '') {
   const requested = tokens.filter(token => /^별표\d+(?:(?:의|-)\d+)?$/.test(token));
   const appendixKey = appendix && normalizeAppendixLabels(appendix.key);
   if (appendixKey?.startsWith('별표') && requested.length && !requested.includes(appendixKey)) return null;
-  const text = normalizeAppendixLabels(`${isTable && !appendix ? context : ''}\n${block}`).toLowerCase();
+  const text = normalizeArticleSpacing(normalizeAppendixLabels(`${isTable && !appendix ? context : ''}\n${block}`)).toLowerCase();
   const selectors = appendixSelectors(text);
   const matched = tokens.filter(token => /^별표\d+(?:(?:의|-)\d+)?$/.test(token)
     ? selectors.includes(token) : text.includes(token));
@@ -661,6 +672,7 @@ module.exports = {
   nearTitles,
   titlesIgnoringSpaces,
   namedLikeTitle,
+  isQuotedName,
   ruleNameFromQuery,
   titleInQuery,
   withoutRuleName,
