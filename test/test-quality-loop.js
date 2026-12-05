@@ -20,7 +20,7 @@ const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
 const { InMemoryTransport } = require('@modelcontextprotocol/sdk/inMemory.js');
 const { createServer } = require('../src/index.js');
 const { rewriteMissingToken, buildCorpus, saveCorpus } = require('../src/corpus.js');
-const { namesMissingTitle } = require('../src/lookup.js');
+const { namesMissingTitle, titlesIgnoringSpaces } = require('../src/lookup.js');
 const { sourceLines } = require('../src/source-line.js');
 
 function seed(category, key, value) {
@@ -106,6 +106,24 @@ const check = (name, condition) => { assert.ok(condition, name); passed++; conso
   const titles = ['여비규정', '학부 장학규정', '위임전결규정', 'LMO(유전자변형생물체)연구시설 생물안전관리규정', '등록금에 관한 시행세칙'];
   check('제목 판정: 붙여 쓴 제목·일부·별칭·기관명 접두는 있는 것', ['여비규정', '학부장학규정', '장학규정', '전결규정', '연구시설생물안전관리규정', '동국대학교여비규정', '등록금에관한시행세칙'].every(name => !namesMissingTitle(name, titles)));
   check('제목 판정: 없는 한 낱말 제목만 알림', namesMissingTitle('드론택시운영규정', titles) && !namesMissingTitle('드론 택시 운영규정', titles) && !namesMissingTitle('출장비', titles) && !namesMissingTitle('규정', titles) && !namesMissingTitle('드론택시운영규정', []));
+
+  // The official title search is literal: a title typed without its spaces finds nothing there.
+  const compact = '연구기관설립및운영규정';
+  const spaced = await call('search_rule', { keyword: compact });
+  check('붙여 쓴 제목: 검색이 현행 목록에서 찾고 그 사실을 알림', spaced.sc.ok && spaced.sc.data.rules.length === 1 && spaced.sc.data.rules[0].lawId === 5 && spaced.sc.data.query.matchedBy === 'title_ignoring_spaces' && spaced.text.includes('띄어쓰기를 빼고'));
+  const looked = await call('lookup_dongguk_rule', { query: compact });
+  check('붙여 쓴 제목: 조회가 그 규정을 정확한 제목으로 고름', looked.sc.ok && looked.sc.data.rules[0].lawId === 5 && looked.sc.data.search.identityStatus === 'exact_title' && !looked.sc.data.search.requestedTitle);
+  const cited = await call('verify_rule_citations', { text: `「${compact}」 제1조에 따른다.` });
+  check('붙여 쓴 제목: 인용 점검이 실존으로 확인', cited.sc.ok && cited.sc.data.citations[0].status === 'EXISTS' && cited.sc.data.citations[0].rule.lawId === 5);
+  const asOf = await call('applicable_rule', { rule_keyword: compact, date: '2025-01-01' });
+  check('붙여 쓴 제목: 기준일 조회', asOf.sc.ok && asOf.sc.data.lawId === 5);
+  const nothing = await call('search_rule', { keyword: '드론택시운영규정' });
+  check('없는 제목 검색은 그대로 NOT_FOUND', nothing.sc.error?.code === 'NOT_FOUND');
+  const rows = ['여비규정', '학부 장학규정', '교원 인사 및 업적평가 내규(인문계열)', '교원 인사 및 업적평가 내규(자연계열)', '장학금 지급에 관한 시행세칙'].map((title, i) => ({ lawId: i + 1, title }));
+  const ids = word => titlesIgnoringSpaces(word, rows).map(r => r.lawId).join(',');
+  check('띄어쓰기 무시 대조: 같은 제목이 먼저, 괄호 구분 유지', ids('학부장학규정') === '2' && ids('교원인사및업적평가내규(자연계열)') === '4' && ids('교원인사및업적평가내규') === '3,4');
+  check('띄어쓰기 무시 대조: 제목 모양일 때만 긴 제목의 일부', ids('업적평가내규(인문계열)') === '3' && ids('장학금지급에관한') === '' && ids('규정') === '' && ids('장학금') === '');
+  check('띄어쓰기 무시 대조: 사생수칙·준칙·강령도 제목 모양', titlesIgnoringSpaces('남산학사사생수칙', [{ lawId: 9, title: '남산학사 사생수칙' }]).length === 1 && titlesIgnoringSpaces('연락처 문의 근거', rows).length === 0);
 
   await client.close(); await server.close();
   fs.rmSync(root, { recursive: true, force: true });

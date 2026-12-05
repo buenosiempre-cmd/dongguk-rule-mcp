@@ -133,7 +133,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { clampNumber, normalizeText, namesMissingTitle, searchVariants, rankRuleHits, selectRuleCandidate, extractRelevantBlocks, ruleNameFromQuery, titleInQuery, withoutRuleName, queryContentTokens, parseKeywords, appendixSelectors, articleSelectors, requestedRuleScope } = require('./lookup.js');
+const { clampNumber, normalizeText, namesMissingTitle, titlesIgnoringSpaces, namedLikeTitle, searchVariants, rankRuleHits, selectRuleCandidate, extractRelevantBlocks, ruleNameFromQuery, titleInQuery, withoutRuleName, queryContentTokens, parseKeywords, appendixSelectors, articleSelectors, requestedRuleScope } = require('./lookup.js');
 const { sentenceTitleFallback } = require('./title-fallback.js');
 const { sourceLines } = require('./source-line.js');
 const { delegationNotices, annotateDelegationExcerpt, delegationSummary, formatDelegationNotices } = require('./delegation-notices.js');
@@ -253,7 +253,13 @@ async function searchRules(q, {fullText=false, page=1, pageShow=10, lawgroup='0'
   const html = await fp(SEARCH_URL, {
     method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:body.toString(),
   });
-  return parseSearch(html, page, pageShow);
+  const parsed=parseSearch(html, page, pageShow);
+  if(fullText||page!==1||parsed.total||parsed.hits.length||!namedLikeTitle(q)) return parsed;
+  // An empty title search may only mean the spacing differs from the official title.
+  let catalog=null;
+  try{catalog=await loadCatalog();}catch{}
+  const spaced=titlesIgnoringSpaces(q,catalog);
+  return spaced.length?{total:spaced.length,hits:spaced.slice(0,pageShow),spacingIgnored:true}:parsed;
 }
 
 // === 본문 (GET + CSS 클래스 기반 파싱) ===
@@ -696,13 +702,14 @@ async function hSearch(kw, {fullText=false,limit=10,offset=0,campus='all'}={}) {
     `- 원문 집계: ${r.total}건\n` +
     `- 현재 조회: ${metrics.rawRows}행 → 고유 ${metrics.uniqueRows}건` +
     (metrics.duplicatesRemoved?` (중복 ${metrics.duplicatesRemoved}건 제거)`:``) + `\n` +
-    `- 표시: ${offset+1}~${offset+hits.length}\n\n`;
+    `- 표시: ${offset+1}~${offset+hits.length}\n`+
+    (r.spacingIgnored?'- 띄어쓰기가 다른 제목은 공식 검색에 없어, 현행 목록에서 띄어쓰기를 빼고 맞춘 결과입니다.\n':'')+'\n';
   o+='| 분류 | 제목 | 개정일 | LAW_ID | HISTORY_ID |\n|------|------|--------|--------|------------|\n';
   hits.forEach(h=>{ o+=`| ${h.code} | ${h.title} | ${h.revisedAt} | ${h.lawId} | ${h.historyId} |\n`; });
   if(offset+limit<r.total) o+=`\n다음: offset=${offset+limit}`;
   o+='\n\n💡 조문·별표는 lookup_dongguk_rule로 조회하세요. get_rule_content는 HTML 본문 전용이며 별표가 빠질 수 있습니다.';
   return success(o,{
-    query:{keyword,fullText,campus,limit,offset},
+    query:{keyword,fullText,campus,limit,offset,...(r.spacingIgnored?{matchedBy:'title_ignoring_spaces'}:{})},
     counts:{sourceTotal:r.total,...metrics,returned:hits.length},
     rules:hits,
     nextOffset:offset+limit<r.total?offset+limit:null,
@@ -1917,7 +1924,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
           }
         }
         // Only a question with several words can hide a spaced title; a failed list read falls back to the name pattern.
-        if(!catalog&&!validStr(input.rule_keyword)&&!input.law_id&&/\s/.test(validStr(input.query)||'')){try{catalog=await loadCatalog();}catch{}}
+        if(!catalog&&!validStr(input.rule_keyword)&&!input.law_id&&/[\s()（）]/.test(validStr(input.query)||'')){try{catalog=await loadCatalog();}catch{}}
         const normalized=normalizeLookupArguments(input,catalog);
         r=await hLookup(normalized.keyword,{
           terms:normalized.terms,autoTerms:normalized.autoTerms,scopeQuery:validStr(input.query)||normalized.keyword,campus:input.campus,maxRules:input.max_rules,maxSections:input.max_sections,
