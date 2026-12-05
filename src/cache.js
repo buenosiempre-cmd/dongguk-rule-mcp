@@ -27,6 +27,8 @@ function createDiskCache({ directory, disabled = () => false, refreshAhead = () 
 
     const pending = Promise.resolve().then(async () => {
       const value = await load();
+      // A result the loader marks as incomplete is returned once and asked for again next time.
+      if (value?.doNotCache) { retryAfter.delete(filename); return value; }
       try {
         fs.mkdirSync(root, { recursive: true, mode: 0o700 });
         fs.chmodSync(root, 0o700);

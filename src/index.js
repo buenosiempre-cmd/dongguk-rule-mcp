@@ -133,7 +133,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { clampNumber, normalizeText, namesMissingTitle, isQuotedName, nearTitles, titlesIgnoringSpaces, namedLikeTitle, searchVariants, rankRuleHits, selectRuleCandidate, extractRelevantBlocks, ruleNameFromQuery, titleInQuery, withoutRuleName, queryContentTokens, parseKeywords, appendixSelectors, articleSelectors, requestedRuleScope } = require('./lookup.js');
+const { clampNumber, normalizeText, namesMissingTitle, isQuotedName, nearTitles, compactTitle, unheadedSubArticles, titlesIgnoringSpaces, namedLikeTitle, searchVariants, rankRuleHits, selectRuleCandidate, extractRelevantBlocks, ruleNameFromQuery, titleInQuery, withoutRuleName, queryContentTokens, parseKeywords, appendixSelectors, articleSelectors, requestedRuleScope } = require('./lookup.js');
 const { sentenceTitleFallback } = require('./title-fallback.js');
 const { sourceLines } = require('./source-line.js');
 const { delegationNotices, annotateDelegationExcerpt, delegationSummary, formatDelegationNotices } = require('./delegation-notices.js');
@@ -257,9 +257,11 @@ async function searchRules(q, {fullText=false, page=1, pageShow=10, lawgroup='0'
   if(fullText||page!==1||parsed.total||parsed.hits.length||!namedLikeTitle(q)) return parsed;
   // An empty title search may only mean the spacing differs from the official title.
   let catalog=null;
-  try{catalog=await loadCatalog();}catch{}
+  // Without the list this empty result is unproven, so it is not kept.
+  try{catalog=await loadCatalog();}catch{return {...parsed,doNotCache:true};}
   const spaced=titlesIgnoringSpaces(q,catalog);
-  return spaced.length?{total:spaced.length,hits:spaced.slice(0,pageShow),spacingIgnored:true}:parsed;
+  if(!spaced.length) return parsed;
+  return {total:spaced.length,hits:spaced.slice(0,pageShow),spacingIgnored:true,partialTitle:!spaced.some(rule=>compactTitle(rule.title)===compactTitle(q))};
 }
 
 // === 본문 (GET + CSS 클래스 기반 파싱) ===
@@ -699,17 +701,18 @@ async function hSearch(kw, {fullText=false,limit=10,offset=0,campus='all'}={}) {
     });
   }
   let o=`## 규정 검색: '${keyword}' (${fullText?'제목+내용':'제목'})\n` +
-    `- 원문 집계: ${r.total}건\n` +
+    `- ${r.spacingIgnored?'현행 목록 대조':'원문 집계'}: ${r.total}건\n` +
     `- 현재 조회: ${metrics.rawRows}행 → 고유 ${metrics.uniqueRows}건` +
     (metrics.duplicatesRemoved?` (중복 ${metrics.duplicatesRemoved}건 제거)`:``) + `\n` +
     `- 표시: ${offset+1}~${offset+hits.length}\n`+
-    (r.spacingIgnored?'- 띄어쓰기가 다른 제목은 공식 검색에 없어, 현행 목록에서 띄어쓰기를 빼고 맞춘 결과입니다.\n':'')+'\n';
+    (r.spacingIgnored?'- 띄어쓰기가 다른 제목은 공식 검색에 없어, 현행 목록에서 띄어쓰기를 빼고 맞춘 결과입니다.\n':'')+
+    (r.partialTitle?'- 입력한 이름과 같은 제목은 없고, 그 이름이 들어간 더 긴 제목입니다.\n':'')+'\n';
   o+='| 분류 | 제목 | 개정일 | LAW_ID | HISTORY_ID |\n|------|------|--------|--------|------------|\n';
   hits.forEach(h=>{ o+=`| ${h.code} | ${h.title} | ${h.revisedAt} | ${h.lawId} | ${h.historyId} |\n`; });
   if(offset+limit<r.total) o+=`\n다음: offset=${offset+limit}`;
   o+='\n\n💡 조문·별표는 lookup_dongguk_rule로 조회하세요. get_rule_content는 HTML 본문 전용이며 별표가 빠질 수 있습니다.';
   return success(o,{
-    query:{keyword,fullText,campus,limit,offset,...(r.spacingIgnored?{matchedBy:'title_ignoring_spaces'}:{})},
+    query:{keyword,fullText,campus,limit,offset,...(r.spacingIgnored?{matchedBy:'title_ignoring_spaces',partialTitle:!!r.partialTitle}:{})},
     counts:{sourceTotal:r.total,...metrics,returned:hits.length},
     rules:hits,
     nextOffset:offset+limit<r.total?offset+limit:null,
@@ -1346,7 +1349,9 @@ async function hLookup(rawKeyword, {
       history=history.slice(0,5);
       historyText=history.map(x=>`${x.revisedAt || '날짜 미상'} (HISTORY_ID ${x.historyId})`).join(', ');
     }
+    const unheaded=excerpt.text.trim()?unheadedSubArticles(markdown,effectiveTerms):[];
     const incompleteReasons = [
+      ...(unheaded.length ? ['ARTICLE_HEADING_NOT_FOUND'] : []),
       ...(warningData ? [warningData.code] : []),
       ...(originalCoverage?.status==='partial' ? ['HWP_STRUCTURE_PARTIAL'] : []),
       ...(!excerpt.text.trim() ? ['NO_MATCHING_EXCERPT'] : []),
@@ -1385,6 +1390,7 @@ async function hLookup(rawKeyword, {
       out+=`\n\n### 원문 앞부분\n\n${displayExcerpt}`;
     }
 
+    if(unheaded.length) out+=`\n\n> '${unheaded.join("', '")}'를 조문 제목으로 가진 부분은 이 규정 본문에서 확인하지 못했습니다. 발췌에 그 번호가 있어도 다른 조문이나 다른 규정을 언급한 것일 수 있습니다.`;
     if(excerpt.additionalArticles?.omitted.length) out+=`\n\n> 질문과 핵심어를 따로 조회해 고른 ${excerpt.additionalArticles.omitted.join(', ')}는 발췌 한도 때문에 추가하지 못했습니다. 조문 번호로 다시 조회하세요.`;
     if(excerpt.missingAppendices.length) out+=`\n\n> 요청한 ${excerpt.missingAppendices.join(', ')}의 본체를 조회 본문에서 찾지 못했습니다. 본문의 참조 문구만으로 별표 내용이 확인된 것은 아닙니다. 사이트의 별도 첨부는 직접 확인해야 합니다.`;
     if(incompleteReasons.length) out+='\n\n> 근거 조회 상태: 일부 확인 필요. 원문 유형·발췌 누락·잘림과 규정 선택 상태를 확인하세요.';
@@ -1840,9 +1846,10 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
     if(a.keywords!==undefined&&a.keywords!==null&&typeof a.keywords!=='string') return serializeOutcome(name,failure('INVALID_ARGUMENT','keywords는 쉼표로 구분한 문자열이어야 합니다. 예: "분실, 변상"'));
     if(typeof a.keywords==='string'&&a.keywords.length>KEYWORDS_MAX_CHARS) return serializeOutcome(name,failure('INVALID_ARGUMENT',`keywords는 ${KEYWORDS_MAX_CHARS}자 이내로 입력하세요. 핵심 명사 2~6개면 충분합니다.`));
     for(const [key,min,max] of [['limit',1,50],['offset',0,500],['top',1,10],['per_doc',1,100],['head',1,10000]]){if(a[key]!==undefined&&(!Number.isInteger(a[key])||a[key]<min||a[key]>max))return serializeOutcome(name,failure('INVALID_ARGUMENT',`${key}는 ${min}~${max} 범위 정수여야 합니다.`));}
-    // "false" is a true value in JavaScript: read true/false and 1/0 as written, treat "" as omitted, refuse the rest.
+    // "false" is a true value in JavaScript: read true/false and 1/0 as written, treat "" and null as omitted, refuse the rest.
     for(const key of ['full_text','include_history','compare_with_current','include_law_text','include_text','include_candidates','include_appendices']){
-      if(a[key]===undefined||a[key]===null||typeof a[key]==='boolean') continue;
+      if(a[key]===null){delete a[key];continue;}
+      if(a[key]===undefined||typeof a[key]==='boolean') continue;
       const word=typeof a[key]==='string'||typeof a[key]==='number'?String(a[key]).trim().toLowerCase():null;
       if(word===''){delete a[key];continue;}
       if(!['true','false','1','0'].includes(word)) return serializeOutcome(name,failure('INVALID_ARGUMENT',`${key}는 true 또는 false여야 합니다.`));

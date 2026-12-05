@@ -20,9 +20,10 @@ const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
 const { InMemoryTransport } = require('@modelcontextprotocol/sdk/inMemory.js');
 const { createServer } = require('../src/index.js');
 const { rewriteMissingToken, buildCorpus, saveCorpus } = require('../src/corpus.js');
-const { namesMissingTitle, nearTitles, titlesIgnoringSpaces, extractRelevantBlocks, isQuotedName } = require('../src/lookup.js');
+const { namesMissingTitle, nearTitles, titlesIgnoringSpaces, extractRelevantBlocks, isQuotedName, unheadedSubArticles } = require('../src/lookup.js');
 const { parseSearch } = require('../src/parsers.js');
 const { sourceLines } = require('../src/source-line.js');
+const { createDiskCache } = require('../src/cache.js');
 
 function seed(category, key, value) {
   const folder = path.join(root, 'dongguk-rule-mcp/v2/public', category);
@@ -165,6 +166,27 @@ const check = (name, condition) => { assert.ok(condition, name); passed++; conso
   // Some titles arrive escaped twice.
   const row = '<p class="infoLeft"><span>1</span> 건</p><table><tbody class="tbody"><tr><td class="tbody_txt"><a onclick="lawSearchFullViewSrv(\'445\',\'1972\')">보기</a><a onclick="showSearchText(\'7-5-12\')">c</a><a onclick="showSearchText(\'도시&amp;amp;인간 센터 규정\')">t</a></td></tr></tbody></table>';
   check('두 번 이스케이프된 제목은 풀어서 읽음', parseSearch(row, 1, 10).hits[0].title === '도시&인간 센터 규정');
+
+  // Follow-ups: parenthesis width, campus names, partial matches, null switches, an unavailable list.
+  check('전각 괄호도 같은 제목', titlesIgnoringSpaces('LMO（유전자변형생물체）연구시설생물안전관리규정', [{ lawId: 7, title: 'LMO(유전자변형생물체)연구시설 생물안전관리규정' }]).length === 1);
+  const campus = ['문서 규정', 'WISE캠퍼스 구매규정', '교원인사규정(WISE캠퍼스)', '여비규정'];
+  check('캠퍼스 이름: 그 캠퍼스에 없는 규정은 알림', namesMissingTitle('WISE캠퍼스문서규정', campus) && namesMissingTitle('경주캠퍼스여비규정', campus));
+  check('캠퍼스 이름: 접두·접미 어느 표기든 그 캠퍼스 규정은 있음', ['WISE캠퍼스구매규정', '경주캠퍼스구매규정', 'WISE캠퍼스교원인사규정', '동국대학교여비규정', '서울캠퍼스문서규정'].every(name => !namesMissingTitle(name, campus)));
+  const part = await call('search_rule', { keyword: '기관설립및운영규정' });
+  check('긴 제목의 일부로 맞춘 검색은 그렇게 알림', part.sc.ok && part.sc.data.query.partialTitle === true && part.text.includes('그 이름이 들어간 더 긴 제목') && part.text.includes('현행 목록 대조: 1건') && spaced.sc.data.query.partialTitle === false);
+  const nulled = await call('search_rule', { keyword: '여비', full_text: null });
+  check('null은 생략', nulled.sc.ok && nulled.sc.data.query.fullText === false);
+  const cached = createDiskCache({ directory: () => path.join(root, 'cache-probe') });
+  let loads = 0;
+  for (let i = 0; i < 2; i++) await cached('probe', 'k', 600, async () => ({ hits: [], doNotCache: true, n: ++loads }));
+  for (let i = 0; i < 2; i++) await cached('probe', 'j', 600, async () => ({ hits: [], n: ++loads }));
+  check('목록 없이 낸 0건은 저장하지 않음', loads === 3);
+
+  const branchBody = '제5조의 2(특례) 특례를 둔다.\n\n제21조(준용) 「지방공무원수당규정 제7조의 2」를 준용한다.\n\n제9조의2 삭제\n\n**제10조의3【보칙】** 보칙';
+  check('가지번호가 제목인 조문은 그대로', !unheadedSubArticles(branchBody, '제5조의2 제9조의2').length && !unheadedSubArticles(branchBody, ['제10조의 3']).length);
+  check('언급만 있는 가지번호는 구분', unheadedSubArticles(branchBody, '제7조의2 수당').join() === '제7조의2' && unheadedSubArticles(branchBody, '제21조의2').length === 1 && !unheadedSubArticles(branchBody, '제7조 수당').length);
+  const separated = ['교원-자녀 간 수강 및 성적평가 관리에 관한 규정', '글로컬문화융합연구원 부설연구소_규정', 'WISE캠퍼스 전임교원 인사규정 시행세칙'];
+  check('붙임표·밑줄·와이즈 표기는 원 제목을 가까운 제목으로', nearTitles('교원 자녀 간 수강 및 성적평가 관리에 관한 규정', separated)[0] === separated[0] && nearTitles('글로컬문화융합연구원 부설연구소 규정', separated)[0] === separated[1] && nearTitles('와이즈캠퍼스 전임교원 인사규정 시행세칙', separated)[0] === separated[2]);
 
   await client.close(); await server.close();
   fs.rmSync(root, { recursive: true, force: true });
