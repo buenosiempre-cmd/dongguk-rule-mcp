@@ -1213,9 +1213,20 @@ async function hLookup(rawKeyword, {
   // A rule_keyword written as part of a title that only one current rule contains: the rule is shown
   // as an unconfirmed candidate (identityStatus candidate_preview) instead of a bare selection request.
   // Input longer than the title ("여비규정 시행세칙" for 여비규정) names another rule and stays ambiguous.
-  const soleContaining=namedExplicitly&&!topicAsRuleKeyword&&!titleFallback&&selection.matchType==='partial'&&selection.candidates.length===1
+  let soleContaining=namedExplicitly&&!topicAsRuleKeyword&&!titleFallback&&selection.matchType==='partial'&&selection.candidates.length===1
     &&normalizeText(keyword).length>=2&&normalizeText(selection.candidates[0].title).includes(normalizeText(keyword))
     &&normalizeText(selection.candidates[0].title)!==normalizeText(keyword);
+  // The search results miss titles spelled with other spaces ("추천위원회" finds 개방이사추천위원회규정 but not
+  // 총장후보자 추천 위원회 규정): "only one" must hold for the whole current list.
+  // A word in the middle of a longer title is a topic, not the start of the rule's name ("급여" is in
+  // 「성과기반 급여제 내규」): below four letters it must open the title, after any campus label.
+  if(soleContaining){
+    try{
+      const needle=normalizeText(keyword);
+      const rows=(await loadCatalog()).filter(rule=>normalizeText(rule.title).includes(needle));
+      soleContaining=rows.length===1&&(needle.length>=4||normalizeText(rows[0].title).replace(/^(?:wise캠퍼스|와이즈캠퍼스|경주캠퍼스|동국대학교|동국대|본교|서울캠퍼스)/,'').startsWith(needle));
+    }catch{soleContaining=false;}
+  }
   if(!explicitLawId && maxRules===1 && selection.status!=='unique' && !indexMode && !soleContaining) {
     const titleUnmatched=selection.matchType==='none';
     const message=titleUnmatched
@@ -1702,7 +1713,9 @@ function invalidParamsOnShapeError(server,methods){
       catch(e){
         if(!Array.isArray(e?.issues)||!/ZodError$/.test(String(e.name))) throw e;
         const where=[...new Set(e.issues.slice(0,3).map(issue=>(issue.path||[]).join('.')||'params'))].join(', ');
-        throw new McpError(ErrorCode.InvalidParams,`${method} 요청 형식이 올바르지 않습니다(${where}). ${method==='tools/call'?'도구 이름(name)은 문자열, arguments는 객체여야 합니다.':'cursor는 문자열이어야 합니다.'}`);
+        const invalid=new McpError(ErrorCode.InvalidParams,`${method} 요청 형식이 올바르지 않습니다(${where}). ${method==='tools/call'?'도구 이름(name)은 문자열, arguments는 객체여야 합니다.':'cursor는 문자열이어야 합니다.'}`);
+        invalid.message=invalid.message.replace(/^MCP error -?\d+: /,'');
+        throw invalid;
       }
     });
   }
