@@ -160,6 +160,7 @@ function articleMisprintNote(markdown,selector){
   return lines.length?{text:` 다만 ${misprintNotice(lines,selector.number,selector.subNumber)}`,details:{articleStatus:'ARTICLE_MISPRINT_UNVERIFIED',sourceLines:lines}}:{text:'',details:{}};
 }
 const { TIMELINE_CAVEAT, parseDateLoose, resolveHistoryAtDate, extractEnforcementDates } = require('./timeline.js');
+const archive = require('./archive.js');
 const { enforcementTextComplete, futureEditionNotice, formatFutureEditionNotices } = require('./future-edition');
 const {
   success,
@@ -333,6 +334,14 @@ async function getOriginalContent(historyId) {
   });
   if (buffer.length < 512) throw new Error(`HISTORY_ID ${historyId}의 HWP 원문을 다운로드할 수 없습니다.`);
   return require('./hwp-evidence.js').parseOriginalEvidence(buffer);
+}
+
+function editionLine({asOf,asOfBasis,history,historyId,revisedAt,latest}){
+  const w=archive.editionWindow(history||[],historyId)||{};
+  const target=asOf==='before-latest'?'현행판 바로 앞 판':`${asOf.replace(/^(\d{4})-(\d{2})-(\d{2})$/,(_,y,m,d)=>`${+y}년 ${+m}월 ${+d}일`)} 기준`;
+  const inMonth=asOfBasis?.monthRange&&(history||[]).filter(e=>{const d=parseDateLoose(e.revisedAt)?.iso;return d&&d>asOfBasis.monthRange[0]&&d<=asOfBasis.monthRange[1];});
+  return `- **적용 판: ${target} → ${revisedAt} 개정판**${w.until?` (${w.until} 개정 전까지 쓰인 판, 현행판 ${latest.revisedAt})`:' (현행판)'}. 개정일 기준이며 시행일·경과조치는 부칙을 확인하세요.${asOfBasis?.basis?` 날짜 읽기: ${asOfBasis.basis}.`:''}\n`+
+    (inMonth?.length?`- 그 달 안에 ${inMonth.map(e=>e.revisedAt).join(', ')} 개정이 있어 그날 이후는 다른 판입니다.\n`:'');
 }
 
 // === 연혁 (POST → select#histroySeq 파싱) ===
@@ -1093,6 +1102,7 @@ async function hLookup(rawKeyword, {
   maxChars=12000,
   includeHistory=false,
   asOf=null,
+  asOfBasis=null,
   explicitLawId=null,
   catalogRule=null,
   keywords=null,
@@ -1291,21 +1301,41 @@ async function hLookup(rawKeyword, {
   const assistSources=[];
   const delegated=[];
   const futureNotices=[];
+  const asOfSkipped=[];
 
   for(let i=0;i<hits.length;i++){
     const hit=hits[i];
     const lawId=hit.lawId;
     const latest=await resolve(lawId);
     let selected=latest;
+    let editions=null;
     if(asOf){
-      const history=await cached('history',String(lawId),TTL.history,()=>getHistory(lawId));
-      const candidate=resolveHistoryAtDate(history,asOf);
-      if(candidate.error) return failure(candidate.error,'기준일의 개정본 후보를 확인할 수 없습니다.');
+      // 보관한 연혁 사본이 현행판까지 이어져 있으면 그것을 쓰고, 아니면 사이트 연혁을 읽는다.
+      // 보관소는 공개 규정만 담는다(쿠키로 받은 비공개 본문은 넣지도 읽지도 않는다).
+      const kept=requestCookie()?null:archive.getHistory(publicCacheDir(),lawId);
+      try{
+        editions=kept?.entries?.[0]?.historyId===latest.historyId?kept.entries:await cached('history',String(lawId),TTL.history,()=>getHistory(lawId));
+        // 사이트에서 읽은 연혁은 사본으로 남겨, 사이트가 안 될 때도 판을 고를 수 있게 한다.
+        if(editions!==kept?.entries&&editions?.[0]?.historyId===latest.historyId&&!requestCookie()){try{archive.putHistory(publicCacheDir(),lawId,editions);}catch{}}
+      }
+      catch{asOfSkipped.push({lawId,title:hit.title,reason:'HISTORY_UNAVAILABLE'});continue;}
+      const at=editions.findIndex(e=>e.historyId===latest.historyId);
+      const candidate=asOf==='before-latest'
+        ?(at>=0&&editions[at+1]?{entry:editions[at+1]}:{error:'BEFORE_FIRST'})
+        :resolveHistoryAtDate(editions,asOf);
+      // 기준일 판을 못 고른 규정은 현행 본문으로 대신하지 않고 빼고 알린다.
+      if(candidate.error){asOfSkipped.push({lawId,title:hit.title,reason:candidate.error});continue;}
       selected=candidate.entry;
     }
     const {historyId,revisedAt}=selected;
     let markdown, sourceType='원문 HWP(별표 포함)', warning='', warningData=null, originalCoverage=null, textComplete=false;
-    try{
+    const kept=historyId!==latest.historyId&&!requestCookie()?archive.getEdition(publicCacheDir(),lawId,historyId):null;
+    if(kept){
+      markdown=kept.markdown;
+      sourceType='원문 HWP(보관본)';
+      textComplete=kept.textComplete===true;
+    }
+    else try{
       const original=await cached('original-structure-v2',`${lawId}_${historyId}`,TTL.content,
         ()=>getOriginalContent(historyId));
       markdown=original.markdown;
@@ -1313,13 +1343,18 @@ async function hLookup(rawKeyword, {
       textComplete=enforcementTextComplete(original);
     }catch(e){
       const html=await cached(CONTENT_CACHE,`${lawId}_${historyId}`,TTL.content,
-        ()=>getContent(lawId,historyId));
+        ()=>getContent(lawId,historyId)).catch(error=>{if(asOf&&historyId!==latest.historyId) return null; throw error;});
+      if(!html){asOfSkipped.push({lawId,title:hit.title,reason:'EDITION_TEXT_UNAVAILABLE',historyId,revisedAt});continue;}
       markdown=html.markdown;
       sourceType='HTML 본문';
       warning=`\n- 주의: HWP 원문 파싱 실패로 HTML 본문을 사용했습니다. 별표가 누락될 수 있습니다. (${e.message})`;
       warningData={code:'HWP_FALLBACK',message:e.message};
     }
 
+    // HWP 원문으로 읽은 지난 판만 보관한다. HTML 대체 본문은 일시 장애일 수 있어 보관하지 않고(경고 유지), 다음에 원문을 다시 시도한다.
+    if(!kept&&historyId!==latest.historyId&&validStr(markdown)&&!warningData&&!requestCookie()){
+      try{archive.putEdition(publicCacheDir(),{lawId,historyId,revisedAt,source:archive.ARCHIVE_SOURCE,textComplete,markdown});}catch{}
+    }
     if(!validStr(markdown)) return failure('CONTENT_UNAVAILABLE', 'HWP 원문과 HTML 대체 본문에서 규정 내용을 확인할 수 없습니다.', {
       details:{lawId,historyId,sourceType,warning:warningData},
     });
@@ -1368,6 +1403,7 @@ async function hLookup(rawKeyword, {
     out+=`\n\n## [${i+1}] ${hit.title}\n` +
       `- 분류: ${hit.code || '미상'}\n` +
       `- 조회 개정일: ${revisedAt || '확인 필요'}\n` +
+      (asOf?editionLine({asOf,asOfBasis,history:editions,historyId,revisedAt,latest}):'') +
       `- LAW_ID / HISTORY_ID: ${lawId} / ${historyId}\n` +
       `- 원문 유형 (sourceType): ${sourceType}\n` +
       `- 근거 조회 상태 (evidenceStatus): ${evidenceStatus}\n` +
@@ -1401,12 +1437,19 @@ async function hLookup(rawKeyword, {
     rules.push({
       ...hit,lawId,historyId,revisedAt,sourceType,sourceUrl,history,
       latestHistoryId:latest.historyId,selectionBasis:asOf?'revision_date':'latest_revision',targetDate:asOf,
+      ...(asOf?{edition:{basis:asOfBasis,...archive.editionWindow(editions||[],historyId),latestRevisedAt:latest.revisedAt,archived:!!kept}}:{}),
       applicability:'requires_enforcement_review',
       enforcementDates:extractEnforcementDates(markdown).map(x=>x.iso),
       warning:warningData,
       evidenceStatus,incompleteReasons,originalCoverage,
       excerpt:{...(excerpt.additionalArticles?{additionalArticles:excerpt.additionalArticles}:{}),...(excerpt.wholeBody?{wholeBody:true}:{}),text:excerpt.text,matchedTerms:excerpt.matchedTerms,blockCount:excerpt.blockCount,truncated:excerpt.truncated,omittedBlockCount:excerpt.omittedBlockCount,blocksTruncated:excerpt.blocksTruncated,charactersTruncated:excerpt.charactersTruncated,missingAppendices:excerpt.missingAppendices},
     });
+  }
+  if(!asOf&&asOfBasis?.unmarked) out+=`\n\n> 질문에 날짜가 있지만(${asOfBasis.basis}) 그때 규정을 묻는 말이 없어 현행판으로 답했습니다. 그 시점에 적용되던 판이 필요하면 as_of(YYYY-MM-DD)를 넣거나 '○○년 기준'처럼 물어 주세요.`;
+  if(asOf&&asOfSkipped.length){
+    const why={HISTORY_UNAVAILABLE:'연혁을 읽지 못함',BEFORE_FIRST:'그날 이전 판이 없음',EDITION_TEXT_UNAVAILABLE:'그 판 본문을 확보하지 못함',AMBIGUOUS_HISTORY:'같은 날 판이 둘 이상',NO_DATED_HISTORY:'개정일이 적힌 판이 없음'};
+    if(!rules.length) return failure('AS_OF_EDITION_UNAVAILABLE',`기준일 판을 찾지 못했습니다: ${asOfSkipped.map(x=>`${x.title}(${why[x.reason]||x.reason}${x.revisedAt?`, ${x.revisedAt} 개정판`:''})`).join(', ')}. 현행판으로 대신 답하지 않았습니다.`,{details:{asOf,skipped:asOfSkipped}});
+    out+=`\n\n> 기준일 판을 확인하지 못해 뺀 후보: ${asOfSkipped.map(x=>`${x.title}(${why[x.reason]||x.reason})`).join(', ')}. 현행 본문으로 대신하지 않았습니다.`;
   }
   const summary = delegationSummary(delegated, {identityStatus,requestedArticles:articleSelectors(rawTerms || keyword)});
   const assist=buildAssist(queryOnlyAssistMode,scopeQuery,assistSources,rules);
@@ -1704,6 +1747,7 @@ const listedTools=()=>[
       campus:{type:'string',description:'업무 캠퍼스 맥락 all/seoul/wise. 공식 목록에는 캠퍼스 필터가 없어 전체 검색 후 적용범위를 확인합니다.',default:'all'},
       max_rules:{type:'number',description:'조회할 규정 수. 기본 1, 최대 3. 자연어 색인의 모호한 후보는 기본 1 요청에도 최대 3개 미확정 미리보기로 반환하며 selection은 실제 반환 개수를 따릅니다.',default:1},
       max_sections:{type:'number',description:'규정별 관련 블록 수. 기본 4, 최대 12. 자연어 색인 다중 미리보기의 기본 발췌는 3개입니다. 생략한 핵심어 동반 조회는 질문·핵심어로 따로 고른 누락 조문을 합계 최대 6개 자리 안에서 추가할 수 있습니다. 명시하면 이 추가를 하지 않습니다. 생략하면 2,000자 이하 본문은 문자 한도 안에서 전체 제공할 수 있습니다.',default:4},
+      as_of:{type:'string',description:'이 날짜(YYYY-MM-DD)에 적용되던 판으로 조회합니다. 비우면 질문 속 \'2025년 3월 기준\'·\'2019년 당시\'·\'작년 이맘때\'·\'개정 전에는\'을 읽고, 그런 말이 없으면 현행판입니다. 개정일 기준이며, 그 판 본문을 구하지 못하면 현행판으로 대신하지 않고 AS_OF_EDITION_UNAVAILABLE을 돌려줍니다.'},
       max_chars:{type:'number',description:'규정별 최대 반환 글자 수. 기본 12000, 최대 30000. 자연어 색인의 다중 미리보기는 최대 6000.',default:12000},
       include_history:{type:'boolean',description:'최근 개정 연혁 5건 포함 여부',default:false},
     }},
@@ -1947,7 +1991,10 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
         // A failed list read falls back to the name pattern.
         if(!catalog&&!validStr(input.rule_keyword)&&!input.law_id&&/[^가-힣A-Za-z0-9·ㆍ‧•・]/.test(validStr(input.query)||'')){try{catalog=await loadCatalog();}catch{}}
         const normalized=normalizeLookupArguments(input,catalog);
+        const readDate=validStr(a.as_of)?{asOf:parseDateLoose(a.as_of)?.iso||null,basis:`as_of 입력 ${a.as_of}`}:archive.parseQuestionDate(validStr(a.query));
+        if(validStr(a.as_of)&&!readDate.asOf){r=failure('INVALID_ARGUMENT','as_of는 YYYY-MM-DD 날짜로 넣으세요.');break;}
         r=await hLookup(normalized.keyword,{
+          asOf:readDate?.beforeLatest?'before-latest':readDate?.asOf||null,asOfBasis:readDate,
           terms:normalized.terms,autoTerms:normalized.autoTerms,scopeQuery:validStr(input.query)||normalized.keyword,campus:input.campus,maxRules:input.max_rules,maxSections:input.max_sections,
           maxChars:input.max_chars,includeHistory:input.include_history,explicitLawId:input.law_id||normalized.catalogRule?.lawId,catalogRule:normalized.catalogRule,
           keywords:input.keywords,topicAsRuleKeyword,namedExplicitly:!!validStr(input.rule_keyword),allowSentenceFallback:sentenceTitleFallback(a,normalized.keyword),
