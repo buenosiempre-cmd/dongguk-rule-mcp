@@ -22,6 +22,7 @@ const { createServer } = require('../src/index.js');
 const { tidyArticleInput } = require('../src/parsers.js');
 const { selectRuleCandidate, searchVariants } = require('../src/lookup.js');
 const { extractReferences } = require('../src/references.js');
+const { compareUniversityRules } = require('../src/university-rules.js');
 
 function seed(category, key, value) {
   const folder = path.join(root, 'dongguk-rule-mcp/v2/public', category);
@@ -115,6 +116,17 @@ const check = (name, condition) => { assert.ok(condition, name); passed++; conso
   for (const tool of tools) for (const [name, prop] of Object.entries(tool.inputSchema.properties || {})) if (!prop.description) missing.push(`${tool.name}.${name}`);
   check(`도구 입력 항목 설명 누락 0 (${missing.join(',') || '없음'})`, missing.length === 0);
   check('finance 프로필 도구가 나열됨', tools.some(tool => tool.name === 'get_finance_context'));
+
+  // 5. University comparison reads schools a few at a time and keeps the requested column order.
+  let inFlight = 0, widest = 0;
+  const slow = async () => { inFlight++; widest = Math.max(widest, inFlight); await new Promise(resolve => setTimeout(resolve, 60)); inFlight--; return { rules: [], coverage: { complete: true }, failures: [] }; };
+  const started = Date.now();
+  const compared = await compareUniversityRules({ topic: '여비', universities: ['korea', 'uos', 'konkuk', 'kookmin', 'ssu'] }, {
+    loadDongguk: slow, loadExternalImpl: slow, client: { request: async () => { throw new Error('unused'); } },
+  });
+  check('타대학 비교: 열 순서는 요청한 순서', compared.columns.map(c => c.university).join() === 'dongguk,korea,uos,konkuk,kookmin,ssu');
+  check('타대학 비교: 대학을 3곳까지 동시에 조회', widest === 3);
+  check('타대학 비교: 6곳을 차례로 기다리지 않음', Date.now() - started < 6 * 60 - 60);
 
   await client.close(); await server.close();
   fs.rmSync(root, { recursive: true, force: true });
