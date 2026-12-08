@@ -127,7 +127,7 @@ const { summarizeRuleCoverage, lawTextCoverage } = require('./evidence-status.js
 const { formatLegalEvidence } = require('./legal-format.js');
 const { Server } = require('@modelcontextprotocol/sdk/server/index.js');
 const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
-const { CallToolRequestSchema, ListToolsRequestSchema } = require('@modelcontextprotocol/sdk/types.js');
+const { CallToolRequestSchema, ListToolsRequestSchema, McpError, ErrorCode } = require('@modelcontextprotocol/sdk/types.js');
 const fetch = require('node-fetch');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -1210,7 +1210,24 @@ async function hLookup(rawKeyword, {
   // Several rules answer the question about equally: show the matching
   // articles of the closest few as unconfirmed previews instead of a bare list.
   const expandPreview=indexMode&&!indexPreview&&maxRules===1&&!explicitLawId;
-  if(!explicitLawId && maxRules===1 && selection.status!=='unique' && !indexMode) {
+  // A rule_keyword written as part of a title that only one current rule contains: the rule is shown
+  // as an unconfirmed candidate (identityStatus candidate_preview) instead of a bare selection request.
+  // Input longer than the title ("여비규정 시행세칙" for 여비규정) names another rule and stays ambiguous.
+  let soleContaining=namedExplicitly&&!topicAsRuleKeyword&&!titleFallback&&selection.matchType==='partial'&&selection.candidates.length===1
+    &&normalizeText(keyword).length>=2&&normalizeText(selection.candidates[0].title).includes(normalizeText(keyword))
+    &&normalizeText(selection.candidates[0].title)!==normalizeText(keyword);
+  // The search results miss titles spelled with other spaces ("추천위원회" finds 개방이사추천위원회규정 but not
+  // 총장후보자 추천 위원회 규정): "only one" must hold for the whole current list.
+  // A word in the middle of a longer title is a topic, not the start of the rule's name ("급여" is in
+  // 「성과기반 급여제 내규」): below four letters it must open the title, after any campus label.
+  if(soleContaining){
+    try{
+      const needle=normalizeText(keyword);
+      const rows=(await loadCatalog()).filter(rule=>normalizeText(rule.title).includes(needle));
+      soleContaining=rows.length===1&&(needle.length>=4||normalizeText(rows[0].title).replace(/^(?:wise캠퍼스|와이즈캠퍼스|경주캠퍼스|동국대학교|동국대|본교|서울캠퍼스)/,'').startsWith(needle));
+    }catch{soleContaining=false;}
+  }
+  if(!explicitLawId && maxRules===1 && selection.status!=='unique' && !indexMode && !soleContaining) {
     const titleUnmatched=selection.matchType==='none';
     const message=titleUnmatched
       ?`제목이 '${keyword}'에 해당하는 규정은 없습니다. 아래는 ${searchMode==='제목'?'제목에':'본문에'} '${queryUsed}' 검색어가 나오는 규정 후보입니다. 질문에 맞는 규정을 확인한 뒤 law_id로 선택하세요.`
@@ -1225,7 +1242,7 @@ async function hLookup(rawKeyword, {
       campus:campusScope(campus),
     }});
   }
-  const hits=(selection.status==='unique'?[selection.hit]:indexMode?result.hits:rankRuleHits(result.hits,keyword)).slice(0,expandPreview?INDEX_PREVIEW_RULES:maxRules);
+  const hits=(selection.status==='unique'?[selection.hit]:soleContaining?[selection.candidates[0]]:indexMode?result.hits:rankRuleHits(result.hits,keyword)).slice(0,expandPreview?INDEX_PREVIEW_RULES:maxRules);
   if(indexMode&&result.keywordInfo?.questionRuleKept&&!hits.some(hit=>hit.lawId===result.keywordInfo.questionRuleKept)) result.keywordInfo.questionRuleKept=null;
   const indexMulti=indexMode&&hits.length>1;
   if(indexMulti){maxSections=Math.min(maxSections,3);maxChars=Math.min(maxChars,6000);}
@@ -1285,6 +1302,8 @@ async function hLookup(rawKeyword, {
     ?`\n> 질문에 맞는 규정이 하나로 정해지지 않아, 질문의 핵심어가 많이 나오는 규정 ${hits.length}개의 해당 조문을 함께 보여 줍니다. 적용할 규정이 확정된 결과가 아닙니다. 제목과 적용범위를 확인하고 law_id로 다시 조회하세요.${result.hits.slice(hits.length,hits.length+3).length?` 그 밖의 후보: ${result.hits.slice(hits.length,hits.length+3).map(x=>`${x.title}(LAW_ID ${x.lawId})`).join(', ')}.`:''}\n`
     :indexPreview
     ?`\n> 질문의 핵심어(${result.hits[0].matchedTerms.join(', ')})가 가장 많이 나오는 규정의 미리보기입니다. 적용할 규정이 확정된 결과가 아닙니다. 다른 후보: ${result.hits.slice(1,4).map(x=>`${x.title}(LAW_ID ${x.lawId})`).join(', ')||'없음'}.${editionNote(result.hits[0])} 제목과 적용범위를 확인하고 law_id로 다시 조회하세요.\n`
+    :soleContaining
+    ?`\n> '${keyword}'과(와) 똑같은 제목의 규정은 없습니다. 제목에 이 말이 들어간 규정이 「${hits[0].title}」(LAW_ID ${hits[0].lawId}) 하나뿐이라 미리 보여 줍니다. 적용할 규정이 확정된 결과가 아닙니다. 제목과 적용범위를 확인하고 law_id로 다시 조회하세요.\n`
     :'\n> 규정 후보의 미리보기입니다. 적용할 규정이 확정된 결과가 아닙니다. 제목과 적용범위를 확인하고 law_id로 다시 조회하세요.\n';
 
   const rules=[];
@@ -1683,6 +1702,25 @@ function normalizeLookupArguments(args={},catalog=null) {
 }
 
 // === MCP 서버 팩토리 (stdio: 1회 / HTTP: 요청당 1회 — stateless) ===
+function invalidParamsOnShapeError(server,methods){
+  const handlers=server._requestHandlers;
+  if(!(handlers instanceof Map)) return;
+  for(const method of methods){
+    const inner=handlers.get(method);
+    if(typeof inner!=='function') continue;
+    handlers.set(method,async(request,extra)=>{
+      try{return await inner(request,extra);}
+      catch(e){
+        if(!Array.isArray(e?.issues)||!/ZodError$/.test(String(e.name))) throw e;
+        const where=[...new Set(e.issues.slice(0,3).map(issue=>(issue.path||[]).join('.')||'params'))].join(', ');
+        const invalid=new McpError(ErrorCode.InvalidParams,`${method} 요청 형식이 올바르지 않습니다(${where}). ${method==='tools/call'?'도구 이름(name)은 문자열, arguments는 객체여야 합니다.':'cursor는 문자열이어야 합니다.'}`);
+        invalid.message=invalid.message.replace(/^MCP error -?\d+: /,'');
+        throw invalid;
+      }
+    });
+  }
+}
+
 function createServer({profile=PROFILE,iconBaseUrl}={}) {
 profile=normalizeProfile(profile);
 const server = new Server({ name:'dongguk-rule-mcp', version:VERSION, ...(iconBaseUrl?{icons:require('./connector-icons').serverIcons(iconBaseUrl)}:{}) }, { capabilities:{tools:{}}, instructions:DISCLAIMER });
@@ -1690,10 +1728,10 @@ const server = new Server({ name:'dongguk-rule-mcp', version:VERSION, ...(iconBa
 const availableTool=name=>(profile==='finance'||!FINANCE_TOOLS.has(name))&&(!FINANCE_CONTEXT_TOOLS.has(name)||financeContextEnabled());
 const listedTools=()=>[
   {name:'get_service_info', title:'동국 규정 MCP 서비스 정보',description:'동국 규정 MCP 버전·공통/내부 기능 범위·캠퍼스 검색 한계·입력 안내를 확인합니다. '+QUERY_RECORDING_NOTICE,inputSchema:{type:'object',properties:{}},outputSchema:TOOL_OUTPUT_SCHEMA,annotations:{readOnlyHint:true}},
-  {name:'get_finance_context', title:'재무 업무 검토 안내',description:'재무팀 출장·강사료·소득정정 질문을 판단카드·필수 사실·법령/규정 조회 경로·처리절차·완료증빙으로 연결합니다. 실제 신고·지급은 수행하지 않습니다.',inputSchema:{type:'object',properties:{query:{type:'string'},facts:{type:'object'},workflow_id:{type:'string'}},required:['query']},annotations:{readOnlyHint:true},outputSchema:TOOL_OUTPUT_SCHEMA},
-  {name:'get_finance_evidence', title:'재무 업무 근거 조회',description:'재무지식 팩이 지정한 교내 규정과 국가 법령 식별자를 실조회해 사전검토용 근거 묶음을 반환합니다. 각 출처의 조회 성공과 적용 판단은 구분합니다.',inputSchema:{type:'object',properties:{query:{type:'string'},facts:{type:'object'},workflow_id:{type:'string'}},required:['query']},annotations:{readOnlyHint:true},outputSchema:TOOL_OUTPUT_SCHEMA},
-  {name:'search_finance_handbook', title:'재무 해설서 검색',description:'특례규칙 해설서의 계정과목·회계 개념·사례를 짧은 질문으로 검색합니다. 판본·원문 위치·추출 품질을 반환합니다. 법적 적용과 분개표 원문 검증은 별도입니다.',inputSchema:{type:'object',properties:{query:{type:'string',maxLength:200},limit:{type:'integer',minimum:1,maximum:5}},required:['query']},annotations:{readOnlyHint:true},outputSchema:TOOL_OUTPUT_SCHEMA},
-  {name:'review_finance_case', title:'재무 사례 공동 검토',description:'출장비·외부 강사료의 교내 규정과 한국법령을 자동 연계하는 기본 도구. 확인한 기준일·캠퍼스·회계·대상 조건을 facts로 전달하세요. 필요한 사실이 없으면 먼저 질문하며 지원 범위 밖 급여·연금·국외 강연·비거주자 업무는 별도 조회가 필요합니다. 일반 교비 비용·계정·증빙·기안문 검토도 지원합니다. 부분 조회·적용 미확인을 지급 가능이나 소득구분 확정으로 해석하지 마세요.',inputSchema:{type:'object',properties:{query:{type:'string',maxLength:2000},text:{type:'string',maxLength:20000,description:'검토할 기안문 본문. 개인번호·계좌·인증정보 제외.'},facts:{type:'object',additionalProperties:false,properties:Object.fromEntries(Object.entries(require('./finance-desk.js').FACT_LABELS).map(([key,label])=>[key,{type:'string',maxLength:120,description:label}]))}},required:['query']},annotations:{readOnlyHint:true},outputSchema:TOOL_OUTPUT_SCHEMA},
+  {name:'get_finance_context', title:'재무 업무 검토 안내',description:'재무팀 출장·강사료·소득정정 질문을 판단카드·필수 사실·법령/규정 조회 경로·처리절차·완료증빙으로 연결합니다. 실제 신고·지급은 수행하지 않습니다.',inputSchema:{type:'object',properties:{query:{type:'string',maxLength:2000,description:'재무 업무 질문. 출장·외부 강사료·소득정정 중 한 가지를 쓰세요. 개인번호·계좌·인증정보는 넣지 마세요.'},facts:{type:'object',description:'확인한 사실의 객체. 값은 120자 이내 문자열, 최대 20개이며 선택한 업무에 필요한 항목만 넣습니다. 예: {"base_date":"2026-03-01","campus":"서울"}'},workflow_id:{type:'string',description:'업무를 직접 지정할 때만 넣습니다. 질문에 업무가 여럿 섞여 AMBIGUOUS_WORKFLOW가 나오면 후보에 적힌 id 하나를 넣으세요.'}},required:['query']},annotations:{readOnlyHint:true},outputSchema:TOOL_OUTPUT_SCHEMA},
+  {name:'get_finance_evidence', title:'재무 업무 근거 조회',description:'재무지식 팩이 지정한 교내 규정과 국가 법령 식별자를 실조회해 사전검토용 근거 묶음을 반환합니다. 각 출처의 조회 성공과 적용 판단은 구분합니다.',inputSchema:{type:'object',properties:{query:{type:'string',maxLength:2000,description:'재무 업무 질문. 출장·외부 강사료·소득정정 중 한 가지를 쓰세요. 개인번호·계좌·인증정보는 넣지 마세요.'},facts:{type:'object',description:'확인한 사실의 객체. 값은 120자 이내 문자열, 최대 20개이며 선택한 업무에 필요한 항목만 넣습니다. 예: {"base_date":"2026-03-01","campus":"서울"}'},workflow_id:{type:'string',description:'업무를 직접 지정할 때만 넣습니다. 질문에 업무가 여럿 섞여 AMBIGUOUS_WORKFLOW가 나오면 후보에 적힌 id 하나를 넣으세요.'}},required:['query']},annotations:{readOnlyHint:true},outputSchema:TOOL_OUTPUT_SCHEMA},
+  {name:'search_finance_handbook', title:'재무 해설서 검색',description:'특례규칙 해설서의 계정과목·회계 개념·사례를 짧은 질문으로 검색합니다. 판본·원문 위치·추출 품질을 반환합니다. 법적 적용과 분개표 원문 검증은 별도입니다.',inputSchema:{type:'object',properties:{query:{type:'string',maxLength:200,description:'계정과목·회계 개념·사례를 찾는 짧은 질문. 200자 이내.'},limit:{type:'integer',minimum:1,maximum:5,description:'돌려줄 해설 수(1~5). 생략하면 3건입니다.'}},required:['query']},annotations:{readOnlyHint:true},outputSchema:TOOL_OUTPUT_SCHEMA},
+  {name:'review_finance_case', title:'재무 사례 공동 검토',description:'출장비·외부 강사료의 교내 규정과 한국법령을 자동 연계하는 기본 도구. 확인한 기준일·캠퍼스·회계·대상 조건을 facts로 전달하세요. 필요한 사실이 없으면 먼저 질문하며 지원 범위 밖 급여·연금·국외 강연·비거주자 업무는 별도 조회가 필요합니다. 일반 교비 비용·계정·증빙·기안문 검토도 지원합니다. 부분 조회·적용 미확인을 지급 가능이나 소득구분 확정으로 해석하지 마세요.',inputSchema:{type:'object',properties:{query:{type:'string',maxLength:2000,description:'검토할 재무 사례의 질문. 출장비·외부 강사료·교비 비용·기안문 검토 중 하나. 개인번호·계좌·인증정보는 넣지 마세요.'},text:{type:'string',maxLength:20000,description:'검토할 기안문 본문. 개인번호·계좌·인증정보 제외.'},facts:{type:'object',description:'확인한 사실. 항목 이름과 뜻은 각 속성 설명에 있고, 값은 120자 이내 문자열입니다. 모르는 항목은 넣지 마세요.',additionalProperties:false,properties:Object.fromEntries(Object.entries(require('./finance-desk.js').FACT_LABELS).map(([key,label])=>[key,{type:'string',maxLength:120,description:label}]))}},required:['query']},annotations:{readOnlyHint:true},outputSchema:TOOL_OUTPUT_SCHEMA},
   { name:'lookup_dongguk_rule', title:'동국 규정 통합 조회', description:'동국대학교 규정 질문의 기본·우선 도구. 규정 검색→최신 원문 HWP→관련 조문·원문 내 별표(금액표·주석 포함)를 한 번에 반환합니다. 보통은 query와 keywords 두 가지만 넣으세요. query에는 사용자의 질문을 그대로, keywords에는 그 질문을 규정 문장에 쓰이는 명사로 바꾼 핵심어를 넣습니다(예: 질문 "빌린 장비 잃어버리면 물어내야 해?" → keywords "물품, 분실, 변상"). keywords를 함께 넣으면 규정 용어로 더 정확히 찾습니다. 확신이 없으면 비워 두세요(query만으로도 찾습니다). 질문과 핵심어로 따로 고른 조문을 한도 안에서 함께 보존하고, 추가하지 못한 조문은 번호로 알립니다. rule_keyword는 규정의 정확한 이름을 알 때만, terms는 조문·별표 번호를 알 때만 쓰고, 주제어는 모두 keywords에 넣으세요. 별도 첨부 자동 조회·OCR은 미지원입니다. 근거가 충분하면 중복 조회를 생략하세요. partial이면 사유를 확인하고, 발췌 한도인 경우 max_sections·max_chars를 늘려 조회하세요. 모호한 후보·적용범위는 추가 확인이 필요합니다.',
     inputSchema:{ type:'object', properties:{
       law_id:{type:'integer',minimum:1,description:'선택 LAW_ID. 모호한 후보를 선택한 후 직접 원문·별표 조회'},
@@ -2002,6 +2040,10 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
     return serializeException(name,e);
   }
 }));
+
+// The SDK checks the request shape before the handler runs and reports a failed check as -32603 (internal
+// error) with a dump of the schema. A malformed request is the caller's mistake: answer -32602 (invalid params).
+invalidParamsOnShapeError(server,['tools/list','tools/call']);
 
 return server;
 }
