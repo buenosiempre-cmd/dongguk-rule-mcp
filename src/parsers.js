@@ -165,7 +165,7 @@ function tidyArticleInput(value) {
 function takeNarrower(tail) {
   let rest = tail.trim();
   if (!rest) return '';
-  for (const part of [/^[(（][^()（）]*[)）]/, /^(?:[①-⑳]|(?:제 ?)?\d+ ?항)/, /^(?:제 ?)?\d+ ?호/, /^[가-하] ?목/]) rest = rest.replace(part, '').trim();
+  for (const part of [/^[(（][^()（）]*[)）]/, /^(?:[①-⑳]|(?:제 ?)?\d+ ?항)/, /^(?:제 ?)?\d+ ?호/, /^[가나다라마바사아자차카타파하] ?목/, /^(?:의 ?)?(?:제목|표제)/]) rest = rest.replace(part, '').trim();
   return rest ? '' : tail.trim();
 }
 

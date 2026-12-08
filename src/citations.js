@@ -81,7 +81,7 @@ function citationRange(segment, start, text) {
 }
 
 function nkey(value) {
-  return normalizeMiddots(value).replace(/\s+/g, '').toLowerCase();
+  return normalizeMiddots(value).replace(/\s+/g, '').replace(/（/g, '(').replace(/）/g, ')').toLowerCase();
 }
 
 // "제15조(2025.1.1. 개정)", "제7조(신설 2024.9.1.)", "제3조(삭제)" 같은

@@ -138,6 +138,20 @@ function extractReferences(text, resolver, { includeUnnumberedLaws = false } = {
     taken.push([start, end]);
     return resolved;
   };
+  // The nearest law named before `at`, whichever pass found it, and the name a back-reference
+  // ("동법", "같은 법 시행령") stands for.
+  const backReference = (at, suffix) => {
+    const antecedent = found.filter(item => item.position < at && (item.scope === 'external_law' || item.nameVerificationRequired)).sort((x, y) => x.position - y.position).pop();
+    if (!antecedent) return null;
+    const base = antecedent.name.replace(/\s?(?:시행령|시행규칙)$/, '');
+    const name = suffix ? `${base} ${suffix}` : base;
+    const candidateBase = antecedent.nameCandidate?.replace(/\s?(?:시행령|시행규칙)$/, '');
+    return { name, forced: { scope: antecedent.nameVerificationRequired ? 'unresolved' : 'external_law', target: antecedent.nameVerificationRequired ? {name} : { lawName: name }, resolutionStatus: 'anaphora',
+      ...(antecedent.nameVerificationRequired ? {nameVerificationRequired:true} : {}),
+      ...(antecedent.nameExtended ? { nameExtended: true } : {}),
+      ...(candidateBase ? { nameCandidate: suffix ? `${candidateBase} ${suffix}` : candidateBase } : {}),
+    } };
+  };
   // Articles that follow position `at`, after an optional "(이하 …)" or "의".
   const articlesAfter = at => {
     const tail = source.slice(at, at + 200);
@@ -154,9 +168,12 @@ function extractReferences(text, resolver, { includeUnnumberedLaws = false } = {
     if (NOT_A_RULE.test(name)) continue;
     const after = match.index + match[0].length;
     const { articles, end } = articlesAfter(after);
-    const resolved = push(match.index, end, name, articles, true);
+    // 「동 법 시행령」 quotes a back-reference, not a title. A doubled 시행령 is the rule's own typo.
+    const back = /^(?:동|같은)\s?법\s*(시행령|시행규칙)(?:\s*(?:시행령|시행규칙))*$/.exec(name);
+    const antecedent = back && backReference(match.index, back[1]);
+    const resolved = antecedent ? push(match.index, end, antecedent.name, articles, false, antecedent.forced) : push(match.index, end, name, articles, true);
     const abbreviation = ABBREVIATION.exec(source.slice(after, after + 60));
-    if (abbreviation && (resolved.scope === 'external_law' || resolved.externalCandidate)) abbreviations.push({ short: abbreviation[1].trim(), name, resolved, definedAt: after });
+    if (abbreviation && (resolved.scope === 'external_law' || resolved.externalCandidate)) abbreviations.push({ short: abbreviation[1].trim(), name: antecedent ? antecedent.name : name, resolved, definedAt: after });
   }
 
   UNQUOTED_LAW.lastIndex = 0;
@@ -212,18 +229,9 @@ function extractReferences(text, resolver, { includeUnnumberedLaws = false } = {
   while ((match = ANAPHORA.exec(source)) !== null) {
     const { articles, end } = articlesAfter(match.index + match[0].length);
     if (!articles.length || overlaps(match.index, end)) continue;
-    // The nearest law before this point, whichever pass found it.
-    const antecedent = found.filter(item => item.position < match.index && (item.scope === 'external_law' || item.nameVerificationRequired)).sort((x, y) => x.position - y.position).pop();
-    if (!antecedent) continue;
-    const base = antecedent.name.replace(/\s?(?:시행령|시행규칙)$/, '');
-    const suffix = match[1].trim();
-    const name = suffix ? `${base} ${suffix}` : base;
-    const candidateBase = antecedent.nameCandidate?.replace(/\s?(?:시행령|시행규칙)$/, '');
-    push(match.index, end, name, articles, false, { scope: antecedent.nameVerificationRequired ? 'unresolved' : 'external_law', target: antecedent.nameVerificationRequired ? {name} : { lawName: name }, resolutionStatus: 'anaphora',
-      ...(antecedent.nameVerificationRequired ? {nameVerificationRequired:true} : {}),
-      ...(antecedent.nameExtended ? { nameExtended: true } : {}),
-      ...(candidateBase ? { nameCandidate: suffix ? `${candidateBase} ${suffix}` : candidateBase } : {}),
-    });
+    const back = backReference(match.index, match[1].trim());
+    if (!back) continue;
+    push(match.index, end, back.name, articles, false, back.forced);
   }
 
   // 「…법 시행령」(이하 "시행령"이라 한다) … 시행령 제30조
