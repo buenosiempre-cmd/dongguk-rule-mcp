@@ -31,6 +31,14 @@ function seed(category, key, value) {
 }
 const key = (...parts) => crypto.createHash('md5').update(parts.join('|')).digest('hex');
 const hit = { lawId: 1, historyId: 10, title: '여비규정', revisedAt: '2024.01.01', code: '1-1-1' };
+const spaced = [
+  { lawId: 3, historyId: 30, title: '개방이사추천위원회규정', revisedAt: '2024.01.01', code: '1-1-3' },
+  { lawId: 4, historyId: 40, title: '총장후보자 추천 위원회 규정', revisedAt: '2024.01.01', code: '1-1-4' },
+  { lawId: 5, historyId: 50, title: '성과기반 급여제 내규', revisedAt: '2024.01.01', code: '1-1-5' },
+];
+seed('catalog', 'all', [hit, { lawId: 2, historyId: 20, title: '재정시행세칙(학생자치기구)', revisedAt: '2024.01.01', code: '1-1-2' }, ...spaced]);
+seed('search', key('추천위원회', false, 1, 10, '0'), { total: 1, hits: [spaced[0]] });
+seed('search', key('급여', false, 1, 10, '0'), { total: 1, hits: [spaced[2]] });
 seed('search', key('여비', false, 1, 10, '0'), { total: 1, hits: [hit] });
 seed('search', key('여비규정 시행세칙', false, 1, 10, '0'), { total: 1, hits: [hit] });
 seed('search', key('여비', true, 1, 10, '0'), { total: 1, hits: [hit] });
@@ -66,6 +74,8 @@ const check = (name, condition) => { assert.ok(condition, name); passed++; conso
     check(`형식 오류(${label}) → -32602`, error && error.code === -32602);
     check(`형식 오류(${label}) → 스키마 덤프 없음`, !/invalid_type|"expected"|\[\s*\{/.test(error.message) && error.message.length < 200);
   }
+  const serverSide = await server._requestHandlers.get('tools/call')({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 5 } }, {}).catch(error => error);
+  check('서버가 보내는 메시지에는 코드가 두 번 붙지 않음', serverSide.code === -32602 && !/^MCP error/.test(serverSide.message));
   const unknown = await client.callTool({ name: 'no_such_tool', arguments: {} });
   check('없는 도구 이름은 기존대로 isError 결과', unknown.isError === true);
 
@@ -76,6 +86,10 @@ const check = (name, condition) => { assert.ok(condition, name); passed++; conso
   check('query로 준 부분 제목은 기존대로 선택 요청', (await call('lookup_dongguk_rule', { query: '여비' })).sc.error?.code === 'AMBIGUOUS_RULE');
   const longer = await call('lookup_dongguk_rule', { rule_keyword: '여비규정 시행세칙' });
   check('제목보다 긴 입력은 다른 규정을 가리키므로 선택 요청 유지', longer.sc.error?.code === 'AMBIGUOUS_RULE');
+  const spacedAsk = await call('lookup_dongguk_rule', { rule_keyword: '추천위원회' });
+  check('현행 목록에 같은 말이 든 제목이 더 있으면(띄어쓰기만 다름) 선택 요청', spacedAsk.sc.error?.code === 'AMBIGUOUS_RULE');
+  const topicWord = await call('lookup_dongguk_rule', { rule_keyword: '급여' });
+  check('제목 중간에 든 짧은 낱말(주제어)은 미리보기로 바꾸지 않음', topicWord.sc.error?.code === 'AMBIGUOUS_RULE');
   const exact = await call('lookup_dongguk_rule', { rule_keyword: '여비규정' });
   check('정확한 제목은 변함없이 확정', exact.sc.ok === true && exact.sc.data.search.identityStatus === 'exact_title');
 
