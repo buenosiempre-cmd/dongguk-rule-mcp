@@ -337,12 +337,51 @@ function arrangeSemantic(corpus, scores) {
   return { closestArticle, ruleRank };
 }
 
+// Rules holding each two-character piece of their title or of one block. A rule that contains a term
+// holds every piece of it, so the rules listed under all the term's pieces include every such rule;
+// only those are then read in full. Built once per loaded index.
+const pieceIndexes = new WeakMap();
+function pieceIndex(corpus) {
+  let index = pieceIndexes.get(corpus);
+  if (index) return index;
+  const lists = new Map();
+  corpus.rules.forEach((rule, position) => {
+    for (const text of [rule.title, ...rule.blocks.map(block => block.content)]) {
+      for (let i = 0; i + 1 < text.length; i++) {
+        const piece = text.slice(i, i + 2);
+        const list = lists.get(piece);
+        if (!list) lists.set(piece, [position]);
+        else if (list[list.length - 1] !== position) list.push(position);
+      }
+    }
+  });
+  index = new Map([...lists].map(([piece, list]) => [piece, Int32Array.from(list)]));
+  pieceIndexes.set(corpus, index);
+  return index;
+}
+
+// Number of rules whose title or some block contains the term, as a full scan would count them.
+function countRulesContaining(corpus, term) {
+  const holds = rule => rule.title.includes(term) || rule.blocks.some(block => block.content.includes(term));
+  if (term.length < 2) return corpus.rules.filter(holds).length;
+  const index = pieceIndex(corpus);
+  let shortest = null;
+  for (let i = 0; i + 1 < term.length; i++) {
+    const list = index.get(term.slice(i, i + 2));
+    if (!list) return 0;
+    if (!shortest || list.length < shortest.length) shortest = list;
+  }
+  let count = 0;
+  for (const position of shortest) if (holds(corpus.rules[position])) count++;
+  return count;
+}
+
 function searchCorpus(corpus, query, { top = 3, perDoc = 5, keywords = null, semantic = null } = {}) {
   const sem = arrangeSemantic(corpus, semantic);
   const total = corpus.rules.length || 1;
   const frequencies = new Map();
   const documentFrequency = term => {
-    if (!frequencies.has(term)) frequencies.set(term, corpus.rules.filter(rule => rule.title.includes(term) || rule.blocks.some(block => block.content.includes(term))).length);
+    if (!frequencies.has(term)) frequencies.set(term, countRulesContaining(corpus, term));
     return frequencies.get(term);
   };
   const planned = planConcepts(query, documentFrequency, total);
@@ -507,4 +546,4 @@ function searchCorpus(corpus, query, { top = 3, perDoc = 5, keywords = null, sem
   };
 }
 
-module.exports = { CORPUS_VERSION, blocksOf, buildCorpus, saveCorpus, loadCorpus, corpusPath, corpusCoverage, corpusLacks, matchBlocks, searchCorpus, rewriteMissingToken };
+module.exports = { CORPUS_VERSION, blocksOf, buildCorpus, saveCorpus, loadCorpus, corpusPath, corpusCoverage, corpusLacks, matchBlocks, searchCorpus, rewriteMissingToken, countRulesContaining };
