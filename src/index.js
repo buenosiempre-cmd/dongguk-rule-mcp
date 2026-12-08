@@ -1313,7 +1313,11 @@ async function hLookup(rawKeyword, {
       // 보관한 연혁 사본이 현행판까지 이어져 있으면 그것을 쓰고, 아니면 사이트 연혁을 읽는다.
       // 보관소는 공개 규정만 담는다(쿠키로 받은 비공개 본문은 넣지도 읽지도 않는다).
       const kept=requestCookie()?null:archive.getHistory(publicCacheDir(),lawId);
-      try{editions=kept?.entries?.[0]?.historyId===latest.historyId?kept.entries:await cached('history',String(lawId),TTL.history,()=>getHistory(lawId));}
+      try{
+        editions=kept?.entries?.[0]?.historyId===latest.historyId?kept.entries:await cached('history',String(lawId),TTL.history,()=>getHistory(lawId));
+        // 사이트에서 읽은 연혁은 사본으로 남겨, 사이트가 안 될 때도 판을 고를 수 있게 한다.
+        if(editions!==kept?.entries&&editions?.[0]?.historyId===latest.historyId&&!requestCookie()){try{archive.putHistory(publicCacheDir(),lawId,editions);}catch{}}
+      }
       catch{asOfSkipped.push({lawId,title:hit.title,reason:'HISTORY_UNAVAILABLE'});continue;}
       const at=editions.findIndex(e=>e.historyId===latest.historyId);
       const candidate=asOf==='before-latest'
@@ -1328,8 +1332,8 @@ async function hLookup(rawKeyword, {
     const kept=historyId!==latest.historyId&&!requestCookie()?archive.getEdition(publicCacheDir(),lawId,historyId):null;
     if(kept){
       markdown=kept.markdown;
-      sourceType=kept.source==='original-structure-v2'?'원문 HWP(보관본)':'HTML 본문(보관본)';
-      textComplete=kept.source==='original-structure-v2';
+      sourceType='원문 HWP(보관본)';
+      textComplete=kept.textComplete===true;
     }
     else try{
       const original=await cached('original-structure-v2',`${lawId}_${historyId}`,TTL.content,
@@ -1347,8 +1351,9 @@ async function hLookup(rawKeyword, {
       warningData={code:'HWP_FALLBACK',message:e.message};
     }
 
-    if(!kept&&historyId!==latest.historyId&&validStr(markdown)&&!requestCookie()){
-      try{archive.putEdition(publicCacheDir(),{lawId,historyId,revisedAt,source:sourceType.startsWith('원문')?'original-structure-v2':'content-v4',markdown});}catch{}
+    // HWP 원문으로 읽은 지난 판만 보관한다. HTML 대체 본문은 일시 장애일 수 있어 보관하지 않고(경고 유지), 다음에 원문을 다시 시도한다.
+    if(!kept&&historyId!==latest.historyId&&validStr(markdown)&&!warningData&&!requestCookie()){
+      try{archive.putEdition(publicCacheDir(),{lawId,historyId,revisedAt,source:archive.ARCHIVE_SOURCE,textComplete,markdown});}catch{}
     }
     if(!validStr(markdown)) return failure('CONTENT_UNAVAILABLE', 'HWP 원문과 HTML 대체 본문에서 규정 내용을 확인할 수 없습니다.', {
       details:{lawId,historyId,sourceType,warning:warningData},
