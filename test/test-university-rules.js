@@ -754,13 +754,16 @@ async function main() {
     assert.equal(k.coverage.mode,'recent_list_only');assert.equal(k.rules[0].lawId,5);
   });
   await check('전체 시간 제한 후 후속 대학 요청 금지 및 취소 전달', async () => {
+    // Schools are read three at a time: the first three start at once and hang, the others wait for a free slot.
     let calls=0,signal;
     const started=Date.now();
-    const d=await compareUniversityRules({topic:'여비',universities:['korea','uos']},{
+    const d=await compareUniversityRules({topic:'여비',universities:['korea','uos','konkuk','kookmin','ssu']},{
       totalTimeoutMs:20,loadDongguk:async(t,terms,options)=>{signal=options.signal;return new Promise(()=>{});},
-      client:{request:async()=>{calls++;throw new Error('unexpected');}}
+      client:{request:async()=>{calls++;return new Promise(()=>{});}}
     });
-    assert(Date.now()-started<500);assert(signal.aborted);assert.equal(calls,0);
+    assert(Date.now()-started<500);assert(signal.aborted);
+    assert.equal(calls,2,'only the schools that had a slot before the deadline sent a request');
+    assert.deepEqual(d.columns.map(c=>c.university),['dongguk','korea','uos','konkuk','kookmin','ssu']);
     assert(d.columns.every(c=>c.code==='TOTAL_TIMEOUT'));
   });
   await check('공유 원문은 한 호출 취소로 다른 대기자가 실패하지 않음', async () => {
