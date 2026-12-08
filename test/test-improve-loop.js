@@ -117,6 +117,22 @@ const check = (name, condition) => { assert.ok(condition, name); passed++; conso
   check(`도구 입력 항목 설명 누락 0 (${missing.join(',') || '없음'})`, missing.length === 0);
   check('finance 프로필 도구가 나열됨', tools.some(tool => tool.name === 'get_finance_context'));
 
+  // 4b. Strict clients compile every schema as JSON Schema 2020-12 (unknown keywords and conflicting types are errors).
+  const Ajv2020 = require('ajv/dist/2020');
+  const uncompiled = [];
+  for (const profile of ['rules', 'finance']) {
+    const other = createServer({ profile });
+    const [x, y] = InMemoryTransport.createLinkedPair();
+    const probe = new Client({ name: 'schema-probe', version: '1' });
+    await other.connect(y); await probe.connect(x);
+    for (const tool of (await probe.listTools()).tools) for (const part of ['inputSchema', 'outputSchema']) {
+      if (!tool[part]) continue;
+      try { new Ajv2020({ strict: true, allErrors: true }).compile(tool[part]); } catch (error) { uncompiled.push(`${profile}.${tool.name}.${part}: ${String(error.message).slice(0, 80)}`); }
+    }
+    await probe.close(); await other.close();
+  }
+  check(`모든 도구 스키마가 엄격 JSON Schema로 컴파일됨 (${uncompiled.join('; ') || '실패 0'})`, uncompiled.length === 0);
+
   // 5. University comparison reads schools a few at a time and keeps the requested column order.
   let inFlight = 0, widest = 0;
   const slow = async () => { inFlight++; widest = Math.max(widest, inFlight); await new Promise(resolve => setTimeout(resolve, 60)); inFlight--; return { rules: [], coverage: { complete: true }, failures: [] }; };
