@@ -271,6 +271,46 @@ async function main() {
     const oneWord = await call('lookup_dongguk_rule', { query: '숙박비' });
     check('제목 후보가 없는 한 낱말 질문은 색인으로 조회', oneWord.sc.ok === true && oneWord.sc.data.search.mode === '핵심어 색인' && oneWord.sc.data.rules[0].lawId === 1);
 
+    const sample = { lawId: 802, historyId: 8020, title: '공용 수납함 이용 지침', code: 'test-802', revisedAt: '2026.01.01' };
+    const markdown = [
+      '### 제1조(대여기간)\n열쇠는 따로 둔다.\n\n' + '별도의 기록을 남긴다. '.repeat(180),
+      '### 제2조(대여기간의 예외)\n수납함을 쓰는 열쇠는 따로 둔다.',
+      '### 제3조(열쇠)\n수납함 열쇠 대여에 앞서 사용 기간을 확인한다.',
+    ].join('\n\n');
+    seed('catalog', 'all', [...CATALOG, sample]);
+    seed('history', String(sample.lawId), [{ historyId: sample.historyId, revisedAt: sample.revisedAt }]);
+    seed('original-structure-v2', '802_8020', { markdown, structure: { coverage: { articles: 'complete' } } });
+    const sampleCorpus = await buildCorpus({ catalog: [sample], loadContent: async () => ({ markdown }) });
+    saveCorpus(dir, { ...corpus, rules: [...corpus.rules, ...sampleCorpus.rules], catalogTotal: corpus.catalogTotal + 1 });
+    const compact = await call('lookup_dongguk_rule', { query: '수납함 열쇠 대여기간은 얼마나 되나요', max_sections: 2, max_chars: 1000 });
+    const sampleHit = compact.sc.data?.rules.find(rule => rule.lawId === sample.lawId);
+    check('MCP 자연어 조회는 조문 수 한도에서 낱말 근거 조문을 다음 순위보다 먼저 발췌',
+      sampleHit?.rankedArticles.join() === '제1조,제2조,제3조' &&
+      sampleHit.priorityArticles.join() === '제1조,제3조,제2조' && sampleHit.excerpt.charactersTruncated &&
+      /^### 제1조/.test(sampleHit.excerpt.text) && sampleHit.excerpt.text.includes('### 제3조(열쇠)') &&
+      !sampleHit.excerpt.text.includes('### 제2조(대여기간의 예외)'));
+
+    const roleRules = [
+      [811, '직원 업무 지침', '직원이 보냉함 세척 기준을 검토한다.'],
+      [812, '보관 위생 지침', '보냉함 세척 기준을 검토한다.'],
+      [813, '운반 위생 지침', '보냉함 세척 기준을 검토한다.'],
+    ].map(([lawId, title, content]) => ({
+      lawId, historyId: lawId * 10, title, code: `test-${lawId}`, revisedAt: '2026.01.01',
+      markdown: `### 제1조(절차)\n${content}`,
+    }));
+    seed('catalog', 'all', [...CATALOG, sample, ...roleRules]);
+    for (const role of roleRules) {
+      seed('history', String(role.lawId), [{ historyId: role.historyId, revisedAt: role.revisedAt }]);
+      seed('original-structure-v2', `${role.lawId}_${role.historyId}`, { markdown: role.markdown, structure: { coverage: { articles: 'complete' } } });
+    }
+    const roleCorpus = await buildCorpus({ catalog: roleRules, loadContent: async lawId => roleRules.find(role => role.lawId === lawId) });
+    saveCorpus(dir, { ...corpus, rules: roleCorpus.rules, catalogTotal: roleCorpus.catalogTotal });
+    const context = await call('lookup_dongguk_rule', { query: '직원인데 보냉함 세척 기준을 알려 줘' });
+    const contextData = context.sc.data;
+    check('새로 복원한 신분어만으로는 주제 근거가 같은 후보를 제외하지 않음',
+      contextData?.search.selection === 'multiple_candidates' && contextData.search.searchTerms.includes('직원') &&
+      contextData.rules.map(rule => rule.lawId).join() === '811,812,813');
+
     fs.unlinkSync(corpusPath(dir));
     searches.length = 0;
     const fallback = await call('lookup_dongguk_rule', { query: '국내출장 일비와 숙박비 한도' });

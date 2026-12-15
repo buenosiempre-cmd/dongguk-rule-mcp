@@ -7,6 +7,9 @@ const { data: ontologyData } = require('./ontology');
 const MIDDOT_CLASS = '[·ㆍ‧•・]';
 const MIDDOT_RE = new RegExp(MIDDOT_CLASS);
 const MIDDOT_RE_G = new RegExp(MIDDOT_CLASS, 'g');
+const CAMPUS_WORD = /^(?:WISE(?:캠퍼스)?|와이즈(?:캠퍼스)?|경주(?:캠퍼스)?|서울캠퍼스|서울본교|캠퍼스)$/i;
+const SCOPE_WORD = new RegExp(`${CAMPUS_WORD.source}|^(?:산학협력단|산단|의학계열|의과대학|병원|대학원)$`, 'i');
+const isScopeWord = term => SCOPE_WORD.test(term);
 
 // 기본 별칭 — 대학 실무 통용 축약만 최소 수록. 확장은 외부 JSON(DONGGUK_RULE_ALIASES) 권장.
 const BUILTIN_ALIASES = {
@@ -164,10 +167,62 @@ const PHRASE_CONCEPTS = [
   [/(?:한\s*곳|한\s*군데|하나|한\s*명).{0,3}(?:만|밖에).{0,10}(?:들어오|참여|응찰|입찰)/, '재입찰'],
   [/(?:서류|계약서|영수증|증빙).{0,6}없이/, '생략'],
 ];
-function phraseConcepts(query) {
+// Additional meaning inferred from a phrase carries less weight than a topic
+// the question names. The concept groups supply the regulation vocabulary.
+const INFERRED_PHRASES = [
+  [/(?:^|[^가-힣])한\s*번에(?![가-힣])/, '한꺼번에'],
+  [/(?:나눠서|나누어)\s*(?:내|낼|납부)/, '나눠서 내다'],
+  [/(?<!\d)1\s*년에\s*몇\s*(?:번|회)|연간\s*몇\s*(?:번|회)/, '1년에 몇 번'],
+  [/얼마나\s*자주/, '얼마나 자주'],
+  [/몇\s*(?:살|세)(?:까지|부터)/, '몇 살까지'],
+  [/얼마나\s*오래.{0,12}(?:머물|머무|있을|살|지낼)|(?:머물|머무|있을|지낼).{0,12}얼마나\s*오래|(?:며칠|얼마나)\s*(?:있을|머물|머무|지낼)\s*수/, '얼마나 오래'],
+  [/가족(?:이|은|도)?\s*대신/, '가족이 대신'],
+  [/대신\s*(?:맡|할|수행)|업무를?\s*대신/, '대신 맡다'],
+  [/자리(?:가|는)?\s*비(?:면|었|어\s*있)/, '자리가 비다'],
+  [/(?:밖|외부)에\s*(?:알려|알리|말해|말하)|외부로\s*(?:알려|알리|말해)/, '외부에 알리다'],
+  [/비밀로\s*(?:해|하|유지|지켜)/, '비밀로 해 달라'],
+  [/(?:다른|타)\s*부서(?:에|에게|가)\s*(?:줘|주|보내|넘겨|전달|봐|볼)/, '다른 부서에 주다'],
+  [/외부에\s*맡기(?:는|거나|면|고)\s*연구|연구(?:를|는)?\s*외부에\s*맡/, '외부에 맡기는 연구'],
+  [/(?:두|2개)\s*(?:학과|부서|기관)에\s*(?:같이|동시에|함께)\s*소속/, '두 곳에 소속되다'],
+  [/돌려\s*달라/, '돌려달라'],
+  [/발령/, '임용 발령'],
+  [/바로\s*(?:받(?:나|나요|을\s*수)|주(?:나|나요|는지)|지급)/, '바로 받다'],
+];
+function phraseConcepts(query, { withInference = false } = {}) {
   const text = String(query || '');
   const labels = labelsEnabled();
-  return PHRASE_CONCEPTS.filter(([pattern, , only]) => (only === undefined || only === labels) && pattern.test(text)).map(([, term]) => term);
+  const existing = PHRASE_CONCEPTS.filter(([pattern, , only]) => (only === undefined || only === labels) && pattern.test(text)).map(([, term]) => ({ term }));
+  const inferred = INFERRED_PHRASES.filter(([pattern]) => pattern.test(text)).map(([, term]) => ({ term, inferred: true }));
+  const concepts = [...existing, ...inferred];
+  return withInference ? concepts : concepts.map(({ term }) => term);
+}
+
+// The immediately preceding object, destination or subject resolves common
+// verb homonyms. Without that evidence the ambiguous forms are weak alternatives.
+function questionVerb(raw, previous) {
+  const use = term => ({ term, noRewrite: true });
+  const weak = { weak: true, noRewrite: true };
+  if (/^(?:내(?:야|면|는|고|려)|냈|낼)/.test(raw)) {
+    if (/(?:이의|불복|항의|민원|청원)(?:를|을)?$/.test(previous)) return use('이의를 내다');
+    if (/(?:서류|자료|과제|신청서|보고서|의견서)(?:를|을)?$/.test(previous)) return use('제출');
+    if (/(?:등록금|수업료|부담금|이용료|회비|세금|요금|비용|돈)(?:를|을)?$/.test(previous)) return use('내야');
+    if (/^내(?:야|면|는)$/.test(raw)) return weak;
+  }
+  if (/^나(?:가|갈|갔|간)(?:려|면|야|야지|는|고|서|아|다|을|은|거|도|$)/.test(raw)) {
+    if (/선거(?:에|에는|도)?$/.test(previous)) return use('선거에 나가다');
+    if (/(?:생활관|기숙사|숙소|사택)(?:을|를|에서|은|는)?$/.test(previous)) return use('나가');
+    return weak;
+  }
+  if (/^없어(?:지|져|질|진)/.test(raw)) {
+    if (/(?:학과|위원회|기관|센터|조직|부서|기구|권리|자격)(?:가|이|는|은)?$/.test(previous)) return use('조직이 없어지다');
+    if (/(?:강좌|수업|과목)(?:가|이|는|은)?$/.test(previous)) return use('폐강');
+    return weak;
+  }
+  if (/^(?:끼(?:고|면|는|려)|낀|낄|신(?:고|으면|는|으려|을|어)|쓰(?:고|면|는|려)|쓸)$/.test(raw)
+      && /(?:장갑|신발|안전화|운동화|모자|안전모|헬멧|마스크|보호구)(?:을|를)?$/.test(previous)) return use('착용');
+  if (/^돌아가(?:시|셨)/.test(raw) && !/(?:에|으로|로)$/.test(previous)) return use('사망');
+  if (/^돌려(?:받|주|줘|줄)/.test(raw)) return use('돌려받');
+  return null;
 }
 // Verbs people use where a rule has a noun ("잃어버렸는데" → 분실, "물어내야" → 변상).
 // The pattern reads the start of the word, so every ending of the verb is covered.
@@ -208,6 +263,7 @@ const OTHER_WORDS = new Map([
   ['계약', /계약직/g], ['보수', /하자\s*보수|유지\s*보수|보수\s*공사|개보수/g], ['교수', /교수학습|교수법|교수시간/g],
 ]);
 function containsTerm(text, term) {
+  if (/^\d+일$/.test(term)) return new RegExp(`(?<!\\d)${term.slice(0, -1)}[ \\t]*일(?!자)`).test(text);
   if (!text.includes(term)) return false;
   const other = OTHER_WORDS.get(term);
   return other ? text.replace(other, '').includes(term) : true;
@@ -292,6 +348,8 @@ function questionScope(query) {
 // Who the question is about, when it names exactly one of 직원·교원·학생·강사·조교.
 // 교직원 covers both staff and faculty and names no class; 조교수 is a professor, not an assistant.
 const SUBJECT_CLASSES = ontologyData.subjects.map(x => [x.id,new RegExp(x.ask),new RegExp(x.title)]);
+const GENERAL_ROLES = new RegExp(`^(?:${ontologyData.subjects.map(({ id, title }) => `${id}|${title}`).join('|')})$`);
+const isGeneralRole = term => GENERAL_ROLES.test(term);
 const SUBJECT_COVERED_BY = Object.fromEntries(ontologyData.subjects.map(x => [x.id,ontologyData.subjects.filter(parent => parent.covers.includes(x.id)).map(parent => parent.id)]));
 const withoutMixedSubjects = text => String(text || '').replace(new RegExp(ontologyData.mixedSubjectPattern,'g'), ' ');
 function questionSubject(text, fallback = '') {
@@ -371,8 +429,8 @@ function generalRuleWeight(title, query, hasGeneralEdition = false, { code = '',
 }
 
 module.exports = {
-  labelsEnabled,
-  RULE_VOCABULARY, CONCEPT_GROUPS, questionSubject, subjectWeight, businessTerms, knownTerm, containsTerm, compoundParts, phraseConcepts, comparisonTerms, headingCueStrength, asksIntent, questionScope, ruleScopeClass, ruleSubject, generalRuleWeight,
+  labelsEnabled, isScopeWord, CAMPUS_WORD, SCOPE_WORD, BODY_SUFFIX,
+  RULE_VOCABULARY, CONCEPT_GROUPS, questionSubject, subjectWeight, isGeneralRole, businessTerms, knownTerm, containsTerm, compoundParts, phraseConcepts, questionVerb, comparisonTerms, headingCueStrength, asksIntent, questionScope, ruleScopeClass, ruleSubject, generalRuleWeight,
   BUILTIN_ALIASES,
   aliasTable,
   resetAliasCacheForTest,

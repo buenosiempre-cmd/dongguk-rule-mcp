@@ -1,6 +1,6 @@
 'use strict';
 
-const { expandAliases, middotVariants, normalizeMiddots, businessTerms, knownTerm, compoundParts, phraseConcepts, questionScope, labelsEnabled, containsTerm } = require('./aliases.js');
+const { expandAliases, middotVariants, normalizeMiddots, businessTerms, knownTerm, compoundParts, phraseConcepts, questionVerb, questionScope, labelsEnabled, containsTerm, isGeneralRole } = require('./aliases.js');
 const { appendixHeading, extractAppendices, isBodyBoundary } = require('./appendices.js');
 
 function clampNumber(value, fallback, min, max) {
@@ -283,12 +283,58 @@ function scoreBlock(block, tokens, context = '') {
 
 function truncateText(text, maxChars) {
   if (text.length <= maxChars) return { text, truncated: false };
+  return { text: clipAtLine(text, maxChars) + LENGTH_NOTICE, truncated: true };
+}
+
+const LENGTH_NOTICE = '\n\n...(결과 길이 제한으로 일부 생략)';
+function clipAtLine(text, maxChars) {
   const cut = text.lastIndexOf('\n', maxChars);
   const end = cut > maxChars * 0.7 ? cut : maxChars;
-  return {
-    text: `${text.slice(0, end).trimEnd()}\n\n...(결과 길이 제한으로 일부 생략)`,
-    truncated: true,
-  };
+  return text.slice(0, end).trimEnd();
+}
+
+function clipPriorityArticles(clipped, maxChars, orderedIndexes, blocks, selectedMatches, articleContexts) {
+  const heads = new Set(selectedMatches.filter(item => item.priority).map(item => item.index));
+  if (!clipped.truncated || heads.size < 2) return clipped;
+  const continuations = new Set();
+  const chunks = [];
+  for (const index of orderedIndexes) {
+    if (continuations.has(index)) continue;
+    if (!heads.has(index)) {
+      chunks.push({ text: blocks[index], minimum: 0 });
+      continue;
+    }
+    const context = articleContexts[index] || [index];
+    for (const other of context) if (other !== index) continuations.add(other);
+    const text = context.map(other => blocks[other]).join('\n\n');
+    const headingEnd = text.search(/[)）]/) + 1;
+    // Reserve the heading and the beginning of the body, including when the
+    // first paragraph is in a different Markdown block from the heading.
+    chunks.push({ text, minimum: Math.min(text.length, Math.max(80, headingEnd + 45)) });
+  }
+  let offset = 0;
+  const clippedLength = clipped.text.length - LENGTH_NOTICE.length;
+  const needsRedistribution = chunks.some(({ text, minimum }) => {
+    const missing = minimum > 0 && offset + minimum > clippedLength;
+    offset += text.length + 2;
+    return missing;
+  });
+  if (!needsRedistribution) return clipped;
+  const reserved = chunks.reduce((sum, chunk) => sum + (chunk.minimum ? chunk.minimum + 2 : 0), -2);
+  // Extremely long headings still share the available space across the chosen articles.
+  const cap = reserved <= maxChars ? Infinity : Math.floor((maxChars + 2) / heads.size) - 2;
+  let spare = maxChars + 2 - chunks.reduce((sum, chunk) => sum + (chunk.minimum ? Math.min(chunk.minimum, cap) + 2 : 0), 0);
+  const pieces = [];
+  for (const { text, minimum } of chunks) {
+    const floor = Math.min(minimum, cap);
+    if (!floor && spare < 3) continue;
+    const limit = Math.min(text.length, floor + spare - (floor ? 0 : 2));
+    const piece = limit < text.length ? (floor ? text.slice(0, limit - 1).trimEnd() + '…' : clipAtLine(text, limit)) : text;
+    if (!piece) continue;
+    pieces.push(piece);
+    spare -= piece.length - floor + (floor ? 0 : 2);
+  }
+  return { text: pieces.join('\n\n') + LENGTH_NOTICE, truncated: true };
 }
 
 function extractRelevantBlocks(markdown, rawTerms, options = {}) {
@@ -336,7 +382,7 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
 
   let outsideBody = false;
   // Each priority article is taken once, from the main body, in the order given.
-  const priorityOrder = (options.priorityArticles || []).slice(0, maxBlocks);
+  const priorityOrder = [...new Set(options.priorityArticles || [])].slice(0, maxBlocks);
   const priorityAssigned = new Set();
   const bodyArticleHeads = new Map();
   const scored = blocks
@@ -476,10 +522,24 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
     for (const i of extra) { selectedIndexes.add(i); orderedIndexes.push(i); }
     included.push(article);
   }
+  // A lower-ranked article can use spare space after the normal excerpt has
+  // been picked. It must fit in full and cannot take a slot from an existing match.
+  let optionalSlots = maxBlocks - selectedMatches.length;
+  for (const article of options.optionalArticles || []) {
+    if (optionalSlots <= 0 || selected.length >= maxChars) break;
+    const index = bodyArticleHeads.get(article);
+    if (index === undefined || selectedIndexes.has(index)) continue;
+    const extra = (articleContexts[index] || [index]).filter(i => !selectedIndexes.has(i));
+    const addition = extra.map(i => blocks[i]).join('\n\n');
+    if (selected.length + 2 + addition.length > maxChars) continue;
+    selected += '\n\n' + addition;
+    for (const i of extra) { selectedIndexes.add(i); orderedIndexes.push(i); }
+    optionalSlots--;
+  }
   const matchedTerms = [...new Set(
     selectedMatches.flatMap(x => x.matched)
   )];
-  const clipped = truncateText(selected, maxChars);
+  const clipped = clipPriorityArticles(truncateText(selected, maxChars), maxChars, orderedIndexes, blocks, selectedMatches, articleContexts);
   // Table context can recover a lower-ranked matching block. Only count
   // genuinely omitted matches, not every item below the score cutoff.
   const omittedBlockCount = scored.filter(item => !selectedIndexes.has(item.index)).length;
@@ -514,18 +574,19 @@ const QUESTION_STOPWORDS = new Set([
   '가는', '가서', '가면', '가도', '타고', '나면', '나와', '나오나', '걸리면',
   '누구한테', '누구한테서', '어디에', '어디로', '뭐해', '해도',
   '있어야', '없으면', '들어', '받기', '받으면', '받아도', '되나', '되면', '돼요', '싶은데',
-  '전에', '후에', '먼저', '나중에', '대신', '다른', '걸로', '자기', '사람', '하루', '관련된', '때도', '그냥', '혹시', '아니면',
-  '원래', '말고', '받은', '남는', '거야', '건가요', '때문에', '다시', '것들', '무슨', '일을',
+  '전에', '후에', '먼저', '나중에', '대신', '다른', '걸로', '자기', '사람', '관련된', '때도', '그냥', '혹시', '아니면',
+  '원래', '말고', '받은', '남는', '거야', '건가요', '때문에', '다시', '것들', '무슨', '일을', '주나요', '동안',
 ]);
 const PARTICLE_SUFFIX = /(?:에서는|에서|으로|에게|까지|부터|이란|란|은|는|이|가|을|를|의|에|로|과|와|도|만)$/;
 // With the names dictionary on: two particles together come first ("센터에는", "직원에게도"),
 // so the noun is left whole.
 const PARTICLE_SUFFIX_PAIRED = /(?:에서는|에서도|에게는|에게도|한테는|한테도|으로는|으로도|까지는|부터는|에는|에도|에서|으로|에게|한테|까지|부터|이란|란|은|는|이|가|을|를|의|에|로|과|와|도|만)$/;
 // "겸직하려면" → 겸직, "전결해" → 전결: the noun before a 하다/되다/받다 ending.
-const VERB_ENDING = /(?:하다가|받다가|하다|한다|했다|했어요|했어|하려면|하려고|하려는|하고자|하면서|하면|하여야|해야|하여|해서|해도|하는지|하는|하기|하나요|합니까|합니다|했는데|한다면|할까요|할지|하고|해요|해|할|되나요|되는지|되려면|되면|되는|받으려면|받아야|받으면|받는|받을|받아)$/;
+const VERB_ENDING = /(?:하다가|받다가|하다|한다|했다|했어요|했어|하려면|하려고|하려는|하고자|하면서|하면|하여야|해야|하여|해서|해도|하는지|하는|하기|하나요|합니까|합니다|했는데|한다면|할까요|할지|하고|해요|해|할|한|되나요|되는지|되려면|되면|되는|된|받으려면|받아야|받으면|받는|받을|받아)$/;
 // Nouns that end in 해; not "noun + 해".
 // Nouns that end in 할; not "noun + 할" (역할, 분할).
 const NOUN_ENDING_HAL = /(?:역할|분할|관할)$/;
+const NOUN_ENDING_HAN = /(?:기한|권한|제한|상한|하한|시한|연한|무한|유한|소한|대한|북한|남한)$/;
 const NOUN_ENDING_HAE = /(?:피해|손해|재해|이해|방해|침해|상해|견해|화해|양해|오해|저해|유해|무해)$/;
 // Nouns that end in 도; not "noun + 도" (회계연도, 한도, 제도).
 const NOUN_ENDING_DO = /(?:연도|년도|제도|한도|용도|양도|빈도|정도|지도|태도|속도|온도|강도|난이도)$/;
@@ -533,29 +594,53 @@ const NOUN_ENDING_DO = /(?:연도|년도|제도|한도|용도|양도|빈도|정�
 // three-syllable words ending in 가 (전문가, 낙찰가) are nouns themselves.
 const SUBJECTS_BEFORE_GA = new Set(['교수', '강사', '조교', '부서', '학교', '이사', '감사', '회계', '근로자']);
 
+const QUESTION_WORD_SEPARATOR = /[\s,;|/·?!.()（）"'「」]+/;
+const DAY_NUMBERS = ['하루', '이틀', '사흘', '나흘', '닷새', '엿새', '이레', '여드레', '아흐레', '열흘'];
+const DAY_WORD = new RegExp(`^(${[...DAY_NUMBERS, '보름'].join('|')})(?:간|동안|이내|까지|부터|은|는|을|를|이|만)?$`);
+
 // One-syllable nouns that carry the topic of a question ("책 연체", "상 받을 때").
 const ONE_SYLLABLE_NOUNS = new Set(['책', '상', '돈']);
 // A counter with its particle ("시부터야", "년이", "명까지") is not a topic word.
-const COUNTER_REMNANT = /^(?:시|분|일|년|월|주|번|회|명|개|살|점|원|배)(?:부터|까지|동안|이나|씩|마다|이내|안에)?(?:이|야|이야|이에요|예요|인가요|이죠|인지)?$/;
-function contentToken(raw) {
+const COUNTER_REMNANT = /^(?:시|분|일|년|월|주|번|회|명|개|살|점|원|배)(?:부터|까지|동안|이나|씩|마다|이내|안에|에)?(?:이|야|이야|이에요|예요|인가요|이죠|인지)?$/;
+function contentToken(raw, normalization = {}) {
   let token = String(raw || '').trim();
-  if (!token || /^제?\d+조?$/.test(token)) return null;
+  if (!token || /^제?\d+조?$/.test(token) || QUESTION_STOPWORDS.has(token)) return null;
+  const days = DAY_WORD.exec(token)?.[1];
+  if (days) return days === '보름' ? '15일' : `${DAY_NUMBERS.indexOf(days) + 1}일`;
   const bare = token.replace(/(?:은|는|이|을|를|도)$/, '');
   if (ONE_SYLLABLE_NOUNS.has(bare) && token.length <= 2) return bare;
   if (knownTerm(token)) return token;
-  // "며칠이야", "몇 년이에요": the copula is not part of the word.
-  token = token.replace(/(?:이에요|이예요|예요|이야|인가요|인가|이죠|인지|입니까|이니)$/, '');
+  // A newly recovered noun is useful on its own, but the copula marks a
+  // clause boundary. A broad role before it describes who is asking.
+  if (token.endsWith('인데')) {
+    token = token.slice(0, -2);
+    normalization.noPair = true;
+    if (isGeneralRole(token)) normalization.contextRole = true;
+  } else token = token.replace(/(?:이에요|이예요|예요|이야|인가요|인가|이죠|인지|입니까|이니)$/, '');
   if (knownTerm(token)) return token;
-  const verbStem = NOUN_ENDING_HAE.test(token) || NOUN_ENDING_HAL.test(token) ? token : token.replace(VERB_ENDING, '');
+  const verbStem = NOUN_ENDING_HAE.test(token) || NOUN_ENDING_HAL.test(token) || NOUN_ENDING_HAN.test(token) ? token : token.replace(VERB_ENDING, '');
   if (verbStem !== token) {
     // A bare verb ("받아", "해야") leaves nothing to search for.
     if (verbStem.length < 2) return null;
+    if (/[한된]$/.test(token)) {
+      // Keep the word's slot in the question budget when removing a new ending.
+      normalization.priorityLength = token.length;
+      normalization.noPair = true;
+    }
     token = verbStem;
   } else {
     const stripped = NOUN_ENDING_DO.test(token) ? token : token.replace(labelsEnabled() ? PARTICLE_SUFFIX_PAIRED : PARTICLE_SUFFIX, '');
     // "년까지", "곳에서": a counter or pronoun before a long particle is not a search word.
     if (stripped.length < 2 && token.length - stripped.length >= 2) return null;
-    if (stripped.length >= 2 && (!(token.length === 3 && token.endsWith('가')) || SUBJECTS_BEFORE_GA.has(stripped))) token = stripped;
+    if (stripped.length >= 2 && (!(token.length === 3 && token.endsWith('가')) || SUBJECTS_BEFORE_GA.has(stripped))) {
+      // Keep the written form only for endings that may belong to the noun.
+      // A grammatical object particle (기록을, 문서를) must not be restored
+      // merely because that inflected form occurs inside a regulation.
+      const coda = (stripped.charCodeAt(stripped.length - 1) - 0xac00) % 28;
+      const objectParticle = /[가-힣]$/.test(stripped) && (token.endsWith('을') ? coda !== 0 : token.endsWith('를') && coda === 0);
+      if (token.length === stripped.length + 1 && !objectParticle) normalization.written = token;
+      token = stripped;
+    }
   }
   if (token.length < 2 || QUESTION_STOPWORDS.has(token) || COUNTER_REMNANT.test(token)) return null;
   return token;
@@ -563,8 +648,10 @@ function contentToken(raw) {
 
 function queryContentTokens(value, maxTokens = 4) {
   const tokens = [];
-  for (const raw of String(value || '').split(/[\s,;|/·?!.()（）"'「」]+/)) {
-    const token = contentToken(raw);
+  const rawWords = String(value || '').split(QUESTION_WORD_SEPARATOR);
+  for (const [index, raw] of rawWords.entries()) {
+    const context = questionVerb(raw, rawWords[index - 1] || '');
+    const token = context?.term?.includes(' ') ? businessTerms(context.term)[1] : context?.term || contentToken(raw);
     if (token && !tokens.includes(token)) tokens.push(token);
   }
   // Prefer the most specific words while preserving the question order.
@@ -581,21 +668,40 @@ function queryContentTokens(value, maxTokens = 4) {
 // that may stand for it, plus adjacent words joined the way rules write them
 // ("이중 수혜" → 이중수혜, "예산 전용" → 예산전용).
 function queryConcepts(value, maxConcepts = 6) {
-  const ordered = [], written = new Map();
-  for (const raw of String(value || '').split(/[\s,;|/·?!.()（）"'「」]+/)) {
-    const token = contentToken(raw);
-    // One syllable was read as a particle ("출산휴가" → 출산휴). The index decides later
-    // whether the word as written is the real one.
-    if (token && raw.length === token.length + 1 && raw.startsWith(token)) written.set(token, raw);
+  const ordered = [], details = new Map();
+  const rawWords = String(value || '').split(QUESTION_WORD_SEPARATOR);
+  for (const [index, raw] of rawWords.entries()) {
+    const context = questionVerb(raw, rawWords[index - 1] || '');
+    const normalization = {};
+    const token = context?.term || contentToken(raw, normalization);
     // "월급날" asks about two things, 보수 and its 지급일; each is its own concept.
-    for (const part of token ? compoundParts(token) : []) if (!ordered.includes(part)) ordered.push(part);
+    for (const part of token ? compoundParts(token) : []) {
+      const derived = part !== token || !!context?.term;
+      const previous = details.get(part);
+      if (!previous) {
+        ordered.push(part);
+        details.set(part, { ...normalization, ...context, derived });
+      } else if (!context?.weak) {
+        details.set(part, { ...normalization, ...context, derived: previous.derived && derived,
+          noPair: previous.noPair || normalization.noPair,
+          contextRole: previous.contextRole && normalization.contextRole,
+          priorityLength: Math.max(previous.priorityLength || part.length, normalization.priorityLength || part.length) });
+      }
+    }
   }
-  const kept = new Set([...ordered].sort((a, b) => b.length - a.length).slice(0, maxConcepts));
+  const priorityLength = term => details.get(term).priorityLength ?? term.length;
+  const kept = new Set([...ordered].sort((a, b) =>
+    Number(!!details.get(a).weak) - Number(!!details.get(b).weak) || priorityLength(b) - priorityLength(a)
+  ).slice(0, maxConcepts));
   const tokens = ordered.filter(token => kept.has(token));
-  const concepts = tokens.map(term => ({ term, alternatives: businessTerms(term), ...(written.has(term) ? { written: written.get(term) } : {}) }));
+  const concepts = tokens.map(term => ({ term, alternatives: businessTerms(term), ...details.get(term) }));
   // "없을 때" → 부재: a phrase adds the rule word as a concept of its own, not joined with its neighbours.
-  for (const term of phraseConcepts(value)) if (!tokens.includes(term)) concepts.push({ term, alternatives: businessTerms(term) });
+  for (const { term, inferred } of phraseConcepts(value, { withInference: true })) {
+    if (!tokens.includes(term)) concepts.push({ term, alternatives: businessTerms(term), derived: true, ...(inferred ? { weak: true, noRewrite: true } : {}) });
+  }
+  const canJoin = term => !details.get(term).weak && !details.get(term).noPair && !term.includes(' ');
   for (let i = 0; i + 1 < tokens.length; i++) {
+    if (!canJoin(tokens[i]) || !canJoin(tokens[i + 1])) continue;
     const joined = tokens[i] + tokens[i + 1];
     const concept = { term: joined, alternatives: businessTerms(joined, { verbs: false }), joinedFrom: [tokens[i], tokens[i + 1]] };
     concepts.push(concept);

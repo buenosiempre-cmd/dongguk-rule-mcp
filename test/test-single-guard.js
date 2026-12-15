@@ -35,6 +35,10 @@ const RULES = [
   // Meaning condition: 8 leads by words, 9 is the closest in meaning to a question about a broken one.
   { title: '계측기 점검규정', text: '### 제2조(점검 주기)\n계측기 점검 주기는 분기로 한다. 계측기 점검 주기는 따로 정할 수 있다.' },
   { title: '계측기 수리내규', text: '### 제2조(수리)\n계측기가 망가지면 수리를 신청한다. 계측기 점검 결과에 따른다.' },
+  { title: '변경 기록 지침', text: '### 제2조(변경)\n반출증 사본을 함께 보관한다.' },
+  { title: '자료 보관 안내', text: '### 제2조(보관)\n반출증 사본을 함께 보관한다.' },
+  { title: 'WISE캠퍼스 계측창고 지침', text: '### 제2조(열쇠 대여)\n계측창고 열쇠 대여는 담당자가 승인한다.' },
+  { title: '공용 보관실 안내', text: '### 제2조(확인)\n계측창고 출입을 확인한다.' },
 ];
 const CATALOG = RULES.map((rule, i) => ({ lawId: i + 1, historyId: 10 * (i + 1), title: rule.title, code: `3-1-${i + 1}`, revisedAt: '2026.01.01' }));
 const dir = path.join(root, 'dongguk-rule-mcp', 'v2', 'public');
@@ -99,6 +103,19 @@ async function main() {
     check('옛 색인: 조회한 최신 개정본의 제1조가 물은 캠퍼스를 적으면 안내를 붙이지 않음', staleRule.historyId === 61 && !('scopeFirstArticle' in staleRule) && !stale.text.includes('적용 범위 확인') && stale.text.includes('WISE캠퍼스(이하'));
     const staleOther = await full({ query: '서울캠퍼스 표본실 열람 예약' });
     check('옛 색인: 색인에는 없던 불일치도 조회한 원문에 있을 때만 알림(색인이 고르지 않은 안내는 만들지 않음)', staleOther.data.rules.find(rule => rule.lawId === 6).historyId === 61 && !staleOther.text.includes('적용 범위 확인: 이 규정 제1조는 서울캠퍼스'));
+
+    const alternate = await call({ query: '반출증 사본을 바꾸면 어떻게 하나요' });
+    check('확장어는 후보 순위에 쓰되 같은 직접 근거를 가진 후보를 제외하지 않음',
+      alternate.search.selection === 'multiple_candidates' && alternate.search.searchTerms.includes('변경') &&
+      alternate.rules.map(rule => rule.lawId).join() === '10,11');
+    const direct = await call({ query: '반출증 사본 변경' });
+    check('질문에 직접 적은 변경은 단독 미리보기 근거가 될 수 있음',
+      direct.search.selection === 'single_candidate' && direct.rules[0].lawId === 10);
+    const includedPlace = await call({ query: '계측창고 열쇠 대여 (WISE캠퍼스)' });
+    const excludedPlace = await call({ query: '계측창고 열쇠 대여 (WISE캠퍼스 제외)' });
+    check('명시한 캠퍼스의 규정은 해당 캠퍼스를 제외한 질문에서 단독 미리보기 하지 않음',
+      includedPlace.search.selection === 'single_candidate' && includedPlace.rules[0].lawId === 12 &&
+      excludedPlace.search.selection === 'multiple_candidates' && excludedPlace.rules.slice(0, 2).map(rule => rule.lawId).join() === '12,13');
 
     // Meaning condition, with a stand-in embedder. Rule 8 leads by words in every question below.
     const corpus = loadCorpus(dir);

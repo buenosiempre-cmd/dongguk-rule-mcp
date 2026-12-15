@@ -3,8 +3,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { listArticleBlocks, CONTENT_PARSER_VERSION } = require('./parsers.js');
-const { businessTerms, containsTerm, generalRuleWeight, headingCueStrength, asksIntent, questionSubject, subjectWeight } = require('./aliases.js');
+const { listArticleBlocks, articleHeading, CONTENT_PARSER_VERSION } = require('./parsers.js');
+const { businessTerms, knownTerm, containsTerm, generalRuleWeight, headingCueStrength, asksIntent, questionSubject, subjectWeight, ruleSubject, isScopeWord, CAMPUS_WORD, BODY_SUFFIX } = require('./aliases.js');
 const { queryConcepts, keywordConcepts, ruleFamily } = require('./lookup.js');
 
 // Local full-text index of every current rule. It only narrows candidates:
@@ -155,8 +155,10 @@ function matchBlocks(blocks, tokens, weights) {
 // Forms shorter than two syllables or found in most rules are not used.
 const VERB_REMNANT = /(?:면|고|서|는|야|어|아|이|요|니|게|던|든|도|만|지|해|돼|네|죠|까|나|라)$/;
 const RULE_TYPE_SUFFIX = /(?:시행세칙|규정|규칙|세칙|지침|정관|내규|요강|규약)$/;
+const NOUN_ENDING_GA = /^(?:전문가|낙찰가|입찰가|예정가|감정가|최저가|최고가|활동가|예술가|정치가|사업가)$/;
+const CORE_PARTICLE = /[은는을를이가]$/;
 
-function rewriteMissingToken(token, documentFrequency, total) {
+function rewriteMissingToken(token, documentFrequency, total, supportsShorterForm = () => true) {
   if (token.length < 3) return null;
   const candidates = [];
   if (token.length === 3) candidates.push(token.slice(0, 2), token.slice(1));
@@ -172,7 +174,7 @@ function rewriteMissingToken(token, documentFrequency, total) {
     // Two syllables left of an inflected verb ("늦어지면" → 지면, "올리고" → 리고) are not a word.
     if (form.length === 2 && VERB_REMNANT.test(form)) continue;
     const df = documentFrequency(form);
-    if (df && df <= total * 0.5) return form;
+    if (df && df <= total * 0.5 && supportsShorterForm(form)) return form;
   }
   return null;
 }
@@ -182,40 +184,79 @@ const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // Concepts of the question as the rules spell them. A question word keeps its
 // rule vocabulary ("해외출장" also tries 국외출장·국외); a word no rule contains
 // is replaced by vocabulary that exists, then by a shorter form.
-function planConcepts(query, documentFrequency, total) {
+function planConcepts(query, documentFrequency, total, hasWordEdge, observedCounts, titleNameForms) {
   const { tokens: original, concepts: planned } = queryConcepts(query, 6);
   const rewrittenTerms = {}, concepts = [], missingTerms = [];
+  const strippedParticles = new Set();
+  const indexed = forms => [...new Set(forms.filter(form => documentFrequency(form)))];
+  const supportsStem = (stem, written) => documentFrequency(stem) && (
+    knownTerm(stem) || documentFrequency(stem) > documentFrequency(written) || hasWordEdge(stem, 'whole', written.slice(-1))
+  );
   for (const concept of planned) {
-    let forms = concept.alternatives.filter(form => documentFrequency(form));
+    const alternatives = concept.term === '1년에 몇 번' || concept.term === '얼마나 자주'
+      ? [...concept.alternatives, ...observedCounts(concept.term)] : concept.alternatives;
+    let forms = indexed(alternatives);
     if (concept.joinedFrom) {
       // "이중 수혜" joined as 이중수혜 counts only when rules write it that way.
-      if (forms.length) concepts.push({ term: concept.term, forms, joined: true });
+      if (forms.length && !concept.joinedFrom.some(term => strippedParticles.has(term))) {
+        concepts.push({ term: concept.term, forms, joined: true, joinedFrom: concept.joinedFrom });
+      }
       continue;
     }
-    // "출산휴가", "평가": the last syllable belongs to the word when the rules almost
-    // always write the stem with it.
-    if (concept.written && documentFrequency(concept.written) >= documentFrequency(concept.term) * 0.8 && documentFrequency(concept.written)) {
+    const writtenFrequency = concept.written ? documentFrequency(concept.written) : 0;
+    const particle = CORE_PARTICLE.test(concept.written || '');
+    // A topic, object or subject particle must never compete with its indexed stem.
+    // A stem found only inside the written form may be a fragment of a noun.
+    if (writtenFrequency && (particle ? !supportsStem(concept.term, concept.written) : writtenFrequency >= documentFrequency(concept.term) * 0.8)) {
       // The dictionary may know the word either way ("동시에" → 동시 → 이중수혜).
-      const vocabulary = businessTerms(concept.term).filter(form => form !== concept.term);
+      const vocabulary = concept.alternatives.filter(form => form !== concept.term);
       concept.term = concept.written;
-      forms = [...new Set([...businessTerms(concept.written), ...vocabulary])].filter(form => documentFrequency(form));
+      forms = indexed([...businessTerms(concept.written), ...vocabulary]);
+    } else if (writtenFrequency && !particle && !forms.includes(concept.written)) {
+      forms.push(concept.written);
+    } else if (particle) {
+      forms = forms.filter(form => form !== concept.written);
     }
-    const term = concept.term;
-    // "절차가": a noun plus the subject particle when the bare noun is far more common.
+    let term = concept.term;
+    // A three-syllable subject form ("학과가") needs evidence for the bare noun.
     if (term.length === 3 && term.endsWith('가')) {
-      const stem = term.slice(0, 2), stemFrequency = documentFrequency(stem);
-      if (stemFrequency && documentFrequency(term) < stemFrequency * 0.05) {
+      const stem = term.slice(0, 2);
+      if (!NOUN_ENDING_GA.test(term) && !knownTerm(term) && supportsStem(stem, term)) {
         rewrittenTerms[term] = stem;
-        concept.term = stem;
-        forms = businessTerms(stem).filter(form => documentFrequency(form));
+        strippedParticles.add(term);
+        if (original.includes(stem)) continue;
+        forms = indexed(businessTerms(stem).filter(form => form !== term));
+        term = stem;
       }
     }
-    if (!forms.length) {
-      const shorter = rewriteMissingToken(term, documentFrequency, total);
-      if (shorter) { rewrittenTerms[term] = shorter; forms = [shorter]; }
-    } else if (!documentFrequency(term) && !rewrittenTerms[term]) rewrittenTerms[term] = forms[0];
-    if (forms.length) concepts.push({ term: concept.term, forms, joined: false });
-    else missingTerms.push(term);
+    const nameSuffix = (BODY_SUFFIX.exec(term) || RULE_TYPE_SUFFIX.exec(term))?.[0];
+    const stemLength = nameSuffix ? term.length - nameSuffix.length : 0;
+    if (!forms.length && !concept.noRewrite && stemLength >= 2) {
+      forms = titleNameForms(term.slice(0, stemLength), nameSuffix);
+      if (!forms.length) {
+        // An abbreviation or a shorter name can keep part or all of the suffix.
+        const shorter = rewriteMissingToken(term, documentFrequency, total, form =>
+          (term.startsWith(form) && form.length > stemLength && hasWordEdge(form, 'start')) ||
+          (form.endsWith(nameSuffix) && form.length >= nameSuffix.length + 2 && hasWordEdge(form, 'end')));
+        if (shorter) forms = [shorter];
+      }
+    } else if (!forms.length && !concept.noRewrite && !/^\d+일$/.test(term)) {
+      const prefix = form => term.startsWith(form);
+      let shorter = rewriteMissingToken(term, documentFrequency, total, form => hasWordEdge(form, prefix(form) ? 'whole' : 'start'));
+      // A longer head noun at the end of an indexed compound or a prefix
+      // used in an abbreviation may be more specific than a standalone prefix.
+      // Keep an independently supported suffix ahead of loose substring matches.
+      if (!shorter || prefix(shorter)) {
+        const specific = rewriteMissingToken(term, documentFrequency, total, form =>
+          (!shorter || (form.length >= shorter.length && documentFrequency(form) < documentFrequency(shorter))) &&
+          (hasWordEdge(form, 'end') || (!shorter && prefix(form) && hasWordEdge(form, 'start'))));
+        shorter = specific || shorter;
+      }
+      if (shorter) forms = [shorter];
+    }
+    if (forms.length && !documentFrequency(term) && !concept.noRewrite) rewrittenTerms[term] = forms[0];
+    if (forms.length) concepts.push({ term, forms, joined: false, weak: concept.weak, derived: concept.derived, noPair: concept.noPair, contextRole: concept.contextRole });
+    else if (!concept.noRewrite) missingTerms.push(term);
   }
   return { original, concepts, rewrittenTerms, missingTerms };
 }
@@ -305,10 +346,10 @@ const KEYWORD_PHRASE_HEADING_SHARE = 1;
 const INTENT_SHARE_WITH_KEYWORDS = 0.5;
 
 const GENERIC_HEADING = /^(?:목적|정의|용어의정의|적용범위)$/;
-const headingOf = content => /^[^\n]*?제\s*\d+\s*조(?:\s*의\s*\d+)?\s*[(（]([^)）\n]{1,40})[)）]/.exec(content)?.[1] || null;
+const GENERAL_BODY_SUBJECT = /^(?:위원회|심의회|연구소|연구기관|센터)$/;
 // An article that can be the answer: in the main body, and not the purpose or definition article.
 const answerable = block => {
-  const heading = headingOf(block.content)?.replace(/\s+/g, '');
+  const heading = articleHeading(block.content)?.replace(/\s+/g, '');
   return !block.supplementary && !(heading && GENERIC_HEADING.test(heading));
 };
 
@@ -361,19 +402,41 @@ function pieceIndex(corpus) {
 }
 
 // Number of rules whose title or some block contains the term, as a full scan would count them.
-function countRulesContaining(corpus, term) {
-  const holds = rule => rule.title.includes(term) || rule.blocks.some(block => block.content.includes(term));
-  if (term.length < 2) return corpus.rules.filter(holds).length;
+function* rulesHoldingTerm(corpus, term) {
+  if (term.length < 2 || /^\d+일$/.test(term)) {
+    yield* corpus.rules;
+    return;
+  }
   const index = pieceIndex(corpus);
   let shortest = null;
   for (let i = 0; i + 1 < term.length; i++) {
     const list = index.get(term.slice(i, i + 2));
-    if (!list) return 0;
+    if (!list) return;
     if (!shortest || list.length < shortest.length) shortest = list;
   }
+  for (const position of shortest) yield corpus.rules[position];
+}
+
+function countRulesContaining(corpus, term) {
+  const holds = text => /^\d+일$/.test(term) ? containsTerm(text, term) : text.includes(term);
   let count = 0;
-  for (const position of shortest) if (holds(corpus.rules[position])) count++;
+  for (const rule of rulesHoldingTerm(corpus, term)) if (holds(rule.title) || rule.blocks.some(block => holds(block.content))) count++;
   return count;
+}
+
+const observedCountsByCorpus = new WeakMap();
+function corpusCountForms(corpus, annualOnly) {
+  if (!observedCountsByCorpus.has(corpus)) {
+    const annual = new Set(), recurring = new Set();
+    for (const rule of corpus.rules) for (const block of rule.blocks) {
+      for (const match of block.content.matchAll(/(?<![가-힣A-Za-z0-9])((?:연(?:간)?|매년)[ \t]*\d+[ \t]*회)|((?<!\d)\d+[ \t]*회[ \t]*이상)/g)) {
+        if (match[1]) annual.add(match[1]);
+        else recurring.add(match[2]);
+      }
+    }
+    observedCountsByCorpus.set(corpus, { annual: [...annual], recurring: [...annual, ...recurring] });
+  }
+  return observedCountsByCorpus.get(corpus)[annualOnly ? 'annual' : 'recurring'];
 }
 
 function searchCorpus(corpus, query, { top = 3, perDoc = 5, keywords = null, semantic = null } = {}) {
@@ -384,7 +447,24 @@ function searchCorpus(corpus, query, { top = 3, perDoc = 5, keywords = null, sem
     if (!frequencies.has(term)) frequencies.set(term, countRulesContaining(corpus, term));
     return frequencies.get(term);
   };
-  const planned = planConcepts(query, documentFrequency, total);
+  const hasWordEdge = (term, edge, omitParticle) => {
+    const start = edge === 'end' ? '' : '(?<![가-힣A-Za-z0-9])';
+    const particles = ['은', '는', '이', '가', '을', '를', '의', '에', '에서', '에게', '도', '만', '으로', '로', '과', '와'];
+    const end = edge === 'start' ? '' : `(?:${particles.filter(item => item !== omitParticle).join('|')})?(?![가-힣A-Za-z0-9])`;
+    const word = new RegExp(`${start}${escapeRegExp(term)}${end}`);
+    for (const rule of rulesHoldingTerm(corpus, term)) {
+      if (word.test(rule.title) || rule.blocks.some(block => word.test(block.content))) return true;
+    }
+    return false;
+  };
+  const titleNameForms = (stem, suffix) => {
+    // Prefer a fuller name actually used in a title to an unrelated match on
+    // the bare stem. A short modifier may sit between the stem and the suffix.
+    const name = new RegExp(`${escapeRegExp(stem)}[가-힣 \\t]{0,6}?${suffix}`);
+    return [...new Set(corpus.rules.map(rule => name.exec(rule.title)?.[0]).filter(Boolean))];
+  };
+  const planned = planConcepts(query, documentFrequency, total, hasWordEdge,
+    term => corpusCountForms(corpus, term === '1년에 몇 번'), titleNameForms);
   const { original } = planned;
   let { concepts, rewrittenTerms, missingTerms } = planned;
   // Keywords lead only when some rule contains them; otherwise the question alone is searched, as without keywords.
@@ -393,7 +473,7 @@ function searchCorpus(corpus, query, { top = 3, perDoc = 5, keywords = null, sem
   const keywordReport = keyed ? {
     keywords: { used: keyed.concepts.filter(concept => !concept.joined).map(concept => concept.term), missing: keyed.missingTerms, rewritten: keyed.rewrittenTerms },
   } : {};
-  if (!original.length && !keywordMode) return { tokens: original, hits: [], ...keywordReport };
+  if (!original.length && !concepts.length && !keywordMode) return { tokens: original, hits: [], ...keywordReport };
   if (keywordMode) {
     const keywordForms = new Set(keyed.concepts.flatMap(concept => concept.forms));
     const fromQuestion = concepts.filter(concept => !concept.forms.some(form => keywordForms.has(form)));
@@ -402,39 +482,56 @@ function searchCorpus(corpus, query, { top = 3, perDoc = 5, keywords = null, sem
     rewrittenTerms = { ...rewrittenTerms, ...keyed.rewrittenTerms };
   }
   const weight = form => Math.log(1 + total / documentFrequency(form));
+  const hasTopic = concepts.some(concept => !concept.joined && !concept.weak && !concept.contextRole && !isScopeWord(concept.term));
+  const contextRoles = new Set(hasTopic ? concepts.filter(concept => concept.contextRole) : []);
+  // An edition name narrows the place. The generic word "캠퍼스" can
+  // itself be part of the subject, as in campus facilities or transfers.
+  const campusShare = concept => !keywordMode && hasTopic && concept.term !== '캠퍼스' && CAMPUS_WORD.test(concept.term) ? 0.45 : 1;
   // A rule-vocabulary form stands in for the question word, so it never counts
   // for more than that word itself would ("식사" → 금품등 must not outweigh a
   // rule that says 식사). A word no rule contains lends its full weight.
   for (const concept of concepts) {
     const own = documentFrequency(concept.term) ? weight(concept.term) : Infinity;
-    const share = concept.share || 1;
+    const share = (concept.share || 1) * (concept.weak || contextRoles.has(concept) ? 0.4 : 1) * campusShare(concept);
     concept.weights = new Map(concept.forms.map(form => [form, (form === concept.term ? weight(form) : Math.min(weight(form), own) * 0.9) * share]));
   }
   const formWeight = (concept, forms) => Math.max(0, ...forms.map(form => concept.weights.get(form)));
   const words = concepts.filter(concept => !concept.joined);
+  const directWords = new Set(words.filter(concept => !concept.weak && !concept.derived && !contextRoles.has(concept) &&
+    (!hasTopic || !isScopeWord(concept.term))));
+  const questionWords = new Map(words.filter(word => !word.keyword).map(word => [word.term, word]));
   const intent = asksIntent(query);
   // Adjacent question words that also sit together in an article ("예산의 전용").
   // Keywords pair only inside one phrase ("계약 해지"), never across commas or with question words.
   const adjacent = [];
   for (let i = 0; i + 1 < words.length; i++) {
     if (!!words[i].keyword !== !!words[i + 1].keyword || (words[i].keyword && words[i].phrase !== words[i + 1].phrase)) continue;
+    if (words[i].weak || words[i + 1].weak || words[i].noPair || words[i + 1].noPair) continue;
     const [a, b] = [words[i].forms[0], words[i + 1].forms[0]];
+    if (campusShare(words[i]) < 1 || campusShare(words[i + 1]) < 1) continue;
     adjacent.push({ pattern: new RegExp(`${escapeRegExp(a)}[^\\n]{0,3}${escapeRegExp(b)}`), bonus: (weight(a) + weight(b)) * 0.5 * (words[i].share || 1) });
   }
   // A concept scores by the rarest of its forms that the text contains.
   const scoreText = text => {
-    let score = 0; const matched = [], matchedConcepts = [], contributions = new Map();
+    let score = 0, directScore = 0;
+    const matched = [], matchedConcepts = [], contributions = new Map();
     for (const concept of concepts) {
       const found = concept.forms.filter(form => containsTerm(text, form));
       if (!found.length) continue;
-      // A joined pair repeats its two words, so it adds half of its own weight.
-      const gained = formWeight(concept, found) * (concept.joined ? 0.5 : 1);
+      let gained = formWeight(concept, found);
+      if (concept.joinedFrom) {
+        // A join supports the words only where both already supply evidence.
+        const [left, right] = concept.joinedFrom.map(term => contributions.get(questionWords.get(term))?.gained || 0);
+        gained = Math.min(gained, left, right) * 0.5;
+        if (!gained) continue;
+      } else if (concept.joined) gained *= 0.5;
       score += gained;
-      contributions.set(concept, gained);
+      if (directWords.has(concept) && found.includes(concept.term)) directScore += concept.weights.get(concept.term);
+      contributions.set(concept, { gained, found });
       for (const form of found) if (!matched.includes(form)) matched.push(form);
       matchedConcepts.push(concept.term);
     }
-    return { score, matched, matchedConcepts, contributions };
+    return { score, directScore, matched, matchedConcepts, contributions };
   };
   // Keyword phrases of two or more words, for headings that carry the whole phrase.
   const phrases = new Map();
@@ -445,6 +542,12 @@ function searchCorpus(corpus, query, { top = 3, perDoc = 5, keywords = null, sem
   // Who the question is about, read from the question and the keywords together.
   const subject = questionSubject(query, keywordMode ? keywords.map(phrase => phrase.join(' ')).join(' ') : '');
   const generalFamilies = new Set(corpus.rules.filter(r => !ruleFamily(r.title).edition).map(r => ruleFamily(r.title).family));
+  const namedInQuestion = query.replace(/\s+/g, '');
+  const genericSubjects = new Set(keywordMode ? [] : original.filter(term => GENERAL_BODY_SUBJECT.test(term)));
+  for (const rule of corpus.rules) {
+    const name = ruleSubject(rule.title);
+    for (const generic of genericSubjects) if (name !== generic && name.endsWith(generic) && namedInQuestion.includes(name)) genericSubjects.delete(generic);
+  }
   const hits = [];
   for (const rule of corpus.rules) {
     const scored = [];
@@ -454,15 +557,22 @@ function searchCorpus(corpus, query, { top = 3, perDoc = 5, keywords = null, sem
       for (const pair of adjacent) if (pair.pattern.test(block.content)) result.score += pair.bonus;
       // An article titled with a question word ("제31조(휴학)") is about that word, not a passing
       // mention; a heading that is exactly the word ("제4조(회계연도)") even more so.
-      const heading = headingOf(block.content);
+      const heading = articleHeading(block.content);
       if (heading) {
         const compactHeading = heading.replace(/\s+/g, '');
-        result.score += words.reduce((sum, word) => {
+        let headingBonus = 0;
+        for (const word of words) {
           const inHeading = word.forms.filter(form => compactHeading.includes(form));
-          if (!inHeading.length) return sum;
+          if (!inHeading.length) continue;
           const share = inHeading.includes(compactHeading) ? 1 : word.keyword ? KEYWORD_HEADING_SHARE : 0.5;
-          return sum + formWeight(word, inHeading) * share;
-        }, 0);
+          const bonus = formWeight(word, inHeading) * share;
+          headingBonus += bonus;
+          if (directWords.has(word) && inHeading.includes(word.term)) {
+            const directShare = word.term === compactHeading ? 1 : word.keyword ? KEYWORD_HEADING_SHARE : 0.5;
+            result.directScore += word.weights.get(word.term) * directShare;
+          }
+        }
+        result.score += headingBonus;
         for (const group of multiwordPhrases) {
           const inHeading = group.map(word => word.forms.filter(form => compactHeading.includes(form)));
           if (inHeading.every(forms => forms.length)) result.score += group.reduce((sum, word, i) => sum + formWeight(word, inHeading[i]), 0) * KEYWORD_PHRASE_HEADING_SHARE;
@@ -478,50 +588,64 @@ function searchCorpus(corpus, query, { top = 3, perDoc = 5, keywords = null, sem
     // heading answers it, and purpose or definition articles come last.
     const articleOrder = scored.map(item => {
       let words = 0, titleWords = 0;
-      for (const [concept, gained] of item.contributions) {
+      const topicForms = new Set(), headingForms = new Set();
+      const heading = articleHeading(item.block.content) || '';
+      for (const [concept, { gained, found }] of item.contributions) {
         words += gained;
         if (title.contributions.has(concept)) titleWords += gained;
+        if (keywordMode || concept.joined || concept.weak || contextRoles.has(concept) || isScopeWord(concept.term) || title.contributions.has(concept)) continue;
+        const inHeading = found.filter(form => containsTerm(heading, form) || containsTerm(heading.replace(/\s+/g, ''), form));
+        const topic = inHeading.find(form => !topicForms.has(form)) || found.find(form => !topicForms.has(form));
+        if (topic) topicForms.add(topic);
+        if (inHeading.includes(topic)) headingForms.add(topic);
       }
       // Heading and adjacency bonuses of an article that matched title words only are title words too.
       const bonuses = item.score - words;
       const titleOnly = titleWords === words;
-      return { ...item, rank: item.score - (titleWords + (titleOnly ? bonuses : 0)) * (1 - TITLE_WORD_SHARE) };
+      return { ...item, rank: item.score - (titleWords + (titleOnly ? bonuses : 0)) * (1 - TITLE_WORD_SHARE),
+        topicCount: topicForms.size, headingCount: headingForms.size };
     });
     if (intent) {
       const fullBonus = Math.max(...words.map(word => formWeight(word, word.forms)), 1) * (keywordMode ? INTENT_SHARE_WITH_KEYWORDS : 1);
       const seen = new Set(scored.map(item => item.block));
       for (const block of rule.blocks) {
         if (block.supplementary) continue;
-        const strength = headingCueStrength(query, headingOf(block.content));
+        const strength = headingCueStrength(query, articleHeading(block.content));
         if (!strength) continue;
         const bonus = fullBonus * strength;
         const known = articleOrder.find(item => item.block === block);
         if (known) known.rank += bonus;
         // An article that answers the intent without repeating the topic word
         // ("제10조(감사의 종류와 시기)" in 내부감사규정) is a candidate when the rule's title carries the topic.
-        else if (!seen.has(block) && title.matched.length) articleOrder.push({ block, score: 0, matched: [], matchedConcepts: [], contributions: new Map(), rank: bonus * 0.9 });
+        else if (!seen.has(block) && title.matched.length) articleOrder.push({ block, score: 0, matched: [], matchedConcepts: [], contributions: new Map(), rank: bonus * 0.9, topicCount: 0, headingCount: 0 });
       }
     }
     const usable = item => answerable(item.block);
     for (const item of articleOrder) {
-      const heading = headingOf(item.block.content)?.replace(/\s+/g, '');
+      const heading = articleHeading(item.block.content)?.replace(/\s+/g, '');
       if (heading && GENERIC_HEADING.test(heading)) item.rank -= 1000;
       if (item.block.supplementary) item.rank -= 2000;
     }
-    articleOrder.sort((a, b) => b.rank - a.rank);
+    articleOrder.sort((a, b) => b.rank - a.rank || b.topicCount - a.topicCount || b.headingCount - a.headingCount);
     const matchedTerms = [...new Set([...title.matched, ...scored.flatMap(item => item.matched)])];
     const matchedConcepts = [...new Set([...title.matchedConcepts, ...scored.flatMap(item => item.matchedConcepts)])].filter(term => words.some(word => word.term === term));
     const mostMatched = Math.max(0, ...scored.map(item => item.matched.length));
-    const wordScore = ((scored[0]?.score || 0) + title.score * 1.5 + matchedTerms.length * 0.01)
-      * generalRuleWeight(rule.title, query, generalFamilies.has(ruleFamily(rule.title).family), { code: rule.code, forms: searchForms })
+    const generalWeight = generalRuleWeight(rule.title, query, generalFamilies.has(ruleFamily(rule.title).family), { code: rule.code, forms: searchForms });
+    const ruleWeight = score => score * generalWeight
+      * (genericSubjects.has(ruleSubject(rule.title)) ? 1.28 : 1)
       * (standing.get(rule.lawId) || 1) * subjectWeight(rule.title, subject);
+    const wordScore = ruleWeight((scored[0]?.score || 0) + title.score * 1.5 + matchedTerms.length * 0.01);
+    // A single preview needs support from the normalized question words themselves.
+    // Scope, rule-level weights and bonuses for inferred or combined words can order candidates.
+    const directScore = scored.reduce((best, item) => Math.max(best, item.directScore), 0) + title.directScore * 1.5;
+    const directCoverage = [...directWords].filter(word => matchedTerms.includes(word.term)).length;
     const semanticRuleRank = sem?.ruleRank.get(rule.lawId) || null;
     const closeness = semanticRuleRank && semanticRuleRank <= SEMANTIC_RULE_REACH ? 1 - (semanticRuleRank - 1) / SEMANTIC_RULE_REACH : 0;
     hits.push({
       lawId: rule.lawId, historyId: rule.historyId, title: rule.title, code: rule.code, revisedAt: rule.revisedAt,
       score: wordScore * (1 + SEMANTIC_RULE_SHARE * closeness),
       // The score from words alone. Callers judge how clearly one rule leads by this, not by the semantic lift.
-      wordScore, semanticRuleRank, semanticArticle: sem?.closestArticle.get(rule.lawId)?.article || null,
+      wordScore, directScore, directCoverage, semanticRuleRank, semanticArticle: sem?.closestArticle.get(rule.lawId)?.article || null,
       matchedTerms, matchedConcepts, ...ruleFamily(rule.title),
       // Concepts that only the rule's title carries say nothing about its articles.
       articleConcepts: [...new Set(scored.flatMap(item => item.matchedConcepts))].filter(term => words.some(word => word.term === term)),
@@ -541,7 +665,8 @@ function searchCorpus(corpus, query, { top = 3, perDoc = 5, keywords = null, sem
     tokens: [...tokens, ...missingTerms], missingTerms, rewrittenTerms, semantic: !!sem,
     // Every form searched, for callers that re-read or excerpt the matched rules.
     searchTerms: [...new Set(concepts.flatMap(concept => concept.forms))],
-    ...keywordReport, keywordMode,
+    ...keywordReport, keywordMode, directWordCount: directWords.size,
+    anchorTokens: words.filter(word => !contextRoles.has(word)).map(word => word.forms[0]),
     hits: hits.slice(0, top),
   };
 }

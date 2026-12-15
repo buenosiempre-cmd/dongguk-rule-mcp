@@ -172,7 +172,7 @@ const {
 const { CATALOG_PAGE_SIZE, validateCatalog, isoDate, checkRuleUpdates, formatRuleUpdates } = require('./catalog.js');
 const { rankRules, rankingMethod, meaningElsewhere } = require('./fusion.js');
 const { createFacetSignal, placeRequest, placeOf, bodyCampus } = require('./ontology.js');
-const { labelsEnabled } = require('./aliases.js');
+const { labelsEnabled, SCOPE_WORD } = require('./aliases.js');
 const { semanticScores, semanticStatus, warmSemantic, sharedEmbedder, buildSemanticIndex, loadSemanticIndex, createEmbedder } = require('./semantic.js');
 const { assistMode, collectToc, buildAssist, LIMITS: ASSIST_LIMITS } = require('./query-only-assist.js');
 const { blocksOf, buildCorpus, saveCorpus, loadCorpus, corpusCoverage, corpusLacks, matchBlocks, searchCorpus } = require('./corpus.js');
@@ -834,8 +834,6 @@ const INDEX_PREVIEW_RULES=3;
 const WHOLE_BODY_CHARS=2000;
 const CAMPUS_NAME={seoul:'서울캠퍼스',wise:'WISE캠퍼스'};
 const KEYWORDS_MAX_CHARS=200;
-// Scope words name where a rule applies, not what the question is about.
-const SCOPE_WORD=/^(?:WISE|WISE캠퍼스|경주|경주캠퍼스|서울캠퍼스|캠퍼스|산학협력단|산단|의학계열|의과대학|병원|대학원)$/i;
 // Articles to excerpt first: the one the ranking chose, then the one closest in meaning to the
 // question (when semantic search ran), then the one holding the most question words. The semantic
 // article is added beside the word choices and never replaces the first.
@@ -849,9 +847,13 @@ function rankIndexHits(found,{top,campus,scopeQuery}){
   for(const hit of found.hits){
     const body=hit.articles[0]&&!hit.articles[0].supplementary;
     const rankedArticles=hit.articles.filter(item=>item.article&&!item.supplementary).map(item=>item.article);
+    const firstArticles=body?rankedArticles.slice(0,1):[];
+    const nextArticles=[hit.wordArticle,...(body?rankedArticles.slice(1,2):[])];
+    const priorityArticles=found.keywordMode?excerptPriority(firstArticles,hit.semanticArticle,nextArticles)
+      :[...new Set([...firstArticles,hit.semanticArticle,...nextArticles].filter(Boolean))];
     const entry={lawId:hit.lawId,historyId:hit.historyId,title:hit.title,code:hit.code,revisedAt:hit.revisedAt,
       matchedTerms:hit.matchedTerms,matchedConcepts:hit.matchedConcepts,matchCount:hit.matchCount,topArticle:hit.articles[0]?.article||null,topArticleInBody:!!body,score:hit.score,edition:hit.edition,family:hit.family,
-      priorityArticles:excerptPriority(body?rankedArticles.slice(0,1):[],hit.semanticArticle,[hit.wordArticle,...(body?rankedArticles.slice(1,2):[])]),rankedArticles,
+      priorityArticles,rankedArticles,
       // Only the institution or campus name matched; no article is about the topic.
       scopeNameOnly:hit.matchedConcepts.length>0&&hit.matchedConcepts.every(term=>SCOPE_WORD.test(term))};
     if(!families.has(hit.family)) families.set(hit.family,[]);
@@ -872,7 +874,7 @@ function rankIndexHits(found,{top,campus,scopeQuery}){
   // Outside the legacy order, rules of other places stay in the list; a title word is rare when
   // few families of the leading rule's place carry it.
   const titleFamilies=term=>new Set(ranked.filter(x=>(method==='legacy'||x.scopeMatch===ranked[0].scopeMatch)&&x.title.includes(term)).map(x=>x.family)).size;
-  const anchored=ranked.slice(1).filter(x=>!x.scopeNameOnly&&x.scopeMatch===ranked[0].scopeMatch&&x.score>=ranked[0].score*0.4&&found.tokens.some(term=>term.length>=2&&x.title.includes(term)&&titleFamilies(term)<=2&&!ranked[0].title.includes(term)));
+  const anchored=ranked.slice(1).filter(x=>!x.scopeNameOnly&&x.scopeMatch===ranked[0].scopeMatch&&x.score>=ranked[0].score*0.4&&found.anchorTokens.some(term=>term.length>=2&&x.title.includes(term)&&titleFamilies(term)<=2&&!ranked[0].title.includes(term)));
   const leading=ranked.slice(0,INDEX_PREVIEW_RULES);
   for(const extra of anchored.slice(0,1)) if(!leading.includes(extra)) leading.splice(INDEX_PREVIEW_RULES-1,1,extra);
   const hits=[...leading,...ranked.filter(x=>!leading.includes(x))].slice(0,top);
@@ -888,8 +890,8 @@ function rankIndexHits(found,{top,campus,scopeQuery}){
   // Without semantic scores the first rule leads when it clearly outscores the second, as before.
   // With them the lift orders rules but is not evidence that one rule alone answers the question:
   // the first rule must then lead every other candidate by its word score.
-  const wordScore=new Map(found.hits.map(hit=>[hit.lawId,hit.wordScore]));
-  const searchable=found.tokens.length-found.missingTerms.length;
+  const lexicalHits=new Map(found.hits.map(hit=>[hit.lawId,hit]));
+  const leader=lexicalHits.get(first.lawId);
   // Under hybrid the order is not the score order, so the first rule is compared with every
   // other candidate whether or not semantic scores were applied (the two scores are equal without them).
   // One rule is shown alone only when nothing says another rule may be meant.
@@ -897,10 +899,20 @@ function rankIndexHits(found,{top,campus,scopeQuery}){
   // When semantic scores were applied and the rule that leads by words is not the closest in
   // meaning, it is not confirmed once another candidate's lifted score reaches its word score:
   // the meaning lift then says as much for that candidate as the words say for the leader.
-  const semanticRank=new Map(found.hits.map(hit=>[hit.lawId,hit.semanticRuleRank]));
-  const unaskedCampus=!asked.length&&placeOf(first.title).campus.length>0;
-  const elsewhere=meaningElsewhere({applied:found.semantic,leaderRank:semanticRank.get(first.lawId),leaderWordScore:wordScore.get(first.lawId),otherScores:hits.slice(1).map(hit=>hit.score)});
-  const dominant=!unaskedCampus&&!elsewhere&&!first.scopeFirstArticle&&!first.scopeAmbiguous&&first.scopeMatch!==false&&!anchored.length&&first.matchedConcepts.length>=Math.min(2,searchable)&&first.matchedConcepts.length>=1&&(!second||(method==='legacy'&&first.scopeMatch!==second.scopeMatch)||(found.semantic||method!=='legacy'?wordScore.get(first.lawId)>=Math.max(...hits.slice(1).map(hit=>wordScore.get(hit.lawId)))*1.3:first.score>=second.score*1.3));
+  const firstPlace=placeOf(first.title);
+  const unaskedCampus=!asked.length&&firstPlace.campus.length>0;
+  // The scope parser sees a place name even in a parenthetical exclusion.
+  // Keep the candidate order, but require a choice if the leading rule names that place.
+  const excludedPlace=[...scopeQuery.matchAll(/(?:^|[\s(（])([가-힣A-Za-z]+?(?:\s*캠퍼스)?)(?:은|는|을|를)?\s*제외(?=$|[\s)）,.]|[하한할해되된])/g)].some(([,name])=>{
+    const {campuses,institutions}=placeRequest(name);
+    return firstPlace.campus.some(campus=>campuses.includes(campus))||firstPlace.institution.some(institution=>institutions.includes(institution));
+  });
+  const elsewhere=meaningElsewhere({applied:found.semantic,leaderRank:leader.semanticRuleRank,leaderWordScore:leader.wordScore,otherScores:hits.slice(1).map(hit=>hit.score)});
+  const directLead=leader.directCoverage>=Math.max(1,Math.min(2,found.directWordCount))
+    &&hits.slice(1).every(hit=>hit.scopeMatch===false||leader.directScore>=lexicalHits.get(hit.lawId).directScore*1.3);
+  const wordLead=!second||(method==='legacy'&&first.scopeMatch!==second.scopeMatch)
+    ||(found.semantic||method!=='legacy'?leader.wordScore>=Math.max(...hits.slice(1).map(hit=>lexicalHits.get(hit.lawId).wordScore))*1.3:first.score>=second.score*1.3);
+  const dominant=!unaskedCampus&&!excludedPlace&&!elsewhere&&!first.scopeFirstArticle&&!first.scopeAmbiguous&&first.scopeMatch!==false&&!anchored.length&&directLead&&wordLead;
   return {hits,dominant,method};
 }
 const RULE_NAME_SUFFIX=/(?:규정|규칙|세칙|내규|지침|요강|정관|회칙|학칙)$/;
@@ -1368,6 +1380,8 @@ async function hLookup(rawKeyword, {
     }
     const noSelectors=!articleSelectors(rawTerms||keyword).length&&!appendixSelectors(rawTerms||keyword).length&&!keywordSelectors.length;
     const preferredArticles=!noSelectors?[]:focus?focus.priorityArticles:indexMode&&(autoTerms||topicTerms)?hit.priorityArticles:[];
+    const optionalArticles=preferredArticles.length&&indexMode&&autoTerms&&!focus&&!keywordInfo?.applied&&hit.topArticleInBody&&hit.historyId===historyId
+      ?hit.rankedArticles.slice(2):[];
     const excerpt=extractRelevantBlocks(markdown,effectiveTerms,{
       maxBlocks:primarySections,maxChars,...(indexMode||focus?{order:'relevance'}:{}),
       ...(recoverQuestion&&canAddQuestionEvidence(hit,focusQuestion)&&(focus?focus.indexedHistoryId:hit.historyId)===historyId?{additionalArticles:focus?.recoveryArticles||hit.recoveryArticles,additionalSlots:maxSections-primarySections,additionalTerms:queryContentTokens(focusQuestion,20).filter(term=>!SCOPE_WORD.test(term)&&!placeOf(term).campus.length)}:{}),
@@ -1375,6 +1389,7 @@ async function hLookup(rawKeyword, {
       // shown whole instead of a few chosen articles.
       ...(indexMode&&noSelectors&&autoTerms&&!focus&&!sectionsSpecified?{wholeBodyChars:WHOLE_BODY_CHARS}:{}),
       ...(preferredArticles.length?{priorityArticles:preferredArticles}:{}),
+      ...(optionalArticles.length?{optionalArticles}:{}),
     });
     if ((queryOnlyAssistMode==='toc'||queryOnlyAssistMode==='both') && assistSources.length<ASSIST_LIMITS.rules) {
       assistSources.push(collectToc(markdown,excerpt.text,lawId,historyId));
