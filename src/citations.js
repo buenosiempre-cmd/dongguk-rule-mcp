@@ -9,11 +9,11 @@ const { formatFutureEditionNotices } = require('./future-edition');
 //  4) 검색 0건은 ✗(환각)이 아니라 ⚠(규정명 확인 필요) — 검증 미가동 ≠ 통과
 //  5) 유사 규정만 검색되면(포함관계 없음) 무관 규정을 근거로 판정하지 않음
 
-const { normalizeMiddots } = require('./aliases.js');
+const { normalizeMiddots, aliasTable } = require('./aliases.js');
 const { scanDatedAddenda, preserveDatedAddendum } = require('./citation-dates.js');
 const { DETAIL_START_SOURCE, collectDetailRange } = require('./citation-scope.js');
 const { listArticleBlocks, normalizeArticleSelector, supplementarySelector } = require('./parsers.js');
-const { searchVariants, selectRuleCandidate } = require('./lookup.js');
+const { searchVariants, selectRuleCandidate, compactTitle } = require('./lookup.js');
 
 const NAME_SUFFIX = '(?:시행세칙|규정|규칙|세칙|학칙|정관|지침|내규|요령|헌장)';
 const STANDALONE_NAMES = new Set(['학칙', '정관', '헌장']);
@@ -32,6 +32,64 @@ function withoutProsePrefix(name) {
   let previous;
   do { previous = name; name = name.replace(PROSE_PREFIX, ''); } while (name !== previous);
   return name;
+}
+
+// NAME_BOUNDARY ends a name at '및'/'또는', which cut official titles written without
+// 「」 ("연구윤리 및 진실성 규정" was read as "진실성 규정"). A current title (or a
+// configured alias) holding such a word is read whole only where the text spells that
+// whole name; every other '및' still ends a name, so "A 규정 및 B 규정" stays two rules.
+// Any title containing one of these titles contains the connector too, so the longest
+// listed title always wins over a shorter one inside it.
+const CONNECTOR = /및|또는/;
+const MIDDOT_CLASS = '[·ㆍ‧•・]';
+const ENFORCEMENT_AFTER = /^[ \t]*(?:의[ \t]*)?(?:시행세칙|시행규칙|시행령|세칙)(?![가-힣])/;
+
+function knownNameEntries(titles) {
+  const entries = new Map();
+  const add = (name, exactName) => {
+    const key = compactTitle(name);
+    if (!CONNECTOR.test(key) || entries.has(key)) return;
+    const body = [...key].map(char => char === 'ㆍ' ? MIDDOT_CLASS : char === '(' ? '[(（]' : char === ')' ? '[)）]'
+      : char.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[ \\t]*');
+    entries.set(key, { name: String(name).trim(), exactName,
+      pattern: new RegExp(`(?<![가-힣A-Za-z0-9「·ㆍ‧•・])${body}${NAME_END}`, 'gi') });
+  };
+  for (const title of Array.isArray(titles) ? titles : []) if (typeof title === 'string') add(title, true);
+  // An alias is not an official title: it is resolved through alias expansion, not exactly.
+  for (const alias of Object.keys(aliasTable())) add(alias, false);
+  return [...entries.values()];
+}
+
+// The title starts the name only when the word before it would also have ended
+// the name: another source (also listed with 과·와·이나), an article, a boundary
+// word or prose. A name-like word there ('WISE캠퍼스 …', '본교 …') makes the title
+// only a part of what was written, and the earlier reading is kept.
+const LISTED_SOURCE = new RegExp(`(?:${NAME_SUFFIX}|법률|법|시행령|시행규칙)(?:과|와|이나|나)?$`);
+function startsName(segment, start) {
+  const previous = /(\S+)[ \t]+$/.exec(segment.slice(Math.max(0, start - 80), start));
+  if (!previous) return true;
+  const word = previous[1];
+  return !/^[가-힣A-Za-z0-9·ㆍ‧•・]+$/.test(word) || NAME_BOUNDARY.test(word) || /제\d+(?:조|항|호)/.test(word)
+    || LISTED_SOURCE.test(word) || PROSE_PREFIX.test(`${word} `);
+}
+
+function knownNameMentions(segment, entries, spans) {
+  const found = [];
+  for (const entry of entries) {
+    for (const match of segment.matchAll(entry.pattern)) {
+      found.push({ start: match.index, end: match.index + match[0].length, entry });
+    }
+  }
+  found.sort((a, b) => a.start - b.start || b.end - a.end);
+  const mentions = [];
+  for (const { start, end, entry } of found) {
+    if (overlaps(spans, start, end) || !startsName(segment, start)) continue;
+    // '… 규정 시행세칙' names another rule; that one is not verified as the 규정.
+    if (ENFORCEMENT_AFTER.test(segment.slice(end))) continue;
+    mentions.push({ start, end, name: entry.name, rawName: segment.slice(start, end), kind: 'named-source', exactName: entry.exactName });
+    spans.push({ start, end });
+  }
+  return mentions;
 }
 
 // Preserve the name before an article independently of classifying its source.
@@ -99,8 +157,8 @@ function overlaps(spans, start, end) {
   return spans.some(s => start < s.end && end > s.start);
 }
 
-// 한 문단(segment) 안에서 규정명 멘션 수집: 낫표 → 조응 → 무낫표 순
-function scanMentions(segment) {
+// 한 문단(segment) 안에서 규정명 멘션 수집: 낫표 → '및'·'또는'이 든 현행 제목 → 조응 → 무낫표 순
+function scanMentions(segment, knownNames = []) {
   let mentions = [];
   // Alias definitions describe the preceding source. A quoted/bare word inside
   // '(이하 "법"이라 한다)' must not replace it with a source named '법'.
@@ -118,6 +176,9 @@ function scanMentions(segment) {
     mentions.push({ start: m.index, end: bracket.lastIndex, name, kind: 'bracket' });
     spans.push({ start: m.index, end: bracket.lastIndex });
   }
+
+  // 1-2) 낫표 없이 쓴 현행 제목 중 '및'·'또는'이 든 것 — 제목 전체가 적힌 곳만
+  mentions.push(...knownNameMentions(segment, knownNames, spans));
 
   // 2) 조응 표현: "같은 규정", "본 규칙", "같은 학칙 시행세칙" …
   const anaph = new RegExp(
@@ -216,11 +277,13 @@ function resolveMentionNames(mentions) {
 }
 
 // 텍스트에서 인용을 추출한다.
+// options.knownTitles: 현행 규정 제목 목록(없으면 '및'·'또는'에서 이름을 끊는 기존 방식)
 // 반환: { citations, floating, mentions }
 //  - citations: 규정명이 확정된 인용(조문 유무 포함)
 //  - floating : 같은 문단에 선행 규정명이 없는 제N조 인용 (문서 자체 조항일 수 있음)
-function extractRuleCitations(text) {
+function extractRuleCitations(text, options = {}) {
   const source = String(text || '');
+  const knownNames = knownNameEntries(options?.knownTitles);
   const segments = [];
   let offset = 0;
   for (const separator of source.matchAll(/\n\s*\n/g)) {
@@ -235,7 +298,7 @@ function extractRuleCitations(text) {
   const mentionsAll = [];
 
   for (const segment of segments) {
-    const mentions = resolveMentionNames(scanMentions(segment.text));
+    const mentions = resolveMentionNames(scanMentions(segment.text, knownNames));
     mentionsAll.push(...mentions.map(x => ({ ...x, offset: segment.offset })));
     const bound = new Set();
 
@@ -587,11 +650,18 @@ function judgeCitation(citation, rec) {
 }
 
 // 메인: 텍스트 전체 검증
-// deps: { searchRule(query)→{hits}, getRuleMarkdown(lawId,historyId)→markdown, resolveLatest(lawId)→historyId }
+// deps: { searchRule(query)→{hits}, getRuleMarkdown(lawId,historyId)→markdown, resolveLatest(lawId)→historyId,
+//         listRuleTitles()→현행 제목 배열(선택) }
 async function verifyRuleCitations(text, deps, options = {}) {
   const maxCitations = options.maxCitations || 40;
   const maxRules = options.maxRules || 8;
-  const extracted = extractRuleCitations(text);
+  // Titles are needed only to read '및'/'또는' inside a title; without them the name is
+  // cut there as before, which leaves the citation to be checked (⚠), never passed.
+  let knownTitles = [];
+  if (deps.listRuleTitles && CONNECTOR.test(String(text || ''))) {
+    try { knownTitles = await deps.listRuleTitles(); } catch (e) { knownTitles = []; }
+  }
+  const extracted = extractRuleCitations(text, { knownTitles });
   const citations = extracted.citations.slice(0, maxCitations);
   const truncatedCitations = extracted.citations.length - citations.length;
 
