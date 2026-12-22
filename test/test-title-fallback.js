@@ -42,7 +42,7 @@ const { buildCorpus, saveCorpus, corpusPath } = require('../src/corpus.js');
 
 async function main() {
   const sentence = '운영규정에서 온실 예약은 어떻게 하나요?';
-  for (const query of [sentence, '운영규정상 온실 예약은 언제 할 수 있는지', '운영규정에서 온실 예약 절차를 알려 주세요.']) assert.equal(sentenceTitleFallback({ query }, '운영규정'), true, query);
+  for (const query of [sentence, '운영규정에서 온실 예약은 누가 해 줘요?', '운영규정상 온실 예약은 언제 할 수 있는지', '운영규정에서 온실 예약 절차를 알려 주세요.']) assert.equal(sentenceTitleFallback({ query }, '운영규정'), true, query);
   for (const query of ['운영규정', '운영규정?', '운영규정 알려주세요', '위원회 설치 및 운영규정', '위원회 설치 및 운영규정?', '위원회 설치 및 운영규정이요?', '운영규정 온실 예약', '운영규정상 온실 예약 신청은 관리부서에 해요.', '「운영규정에 관한 시행세칙」', '운영규정 제7조에서 온실 예약은 어떻게 하나요?', '운영규정 별표 1에서 온실 예약은 어떻게 하나요?']) assert.equal(sentenceTitleFallback({ query }, '운영규정'), false, query);
   for (const extra of [{ law_id: 3 }, { rule_keyword: '운영규정' }, { terms: '제7조' }, { keywords: '별표 1' }]) assert.equal(sentenceTitleFallback({ query: sentence, ...extra }, '운영규정'), false);
   // The title catalog can contain a rule absent from the local content index.

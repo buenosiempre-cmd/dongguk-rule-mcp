@@ -133,7 +133,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { clampNumber, normalizeText, namesMissingTitle, isQuotedName, nearTitles, compactTitle, unheadedSubArticles, titlesIgnoringSpaces, namedLikeTitle, searchVariants, rankRuleHits, selectRuleCandidate, extractRelevantBlocks, ruleNameFromQuery, titleInQuery, withoutRuleName, queryContentTokens, parseKeywords, appendixSelectors, articleSelectors, requestedRuleScope } = require('./lookup.js');
+const { clampNumber, normalizeText, namesMissingTitle, isQuotedName, nearTitles, compactTitle, unheadedSubArticles, titlesIgnoringSpaces, namedLikeTitle, searchVariants, rankRuleHits, selectRuleCandidate, extractRelevantBlocks, ruleNameFromQuery, titleInQuery, withoutRuleName, queryContentTokens, parseKeywords, appendixSelectors, articleSelectors, requestedRuleScope, ruleFamily } = require('./lookup.js');
 const { sentenceTitleFallback } = require('./title-fallback.js');
 const { sourceLines } = require('./source-line.js');
 const { delegationNotices, annotateDelegationExcerpt, delegationSummary, formatDelegationNotices } = require('./delegation-notices.js');
@@ -171,11 +171,11 @@ const {
 } = require('./protocol.js');
 const { CATALOG_PAGE_SIZE, validateCatalog, isoDate, checkRuleUpdates, formatRuleUpdates } = require('./catalog.js');
 const { rankRules, rankingMethod, meaningElsewhere } = require('./fusion.js');
-const { createFacetSignal, placeRequest, placeOf, bodyCampus } = require('./ontology.js');
+const { createFacetSignal, withoutExcludedPlaces, placeRequest, placeOf, bodyCampus } = require('./ontology.js');
 const { labelsEnabled, SCOPE_WORD } = require('./aliases.js');
 const { semanticScores, semanticStatus, warmSemantic, sharedEmbedder, buildSemanticIndex, loadSemanticIndex, createEmbedder } = require('./semantic.js');
 const { assistMode, collectToc, buildAssist, LIMITS: ASSIST_LIMITS } = require('./query-only-assist.js');
-const { blocksOf, buildCorpus, saveCorpus, loadCorpus, corpusCoverage, corpusLacks, matchBlocks, searchCorpus } = require('./corpus.js');
+const { blocksOf, buildCorpus, saveCorpus, loadCorpus, corpusCoverage, corpusLacks, matchBlocks, searchCorpus, articlesByMeaning } = require('./corpus.js');
 const { normalizeName, createResolver, extractReferences, summarizeExternalLaws } = require('./references.js');
 const { createLegalCallBudget } = require('./legal-client.js');
 const { verifyLawNameMentions, formatUnverifiedLawMentions, LIMITS:LAW_NAME_LIMITS } = require('./law-name-mentions.js');
@@ -829,31 +829,50 @@ async function hHistory(rawLawId){
 // hit is "dominant" when it matches at least two words and clearly outscores
 // the runner-up; callers may preview it instead of asking for a law_id.
 const INDEX_PREVIEW_RULES=3;
-// A rule whose main body (before 부칙 and 별표) is at most this long is shown whole for a question.
-// Expand only when no section count was supplied and the complete excerpt fits.
-const WHOLE_BODY_CHARS=2000;
 const CAMPUS_NAME={seoul:'서울캠퍼스',wise:'WISE캠퍼스'};
 const KEYWORDS_MAX_CHARS=200;
-// Articles to excerpt first: the one the ranking chose, then the one closest in meaning to the
-// question (when semantic search ran), then the one holding the most question words. The semantic
-// article is added beside the word choices and never replaces the first.
-function excerptPriority(first,semanticArticle,rest){
-  const base=[...new Set([...first,...rest].filter(Boolean))];
-  if(!semanticArticle||base.includes(semanticArticle)) return base;
-  return [...base.slice(0,1),semanticArticle,...base.slice(1)];
+// Articles worth showing from one rule, best first. With semantic search the index already orders
+// them by words and meaning together (`share` is the score relative to the first). Words alone put
+// the article they chose first, then the one holding the most question words, then the next ones.
+const ARTICLES_PER_RULE=6;
+const unique=values=>[...new Set(values.filter(Boolean))];
+function articleChoice(hit){
+  const items=hit.articles.filter(item=>item.article&&!item.supplementary), ranked=items.map(item=>item.article);
+  if(items.length&&items.every(item=>item.share!==undefined)){
+    return {ranked,priority:ranked,shares:Object.fromEntries(items.map(item=>[item.article,item.share]))};
+  }
+  const body=hit.articles[0]&&!hit.articles[0].supplementary, words=ranked.slice(0,3);
+  return {ranked:words,priority:unique(body?[words[0],hit.wordArticle,...words.slice(1)]:[hit.wordArticle]),shares:null};
+}
+// A rule whose title names no campus but whose first article names only a campus the question
+// did not ask for: it stays where it is, is not confirmed as the one rule, and says so.
+function noteOtherCampus(hits,asked,corpus){
+  if(asked.length&&corpus) for(const hit of hits.slice(0,INDEX_PREVIEW_RULES)){
+    if(placeOf(hit.title).campus.length) continue;
+    const named=bodyCampus(corpus.rules.find(rule=>rule.lawId===hit.lawId));
+    if(named.length&&!named.some(id=>asked.includes(id))) hit.scopeFirstArticle=named;
+  }
+}
+// The keywords and the question on its own are two searches for the same rule. Each has its misses,
+// so a rule counts by both: its share of the best score in either search, added up.
+function joinSearches(keyed,alone,{top,campus,scopeQuery,corpus}){
+  const share=view=>{const best=Math.max(...view.preview.strength.values());return id=>best>0?(view.preview.strength.get(id)||0)/best:0;};
+  const byKeywords=share(keyed), byQuestion=share(alone);
+  const entries=new Map([...alone.ranked,...keyed.ranked].map(hit=>[hit.lawId,hit]));
+  const strength=new Map([...entries.keys()].map(id=>[id,byKeywords(id)+byQuestion(id)]));
+  const ranked=[...entries.values()].sort((a,b)=>Number(a.scopeNameOnly)-Number(b.scopeNameOnly)||strength.get(b.lawId)-strength.get(a.lawId)||a.lawId-b.lawId);
+  const hits=ranked.slice(0,top), leader=[keyed,alone].find(view=>view.hits[0].lawId===hits[0].lawId);
+  noteOtherCampus(hits,placeRequest(scopeQuery,campus).campuses,corpus);
+  return {hits,ranked,preview:{strength,keep:keyed.preview.keep,settled:!!leader?.preview.settled}};
 }
 function rankIndexHits(found,{top,campus,scopeQuery}){
   const families=new Map();
   for(const hit of found.hits){
     const body=hit.articles[0]&&!hit.articles[0].supplementary;
-    const rankedArticles=hit.articles.filter(item=>item.article&&!item.supplementary).map(item=>item.article);
-    const firstArticles=body?rankedArticles.slice(0,1):[];
-    const nextArticles=[hit.wordArticle,...(body?rankedArticles.slice(1,2):[])];
-    const priorityArticles=found.keywordMode?excerptPriority(firstArticles,hit.semanticArticle,nextArticles)
-      :[...new Set([...firstArticles,hit.semanticArticle,...nextArticles].filter(Boolean))];
+    const {ranked:rankedArticles,priority:priorityArticles,shares:articleShares}=articleChoice(hit);
     const entry={lawId:hit.lawId,historyId:hit.historyId,title:hit.title,code:hit.code,revisedAt:hit.revisedAt,
       matchedTerms:hit.matchedTerms,matchedConcepts:hit.matchedConcepts,matchCount:hit.matchCount,topArticle:hit.articles[0]?.article||null,topArticleInBody:!!body,score:hit.score,edition:hit.edition,family:hit.family,
-      priorityArticles,rankedArticles,
+      priorityArticles,rankedArticles,...(articleShares?{articleShares}:{}),
       // Only the institution or campus name matched; no article is about the topic.
       scopeNameOnly:hit.matchedConcepts.length>0&&hit.matchedConcepts.every(term=>SCOPE_WORD.test(term))};
     if(!families.has(hit.family)) families.set(hit.family,[]);
@@ -878,14 +897,8 @@ function rankIndexHits(found,{top,campus,scopeQuery}){
   const leading=ranked.slice(0,INDEX_PREVIEW_RULES);
   for(const extra of anchored.slice(0,1)) if(!leading.includes(extra)) leading.splice(INDEX_PREVIEW_RULES-1,1,extra);
   const hits=[...leading,...ranked.filter(x=>!leading.includes(x))].slice(0,top);
-  // A rule whose title names no campus but whose first article names only a campus the question
-  // did not ask for: it stays where it is, is not confirmed as the one rule, and says so.
-  const asked=placeRequest(scopeQuery,campus).campuses;
-  if(asked.length&&corpus) for(const hit of hits.slice(0,INDEX_PREVIEW_RULES)){
-    if(placeOf(hit.title).campus.length) continue;
-    const named=bodyCampus(corpus.rules.find(rule=>rule.lawId===hit.lawId));
-    if(named.length&&!named.some(id=>asked.includes(id))) hit.scopeFirstArticle=named;
-  }
+  const place=placeRequest(scopeQuery,campus), asked=place.campuses;
+  noteOtherCampus(hits,asked,corpus);
   const [first,second]=hits;
   // Without semantic scores the first rule leads when it clearly outscores the second, as before.
   // With them the lift orders rules but is not evidence that one rule alone answers the question:
@@ -900,37 +913,21 @@ function rankIndexHits(found,{top,campus,scopeQuery}){
   // meaning, it is not confirmed once another candidate's lifted score reaches its word score:
   // the meaning lift then says as much for that candidate as the words say for the leader.
   const firstPlace=placeOf(first.title);
-  // Inference alone must not promote a title. Keep an existing runner-up
-  // when both its subject and a literal word also back that interpretation.
-  const alternative=second&&second.scopeMatch!==false&&lexicalHits.get(second.lawId).directCoverage>0&&
-    second.score>=first.score*0.4&&found.inferredTokens.some(term=>term.length>=2&&
-      second.title.includes(term)&&!first.title.includes(term));
   const unaskedCampus=!asked.length&&firstPlace.campus.length>0;
-  // The scope parser sees a place name even in a parenthetical exclusion.
-  // Keep the candidate order, but require a choice if the leading rule names that place.
-  const excludedPlace=[...scopeQuery.matchAll(/(?:^|[\s(（])([가-힣A-Za-z]+?(?:\s*캠퍼스)?)(?:은|는|을|를)?\s*제외(?=$|[\s)）,.]|[하한할해되된])/g)].some(([,name])=>{
-    const {campuses,institutions}=placeRequest(name);
-    return firstPlace.campus.some(campus=>campuses.includes(campus))||firstPlace.institution.some(institution=>institutions.includes(institution));
-  });
+  // A leading rule written for a place the question leaves out is never confirmed on its own.
+  const excludedPlace=!!place.excluded&&[...firstPlace.campus,...firstPlace.institution].some(id=>place.excluded.includes(id));
   const elsewhere=meaningElsewhere({applied:found.semantic,leaderRank:leader.semanticRuleRank,leaderWordScore:leader.wordScore,otherScores:hits.slice(1).map(hit=>hit.score)});
   const directLead=leader.directCoverage>=Math.max(1,Math.min(2,found.directWordCount))
     &&hits.slice(1).every(hit=>hit.scopeMatch===false||leader.directScore>=lexicalHits.get(hit.lawId).directScore*1.3);
   const wordLead=!second||(method==='legacy'&&first.scopeMatch!==second.scopeMatch)
     ||(found.semantic||method!=='legacy'?leader.wordScore>=Math.max(...hits.slice(1).map(hit=>lexicalHits.get(hit.lawId).wordScore))*1.3:first.score>=second.score*1.3);
-  const clearScope=!unaskedCampus&&!excludedPlace&&!elsewhere&&!first.scopeFirstArticle&&
-    !first.scopeAmbiguous&&first.scopeMatch!==false;
-  const dominant=clearScope&&!anchored.length&&!alternative&&directLead&&wordLead;
-  // Keep uncertainty visible. A distant third result may stay in the
-  // candidate list instead of loading another body. Do not suppress a title
-  // anchor, scope warning or a rival supported by the literal question.
-  const third=hits[2];
-  // The legacy opt-out keeps its original preview pool.
-  const brief=method!=='legacy'&&third&&clearScope&&!third.scopeAmbiguous&&!third.scopeFirstArticle&&
-    !anchored.includes(third)&&third.score<first.score;
-  const compact=brief&&!asked.length&&!placeRequest(scopeQuery,campus).institutions.length&&
-    third.score*1.3<first.score&&(third.score*1.3<second.score||(wordLead&&third.score*2<first.score))&&
-    lexicalHits.get(third.lawId).directScore*1.3<leader.directScore;
-  return {hits,dominant,method,compact,brief};
+  const clearScope=!unaskedCampus&&!excludedPlace&&!first.scopeFirstArticle&&!first.scopeAmbiguous&&first.scopeMatch!==false;
+  const dominant=clearScope&&!elsewhere&&!anchored.length&&directLead&&wordLead;
+  // Which of the leading candidates to read. Both readings of the question have to be there, and a
+  // doubt about the place keeps every candidate in view.
+  const strength=new Map(fused.map(hit=>[hit.lawId,hit.order??hit.score]));
+  const settled=method!=='legacy'&&found.semantic&&clearScope;
+  return {hits,dominant,method,ranked,preview:{settled,strength,keep:new Set(anchored.map(hit=>hit.lawId))}};
 }
 const RULE_NAME_SUFFIX=/(?:규정|규칙|세칙|내규|지침|요강|정관|회칙|학칙)$/;
 // Semantic scores for a question, and for the question with its keywords. Null when semantic
@@ -940,36 +937,70 @@ async function questionSemantics(question,keywordPhrases,{asOf=null}={}){
   if(asOf||requestCookie()||!validStr(question)) return null;
   const directory=publicCacheDir(), corpus=loadCorpus(directory);
   if(!corpus) return null;
+  question=withoutExcludedPlaces(question).text;
   const asked=await semanticScores({corpus,directory,text:question});
   if(!asked) return null;
   const keyed=keywordPhrases?.length?await semanticScores({corpus,directory,text:`${question} ${keywordPhrases.map(phrase=>phrase.join(' ')).join(', ')}`}):null;
   return {question:asked,keyed:keyed||asked};
+}
+// The leading article may only say that another rule governs the matter ("「교원인사규정」 제28조에
+// 따른다", "따로 정한다"). The answer is then in that rule, whose own words the question need not
+// share, so it joins the candidates (rule-links.js). One rule at most, from the first articles.
+const LINK_ARTICLES=3, LINK_SHARE=0.8;
+function linkedCandidate(corpus,lead,{ranked=[],semantic=null}={}){
+  const from=(lead?.priorityArticles||[]).slice(0,LINK_ARTICLES).filter((article,i)=>!i||(lead.articleShares?.[article]??0)>=LINK_SHARE);
+  // The question itself chooses between several linked rules.
+  const place=new Map(ranked.map((hit,i)=>[hit.lawId,i]));
+  for(const article of from){
+    const links=linkedRules(corpus,lead.lawId,article).sort((a,b)=>(place.get(a.lawId)??Infinity)-(place.get(b.lawId)??Infinity));
+    for(const link of links){
+      const rule=corpus.rules.find(item=>item.lawId===link.lawId);
+      if(!rule||lead.scopeMatch===true&&ranked.find(hit=>hit.lawId===link.lawId)?.scopeMatch===false) continue;
+      const known=ranked.find(hit=>hit.lawId===link.lawId);
+      const own=known||{lawId:rule.lawId,historyId:rule.historyId,title:rule.title,code:rule.code,revisedAt:rule.revisedAt,matchedTerms:[],matchedConcepts:[],matchCount:0,score:0,...ruleFamily(rule.title),editions:[],
+        ...(()=>{const items=articlesByMeaning(rule,semantic,ARTICLES_PER_RULE),choice=articleChoice({articles:items});return {topArticle:choice.ranked[0]||null,topArticleInBody:!!items.length,priorityArticles:choice.priority,rankedArticles:choice.ranked,...(choice.shares?{articleShares:choice.shares}:{})};})()};
+      // Of several cited articles, the two the question fits best; without that, the first ones.
+      const shares=own.articleShares||{}, meant=[...link.articles].sort((a,b)=>(shares[b]??0)-(shares[a]??0)).slice(0,2);
+      return {...own,meant,priorityArticles:unique([...meant,...own.priorityArticles]),...(own.articleShares?{articleShares:{...shares,...Object.fromEntries(meant.map(item=>[item,1]))}}:{}),
+        linkedFrom:{lawId:lead.lawId,title:lead.title,article,relation:link.relation}};
+    }
+  }
+  return null;
 }
 function candidatesFromIndex(keyword,{top=5,campus='all',scopeQuery=keyword,keywords=null,previewLimit=INDEX_PREVIEW_RULES,semantic=null}={}){
   if(requestCookie()) return null;
   const corpus=loadCorpus(publicCacheDir());
   if(!corpus) return null;
   // Scope selection must see editions beyond the unscoped score cutoff.
-  const found=searchCorpus(corpus,keyword,{top:corpus.rules.length,perDoc:3,keywords,semantic:keywords?.length?semantic?.keyed:semantic?.question});
+  const found=searchCorpus(corpus,keyword,{top:corpus.rules.length,perDoc:ARTICLES_PER_RULE,keywords,semantic:keywords?.length?semantic?.keyed:semantic?.question});
   if(!found.hits.length) return null;
   // Campus and institution are read from the question, never from the keywords.
-  let {hits,dominant,method,compact,brief}=rankIndexHits(found,{top,campus,scopeQuery});
+  let {hits,dominant,method,ranked,preview}=rankIndexHits(found,{top,campus,scopeQuery});
   // Keywords can be off the mark. The rule the question alone would have chosen stays among
   // the previews, and its article stays in the excerpt of a rule both searches found.
-  let keywordInfo=null;
+  let keywordInfo=null, questionAgrees=true;
+  const readable=view=>view.hits.map(hit=>({...hit,order:view.preview.strength.get(hit.lawId)||0}));
   if(keywords?.length){
     keywordInfo={...found.keywords,applied:found.keywordMode,questionRuleKept:null};
-    const alone=found.keywordMode?searchCorpus(corpus,keyword,{top:corpus.rules.length,perDoc:3,semantic:semantic?.question}):null;
+    const alone=found.keywordMode?searchCorpus(corpus,keyword,{top:corpus.rules.length,perDoc:ARTICLES_PER_RULE,semantic:semantic?.question}):null;
     if(alone?.hits.length){
       // The base excerpt keeps the pre-extension, one-article question plan.
       // Expanded question evidence is eligible only for the separate spare budget.
       const expanded=rankIndexHits(alone,{top:corpus.rules.length,campus,scopeQuery});
       const question=rankIndexHits({...alone,hits:alone.hits.map(hit=>({...hit,articles:hit.articles.slice(0,1)}))},{top:corpus.rules.length,campus,scopeQuery});
       const byId=new Map(expanded.hits.map(hit=>[hit.lawId,hit]));
-      // Excerpt order: the two articles the keywords rank first, then the one the question alone ranked first.
+      if(method!=='legacy'&&found.semantic&&alone.semantic) ({hits,ranked,preview}=joinSearches({hits,ranked,preview},expanded,{top,campus,scopeQuery,corpus}));
       // Excerpt order inside a rule: the article the keywords rank first, the article the question
-      // alone ranked first, then the keywords' next articles.
+      // alone ranked first, then the keywords' next articles. What the question alone still holds
+      // for likely is added after them.
       hits=hits.map(hit=>{
+        const own=byId.get(hit.lawId);
+        if(hit.articleShares&&own?.articleShares){
+          const first=own.priorityArticles.slice(0,1);
+          return {...hit,priorityArticles:unique([hit.priorityArticles[0],...first,...hit.priorityArticles.slice(1)]),
+            articleShares:{...hit.articleShares,...Object.fromEntries(first.map(article=>[article,1]))},
+            recoveryArticles:planArticles(own,1)};
+        }
         const ranked=hit.topArticleInBody?hit.rankedArticles:[], asked=byId.get(hit.lawId)?.priorityArticles||[];
         return {...hit,priorityArticles:[...new Set([...ranked.slice(0,1),...asked.slice(0,1),...ranked.slice(1),...hit.priorityArticles])],
           recoveryArticles:[...new Set([...asked,...hit.priorityArticles,...ranked])]};
@@ -988,13 +1019,33 @@ function candidatesFromIndex(keyword,{top=5,campus='all',scopeQuery=keyword,keyw
         dominant=false;
       }
       // Include candidates inserted by either question preservation path as well.
-      hits=hits.map(hit=>({...hit,recoveryArticles:[...new Set([...(byId.get(hit.lawId)?.priorityArticles||[]),...(hit.recoveryArticles||[])])]}));
+      hits=hits.map(hit=>hit.recoveryArticles&&hit.articleShares?hit:({...hit,recoveryArticles:unique([...(byId.get(hit.lawId)?.priorityArticles||[]),...(hit.recoveryArticles||[])])}));
       keywordInfo.questionRuleKept=hits.slice(0,previewLimit).find(hit=>hit.selectedBy==='question')?.lawId||null;
       // One rule is shown alone only when the question by itself also singles out that rule.
-      if(hits[0].lawId!==chosen.lawId||!question.dominant) dominant=false;
+      const single=question.preview.settled?planCandidates(readable(question),{most:previewLimit,keep:hit=>question.preview.keep.has(hit.lawId)})===1:question.dominant;
+      questionAgrees=hits[0].lawId===chosen.lawId&&single;
+      if(!questionAgrees) dominant=false;
     }
   }
-  return {total:hits.length,hits,brief:!!brief&&!keywords?.length,compact:!!compact&&!keywords?.length,semantic:found.semantic,ranking:method,tokens:found.tokens,missingTerms:found.missingTerms,rewrittenTerms:found.rewrittenTerms||{},searchTerms:found.searchTerms,dominant,
+  const keep=hit=>preview.keep.has(hit.lawId)||hit.selectedBy==='question';
+  let read=preview.settled?planCandidates(readable({hits,preview}),{most:previewLimit,keep}):previewLimit;
+  if(read===1&&!questionAgrees) read=Math.min(2,hits.length);
+  // One rule alone only when every other one stays below that share: the same test for both readings.
+  if(preview.settled) dominant=read===1;
+  const linked=preview.settled?linkedCandidate(corpus,hits[0],{ranked,semantic:keywords?.length?semantic?.keyed:semantic?.question}):null;
+  if(linked){
+    const at=hits.slice(0,read).findIndex(hit=>hit.lawId===linked.lawId);
+    // Already a candidate: only its article is added. Otherwise it follows the rule that names it,
+    // in place of the weakest candidate when the preview is full.
+    if(at>0) hits=hits.map((hit,i)=>i===at?{...hit,linkedFrom:linked.linkedFrom,priorityArticles:unique([hit.priorityArticles[0],...linked.meant,...hit.priorityArticles.slice(1)]),
+      ...(hit.articleShares?{articleShares:{...hit.articleShares,...Object.fromEntries(linked.meant.map(article=>[article,1]))}}:{})}:hit);
+    else {
+      const {meant,...entry}=linked, rest=hits.filter(hit=>hit.lawId!==linked.lawId), others=rest.slice(1,read), byQuestion=hit=>hit.selectedBy==='question';
+      // The rule kept for the question itself stays in view; of the others the better ones do.
+      hits=[rest[0],entry,...others.filter(byQuestion),...others.filter(hit=>!byQuestion(hit)),...rest.slice(Math.max(1,read))].slice(0,top);read=Math.min(previewLimit,read+1);dominant=false;
+    }
+  }
+  return {total:hits.length,hits,read,semantic:found.semantic,ranking:method,tokens:found.tokens,missingTerms:found.missingTerms,rewrittenTerms:found.rewrittenTerms||{},searchTerms:found.searchTerms,dominant,
     ...(keywordInfo?{keywordInfo}:{}),
     indexedAt:corpus.builtAt,stale:Date.now()-Date.parse(corpus.builtAt)>INDEX_MAX_AGE_MS};
 }
@@ -1006,23 +1057,37 @@ function focusWithinRule(lawId,question,keywords=null,semantic=null){
   const corpus=loadCorpus(publicCacheDir());
   if(!corpus) return null;
   const within=options=>{
-    const found=searchCorpus(corpus,question,{top:corpus.rules.length,perDoc:1,...options,semantic:options.keywords?semantic?.keyed:semantic?.question});
+    const found=searchCorpus(corpus,question,{top:corpus.rules.length,perDoc:ARTICLES_PER_RULE,...options,semantic:options.keywords?semantic?.keyed:semantic?.question});
     const hit=found.hits.find(x=>x.lawId===lawId);
     if(!hit) return null;
     const top=hit.articles[0];
-    return {indexedHistoryId:hit.historyId,rewrittenTerms:found.rewrittenTerms,searchTerms:found.searchTerms,topArticle:top&&!top.supplementary?top.article:null,wordArticle:hit.wordArticle,semanticArticle:hit.semanticArticle,semantic:found.semantic,keywordInfo:found.keywords?{...found.keywords,applied:found.keywordMode}:null};
+    return {found,indexedHistoryId:hit.historyId,rewrittenTerms:found.rewrittenTerms,searchTerms:found.searchTerms,topArticle:top&&!top.supplementary?top.article:null,wordArticle:hit.wordArticle,choice:articleChoice(hit),semantic:found.semantic,keywordInfo:found.keywords?{...found.keywords,applied:found.keywordMode}:null};
   };
-  // The article the words chose stays first; the article closest in meaning follows it.
+  // A rule asked for by name may pass the matter on as well ("학칙" → "따로 정한다").
+  const linkFrom=(focus,scores)=>{
+    const rule=corpus.rules.find(item=>item.lawId===lawId), choice=focus.choice;
+    const ranked=focus.found.hits.map(hit=>{const own=articleChoice(hit);return {lawId:hit.lawId,historyId:hit.historyId,title:hit.title,code:hit.code,revisedAt:hit.revisedAt,matchedTerms:hit.matchedTerms,matchedConcepts:hit.matchedConcepts,matchCount:hit.matchCount,
+      topArticle:hit.articles[0]?.article||null,topArticleInBody:!!own.ranked.length,score:hit.score,edition:hit.edition,family:hit.family,editions:[],priorityArticles:own.priority,rankedArticles:own.ranked,...(own.shares?{articleShares:own.shares}:{})};});
+    const linked=choice.shares?linkedCandidate(corpus,{lawId,title:rule.title,priorityArticles:choice.priority,articleShares:choice.shares},{ranked,semantic:scores}):null;
+    if(!linked) return null;
+    const {meant,...entry}=linked;
+    return entry;
+  };
+  // With semantic search the first three articles of the shared order; words alone name one, and
+  // the excerpt fills the rest by the words themselves.
+  const leading=choice=>choice.shares?choice.priority.slice(0,3):[];
   const alone=validStr(question)?within({}):null;
-  if(!keywords?.length) return alone&&{...alone,priorityArticles:excerptPriority([alone.topArticle],alone.semanticArticle,[])};
+  if(!keywords?.length) return alone&&{...alone,linked:linkFrom(alone,semantic?.question),priorityArticles:unique([alone.topArticle,...leading(alone.choice)])};
   // Keywords that this rule does not contain fall back to the question's own words.
   const keyed=within({keywords});
-  if(!keyed) return alone&&{...alone,priorityArticles:excerptPriority([alone.topArticle],alone.semanticArticle,[]),keywordInfo:{used:[],missing:[],rewritten:{},applied:false}};
-  return {...keyed,priorityArticles:excerptPriority([keyed.topArticle],keyed.semanticArticle,[alone?.topArticle,keyed.wordArticle]),
-    recoveryArticles:excerptPriority([alone?.topArticle],alone?.semanticArticle,[])};
+  if(!keyed) return alone&&{...alone,priorityArticles:unique([alone.topArticle,...leading(alone.choice)]),keywordInfo:{used:[],missing:[],rewritten:{},applied:false}};
+  return {...keyed,linked:linkFrom(keyed,semantic?.keyed),priorityArticles:unique([keyed.topArticle,...leading(keyed.choice).slice(1,2),alone?.topArticle,keyed.wordArticle]),
+    recoveryArticles:unique([alone?.topArticle,...(alone?leading(alone.choice).slice(1,2):[])])};
 }
 const {preserveQuestionRunner,canAddQuestionEvidence}=require('./keyword-preservation.js');
 const {rewriteDetails,rewriteWarning}=require('./rewrite-notice.js');
+const {planArticles,planCandidates,wholeBodyChars}=require('./excerpt-plan.js');
+const {linkedRules}=require('./rule-links.js');
 const describeRewrites=map=>Object.keys(map||{}).length?Object.entries(map).map(([from,to])=>`${from}→${to}`).join(', '):'';
 
 // Keyword fallback for questions whose literal wording is absent. The upstream
@@ -1246,7 +1311,10 @@ async function hLookup(rawKeyword, {
   // unconfirmed candidate (evidenceStatus partial) instead of a second round
   // trip; close or scope-ambiguous hits remain separate previews.
   const indexMode=searchMode==='핵심어 색인';
-  const indexPreview=indexMode&&result.dominant===true;
+  // A call that sets no limit or selector of its own lets the evidence decide how much to read.
+  const flexible=indexMode&&maxRules===1&&!explicitLawId&&autoTerms&&!sectionsSpecified&&!rulesSpecified&&!asOf&&
+    !articleSelectors(scopeQuery).length&&!appendixSelectors(scopeQuery).length;
+  const indexPreview=indexMode&&(result.dominant===true||(flexible&&result.read===1));
   // Several rules answer the question about equally: show the matching
   // articles of the closest few as unconfirmed previews instead of a bare list.
   const expandPreview=indexMode&&!indexPreview&&maxRules===1&&!explicitLawId;
@@ -1265,13 +1333,13 @@ async function hLookup(rawKeyword, {
       campus:campusScope(campus),
     }});
   }
-  const flexiblePreview=expandPreview&&autoTerms&&!sectionsSpecified&&!asOf&&
-    !articleSelectors(scopeQuery).length&&!appendixSelectors(scopeQuery).length;
-  const previewCount=result.compact&&flexiblePreview&&!rulesSpecified?2:INDEX_PREVIEW_RULES;
+  const previewCount=flexible?result.read:INDEX_PREVIEW_RULES;
   const hits=(selection.status==='unique'?[selection.hit]:indexMode?result.hits:rankRuleHits(result.hits,keyword)).slice(0,expandPreview?previewCount:maxRules);
   if(indexMode&&result.keywordInfo?.questionRuleKept&&!hits.some(hit=>hit.lawId===result.keywordInfo.questionRuleKept)) result.keywordInfo.questionRuleKept=null;
   const indexMulti=indexMode&&hits.length>1;
-  if(indexMulti){maxSections=Math.min(maxSections,3);maxChars=Math.min(maxChars,6000);}
+  // A number of sections the caller asked for is the first candidate's, in full; the others keep the
+  // preview size. Cutting it for all of them made a larger request show less than none at all.
+  if(indexMulti){if(!sectionsSpecified) maxSections=3;maxChars=Math.min(maxChars,6000);}
   const identityStatus=catalogRule?'catalog_title':explicitLawId?'explicit_id':selection.status==='unique'?'exact_title':'candidate_preview';
   const metrics=searchResultMetrics(result);
   const rawTerms=Array.isArray(terms)?terms.join(', '):String(terms || '');
@@ -1297,6 +1365,7 @@ async function hLookup(rawKeyword, {
   const keyedRule=!indexMode&&autoTerms&&keywordPhrases.length>0&&hits.length===1;
   const focusQuestion=namedRule?rawTerms:scopeQuery;
   const focus=namedRule||keyedRule?focusWithinRule(hits[0].lawId,focusQuestion,keywordPhrases,await questionSemantics(focusQuestion,keywordPhrases,{asOf})):null;
+  if(namedRule&&focus?.linked&&!namedExplicitly&&!explicitLawId&&!rulesSpecified&&!sectionsSpecified&&!asOf&&!articleSelectors(scopeQuery).length&&!appendixSelectors(scopeQuery).length) hits.push(focus.linked);
   const keywordInfo=keywordPhrases.length?(indexMode?result.keywordInfo:focus?.keywordInfo)||{used:[],missing:[],rewritten:{},applied:false}:null;
   const keywordSelectors=keywordPhrases.length?[...articleSelectors(String(keywords)),...appendixSelectors(String(keywords))]:[];
   const primarySections=maxSections;
@@ -1399,23 +1468,26 @@ async function hLookup(rawKeyword, {
       if(named.length&&!named.some(id=>askedCampuses.includes(id))) hit.scopeFirstArticle=named;
       else delete hit.scopeFirstArticle;
     }
+    // The rule added by a link was not asked for by name: its articles are chosen as a candidate's are.
+    const byLink=!!hit.linkedFrom&&!indexMode;
     const noSelectors=!articleSelectors(rawTerms||keyword).length&&!appendixSelectors(rawTerms||keyword).length&&!keywordSelectors.length;
-    const preferredArticles=!noSelectors?[]:focus?focus.priorityArticles:indexMode&&(autoTerms||topicTerms)?hit.priorityArticles:[];
-    const optionalArticles=preferredArticles.length&&indexMode&&autoTerms&&!focus&&!keywordInfo?.applied&&hit.topArticleInBody&&hit.historyId===historyId
-      ?hit.rankedArticles.slice(2):[];
+    const preferredArticles=!noSelectors?[]:focus&&!byLink?focus.priorityArticles:byLink||(indexMode&&(autoTerms||topicTerms))?hit.priorityArticles:[];
+    // Articles and sections of this candidate (excerpt-plan.js). Article numbers of the index are
+    // only trusted for the revision they were read from.
+    const indexed=byLink||(indexMode&&autoTerms&&!focus&&noSelectors), sameRevision=(focus&&!byLink?focus.indexedHistoryId:hit.historyId)===historyId;
+    const limit=sectionsSpecified?(i?Math.min(maxSections,3):maxSections):null;
+    const planned=indexed?planArticles(sameRevision?hit:{priorityArticles:hit.priorityArticles},i,{limit}):null;
+    const weighed=!!planned&&sameRevision&&!!hit.articleShares, shortened=weighed&&!limit;
+    const optionalArticles=indexed&&!shortened&&!limit&&preferredArticles.length&&!keywordInfo?.applied&&hit.topArticleInBody&&sameRevision?hit.rankedArticles.slice(2):[];
     const excerpt=extractRelevantBlocks(markdown,effectiveTerms,{
-      // The first preview may recover one complete article after all
-      // requested and independently selected evidence has been preserved.
-      leadPreview:flexiblePreview&&indexMulti&&i===0&&noSelectors&&hit.historyId===historyId,
-      briefPreview:flexiblePreview&&!rulesSpecified&&i===2&&result.brief&&noSelectors&&hit.historyId===historyId,
-      rankedArticles:hit.rankedArticles,
-      maxBlocks:primarySections,maxChars,...(indexMode||focus?{order:'relevance'}:{}),
-      ...(recoverQuestion&&canAddQuestionEvidence(hit,focusQuestion)&&(focus?focus.indexedHistoryId:hit.historyId)===historyId?{additionalArticles:focus?.recoveryArticles||hit.recoveryArticles,additionalSlots:maxSections-primarySections,additionalTerms:queryContentTokens(focusQuestion,20).filter(term=>!SCOPE_WORD.test(term)&&!placeOf(term).campus.length)}:{}),
+      maxBlocks:limit||(shortened?planned.length:indexed&&!i?primarySections+Number(indexMulti):primarySections),maxChars,...(indexMode||focus?{order:'relevance'}:{}),
+      ...(recoverQuestion&&!byLink&&canAddQuestionEvidence(hit,focusQuestion)&&sameRevision?{additionalArticles:focus?.recoveryArticles||hit.recoveryArticles,additionalSlots:maxSections-primarySections,additionalTerms:queryContentTokens(focusQuestion,20).filter(term=>!SCOPE_WORD.test(term)&&!placeOf(term).campus.length)}:{}),
       // A question answered from the index, with no terms of the caller's own: a short rule is
       // shown whole instead of a few chosen articles.
-      ...(indexMode&&noSelectors&&autoTerms&&!focus&&!sectionsSpecified?{wholeBodyChars:WHOLE_BODY_CHARS}:{}),
-      ...(preferredArticles.length?{priorityArticles:preferredArticles}:{}),
+      ...(indexed&&!sectionsSpecified?{wholeBodyChars:wholeBodyChars(i,shortened)}:{}),
+      ...(preferredArticles.length?{priorityArticles:planned||preferredArticles}:{}),
       ...(optionalArticles.length?{optionalArticles}:{}),
+      ...(weighed?{annex:i?'none':'extra'}:{}),
     });
     if ((queryOnlyAssistMode==='toc'||queryOnlyAssistMode==='both') && assistSources.length<ASSIST_LIMITS.rules) {
       assistSources.push(collectToc(markdown,excerpt.text,lawId,historyId));
@@ -1437,7 +1509,7 @@ async function hLookup(rawKeyword, {
       ...(excerpt.truncated ? ['EXCERPT_TRUNCATED'] : []),
       ...(excerpt.blocksTruncated ? ['EXCERPT_BLOCK_LIMIT'] : []),
       ...(excerpt.additionalArticles?.omitted.length ? ['ADDITIONAL_ARTICLE_LIMIT'] : []),
-      ...(identityStatus === 'candidate_preview' ? ['RULE_IDENTITY_UNCONFIRMED'] : []),
+      ...(identityStatus === 'candidate_preview' || byLink ? ['RULE_IDENTITY_UNCONFIRMED'] : []),
     ];
     const evidenceStatus=incompleteReasons.length?'partial':'retrieved';
     const sourceUrl=`${FULLVIEW_URL}?SEQ=${lawId}&SEQ_HISTORY=${historyId}`;
@@ -1453,6 +1525,7 @@ async function hLookup(rawKeyword, {
       (hit.editions?.length?`\n- 같은 규정의 다른 판: ${hit.editions.map(x=>`${x.title}(LAW_ID ${x.lawId})`).join(', ')}`:'') +
       (hit.scopeFirstArticle?`\n- 적용 범위 확인: 이 규정 제1조는 ${hit.scopeFirstArticle.map(id=>CAMPUS_NAME[id]||id).join('·')}를 적고 있습니다. 질문의 캠퍼스에도 적용되는지 원문에서 확인하세요.`:'') +
       (hit.scopeNameOnly?'\n- 일치 근거: 기관·캠퍼스 이름만 일치합니다. 질문의 주제어가 나오는 조문은 색인에서 찾지 못했습니다(별표·서식은 색인 범위 밖).':'') +
+      (hit.linkedFrom?`\n- 선택 근거: 「${hit.linkedFrom.title}」 ${hit.linkedFrom.article}가 이 사항을 ${hit.linkedFrom.relation==='cited'?'이 규정에 따르도록 하고 있습니다':'따로 정하도록 하고, 이 규정이 그 조문을 근거로 만들어졌습니다'}. 적용 여부는 두 조문을 함께 확인하세요.`:'')+
       (hit.selectedBy==='question'?'\n- 선택 근거: 핵심어가 아니라 질문 문장으로 고른 규정입니다.':'') +
       (historyText?`\n- 최근 연혁: ${historyText}`:'') +
       warning;
@@ -1471,19 +1544,21 @@ async function hLookup(rawKeyword, {
 
     if(unheaded.length) out+=`\n\n> '${unheaded.join("', '")}'를 조문 제목으로 가진 부분은 이 규정 본문에서 확인하지 못했습니다. 발췌에 그 번호가 있어도 다른 조문이나 다른 규정을 언급한 것일 수 있습니다.`;
     if(excerpt.additionalArticles?.omitted.length) out+=`\n\n> 질문과 핵심어를 따로 조회해 고른 ${excerpt.additionalArticles.omitted.join(', ')}는 발췌 한도 때문에 추가하지 못했습니다. 조문 번호로 다시 조회하세요.`;
+    if(excerpt.omittedAppendix) out+=`\n\n> 이 규정의 ${excerpt.omittedAppendix}에도 질문의 낱말이 있습니다. 뒤 후보에는 별표를 싣지 않으니, 필요하면 law_id ${lawId}로 다시 조회하세요.`;
     if(excerpt.missingAppendices.length) out+=`\n\n> 요청한 ${excerpt.missingAppendices.join(', ')}의 본체를 조회 본문에서 찾지 못했습니다. 본문의 참조 문구만으로 별표 내용이 확인된 것은 아닙니다. 사이트의 별도 첨부는 직접 확인해야 합니다.`;
     if(incompleteReasons.length) out+='\n\n> 근거 조회 상태: 일부 확인 필요. 원문 유형·발췌 누락·잘림과 규정 선택 상태를 확인하세요.';
     const futureNotice=asOf?null:await describeFutureEdition(markdown,lawId,selected,{textComplete});
     if(futureNotice) futureNotices.push(futureNotice);
+    const {articleShares,...shown}=hit;
     rules.push({
-      ...hit,lawId,historyId,revisedAt,sourceType,sourceUrl,history,
+      ...shown,lawId,historyId,revisedAt,sourceType,sourceUrl,history,
       latestHistoryId:latest.historyId,selectionBasis:asOf?'revision_date':'latest_revision',targetDate:asOf,
       ...(asOf?{edition:{basis:asOfBasis,...archive.editionWindow(editions||[],historyId),latestRevisedAt:latest.revisedAt,archived:!!kept}}:{}),
       applicability:'requires_enforcement_review',
       enforcementDates:extractEnforcementDates(markdown).map(x=>x.iso),
       warning:warningData,
       evidenceStatus,incompleteReasons,originalCoverage,
-      excerpt:{...(excerpt.additionalArticles?{additionalArticles:excerpt.additionalArticles}:{}),...(excerpt.wholeBody?{wholeBody:true}:{}),text:excerpt.text,matchedTerms:excerpt.matchedTerms,blockCount:excerpt.blockCount,truncated:excerpt.truncated,omittedBlockCount:excerpt.omittedBlockCount,blocksTruncated:excerpt.blocksTruncated,charactersTruncated:excerpt.charactersTruncated,missingAppendices:excerpt.missingAppendices},
+      excerpt:{...(excerpt.omittedAppendix?{omittedAppendix:excerpt.omittedAppendix}:{}),...(excerpt.additionalArticles?{additionalArticles:excerpt.additionalArticles}:{}),...(excerpt.wholeBody?{wholeBody:true}:{}),text:excerpt.text,matchedTerms:excerpt.matchedTerms,blockCount:excerpt.blockCount,truncated:excerpt.truncated,omittedBlockCount:excerpt.omittedBlockCount,blocksTruncated:excerpt.blocksTruncated,charactersTruncated:excerpt.charactersTruncated,missingAppendices:excerpt.missingAppendices},
     });
   }
   if(!asOf&&asOfBasis?.unmarked) out+=`\n\n> 질문에 날짜가 있지만(${asOfBasis.basis}) 그때 규정을 묻는 말이 없어 현행판으로 답했습니다. 그 시점에 적용되던 판이 필요하면 as_of(YYYY-MM-DD)를 넣거나 '○○년 기준'처럼 물어 주세요.`;
@@ -1787,7 +1862,7 @@ const listedTools=()=>[
       terms:{type:'string',description:'조문·별표 번호를 알 때만 넣는 발췌 조건. 예: 제10조, 제10조의2, 별표1. 명시하면 이 조건으로만 발췌하므로, 번호를 모르면 비워 두고 주제어는 keywords에 넣으세요. 생략하면 query와 keywords에서 발췌 조건을 만듭니다.'},
       campus:{type:'string',description:'업무 캠퍼스 맥락 all/seoul/wise. 공식 목록에는 캠퍼스 필터가 없어 전체 검색 후 적용범위를 확인합니다.',default:'all'},
       max_rules:{type:'number',description:'조회할 규정 수. 기본 1, 최대 3. 자연어 색인의 모호한 후보는 기본 1 요청에도 최대 3개 미확정 미리보기로 반환하며 selection은 실제 반환 개수를 따릅니다.',default:1},
-      max_sections:{type:'number',description:'규정별 관련 블록 수. 기본 4, 최대 12. 다중 미리보기는 기본 3개이며 한도 생략 시 첫 후보에 본칙 조문 1개를 더 담거나 세 번째 후보의 중복 근거를 줄일 수 있습니다. 생략한 핵심어 동반 조회는 질문·핵심어로 따로 고른 누락 조문을 합계 최대 6개 자리 안에서 추가할 수 있습니다. 명시하면 이 추가를 하지 않습니다. 생략하면 2,000자 이하 본문은 문자 한도 안에서 전체 제공할 수 있습니다.',default:4},
+      max_sections:{type:'number',description:'규정별 관련 조문 수. 기본 4, 최대 12. 생략하면 근거가 한 조문에 모일수록 적게, 갈릴수록 많이 담습니다(의미검색을 함께 쓸 때 첫 후보 4~6개, 뒤 후보 1~4개). 명시하면 첫 후보에 그 수를 그대로 쓰고 뒤 후보는 최대 3개입니다. 맞는 별표는 첫 후보에 따로 붙습니다. 생략한 핵심어 동반 조회는 질문만으로 고른 누락 조문을 최대 3개 추가할 수 있고, 명시하면 추가하지 않습니다. 생략하면 2,000자 이하 본문은 문자 한도 안에서 전체 제공할 수 있습니다.',default:4},
       as_of:{type:'string',description:'이 날짜(YYYY-MM-DD)에 적용되던 판으로 조회합니다. 비우면 질문 속 \'2025년 3월 기준\'·\'2019년 당시\'·\'작년 이맘때\'·\'개정 전에는\'을 읽고, 그런 말이 없으면 현행판입니다. 개정일 기준이며, 그 판 본문을 구하지 못하면 현행판으로 대신하지 않고 AS_OF_EDITION_UNAVAILABLE을 돌려줍니다.'},
       max_chars:{type:'number',description:'규정별 최대 반환 글자 수. 기본 12000, 최대 30000. 자연어 색인의 다중 미리보기는 최대 6000.',default:12000},
       include_history:{type:'boolean',description:'최근 개정 연혁 5건 포함 여부',default:false},

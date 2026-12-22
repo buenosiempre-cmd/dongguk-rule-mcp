@@ -1,7 +1,8 @@
 'use strict';
 
-const { expandAliases, middotVariants, normalizeMiddots, businessTerms, knownTerm, compoundParts, phraseConcepts, questionVerb, questionScope, labelsEnabled, containsTerm, isGeneralRole } = require('./aliases.js');
+const { expandAliases, middotVariants, normalizeMiddots, businessTerms, knownTerm, dictionaryVerb, compoundParts, phraseConcepts, questionVerb, questionScope, labelsEnabled, containsTerm, isGeneralRole } = require('./aliases.js');
 const { appendixHeading, extractAppendices, isBodyBoundary } = require('./appendices.js');
+const { readWord } = require('./question-words.js');
 
 function clampNumber(value, fallback, min, max) {
   const n = Number(value);
@@ -337,6 +338,8 @@ function clipPriorityArticles(clipped, maxChars, orderedIndexes, blocks, selecte
   return { text: pieces.join('\n\n') + LENGTH_NOTICE, truncated: true };
 }
 
+// An annex counts as evidence for the question when it is among this many best word matches.
+const ANNEX_POOL = 4;
 function extractRelevantBlocks(markdown, rawTerms, options = {}) {
   const maxBlocks = clampNumber(options.maxBlocks, 6, 1, 12);
   const maxChars = clampNumber(options.maxChars, 12000, 1000, 30000);
@@ -393,7 +396,8 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
       const context = index > 0 ? blocks[index - 1] : '';
       const heading = /^(?:#{1,6}[ \t]*)?(?:\*\*)?(제[ \t]*\d+[ \t]*조(?:[ \t]*의[ \t]*\d+)?)[ \t]*[(（]([^)）]+)[)）]/.exec(block);
       const article = heading?.[1].replace(/[ \t]/g, '');
-      const genericHeading = heading && /^(?:목적|정의|용어의정의)$/.test(heading[2].replace(/\s/g, ''));
+      // With `annex` the caller has already weighed definition articles against the others.
+      const genericHeading = heading && (options.annex ? /^목적$/ : /^(?:목적|정의|용어의정의)$/).test(heading[2].replace(/\s/g, ''));
       if (!outsideBody && !genericHeading && article && !bodyArticleHeads.has(article)) bodyArticleHeads.set(article, index);
       const priority = !outsideBody && !genericHeading && priorityOrder.includes(article) && !priorityAssigned.has(article);
       const result = scoreBlock(block, tokens, context) || (priority ? { score: 0, matched: [] } : null);
@@ -427,10 +431,19 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
     for (const index of articleContexts[item.index] || []) if (index !== item.index) priorityIndexes.add(index);
   }
   const selectedMatches = scored.filter(item => !priorityIndexes.has(item.index)).slice(0, maxBlocks);
+  let omittedAppendix = null;
   // Preserve previously selected annex evidence when a new priority article
   // would displace it. Replace a lower-ranked ordinary match, within the limit;
   // when priority articles fill every slot, the last of them gives way once.
-  if (scored[0]?.priority) {
+  if (options.annex) {
+    // Articles were chosen by the caller. The annex the words match best is evidence of another
+    // kind: it is added beside them, or left out, and never takes the place of one.
+    const isAnnex = item => !!appendixHeading(item.block.split('\n', 1)[0]);
+    for (let i = selectedMatches.length - 1; i >= 0; i--) if (isAnnex(selectedMatches[i])) selectedMatches.splice(i, 1);
+    const best = scored.filter(item => item.matched.length).sort((a, b) => b.score - a.score || a.index - b.index).slice(0, ANNEX_POOL).find(isAnnex);
+    if (best && options.annex === 'extra') selectedMatches.push(best);
+    else if (best) omittedAppendix = appendixHeading(best.block.split('\n', 1)[0]).key;
+  } else if (scored[0]?.priority) {
     const originalMatches = scored.filter(item => item.matched.length)
       .sort((a, b) => b.score - a.score || a.index - b.index).slice(0, maxBlocks);
     const isAnnex = item => !!appendixHeading(item.block.split('\n', 1)[0]);
@@ -446,17 +459,6 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
     }
     selectedMatches.sort((a, b) => a.priorityRank - b.priorityRank || b.score - a.score || a.index - b.index);
   }
-  // A weaker third candidate needs two distinct main articles before
-  // dropping a redundant match. Never drop ranked, annex or new term evidence.
-  const heads = new Set(bodyArticleHeads.values());
-  const ranked = new Set((options.rankedArticles || []).map(article => bodyArticleHeads.get(article)));
-  const [first, second, third] = selectedMatches;
-  const headOf = item => articleContexts[item.index]?.[0];
-  const brief = options.briefPreview && selectedMatches.length === 3 &&
-    selectedMatches.every(item => heads.has(headOf(item)) && !/^\|/m.test(item.block)) &&
-    headOf(first) !== headOf(second) && !third.priority && !ranked.has(headOf(third)) &&
-    third.matched.every(term => first.matched.includes(term) || second.matched.includes(term));
-  if (brief) selectedMatches.pop();
   const selectedIndexes = new Set(selectedMatches.map(x => x.index));
   for (const item of selectedMatches) {
     for (const index of articleContexts[item.index] || []) selectedIndexes.add(index);
@@ -535,7 +537,7 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
   }
   // A lower-ranked article can use spare space after the normal excerpt has
   // been picked. It must fit in full and cannot take a slot from an existing match.
-  let optionalSlots = brief ? 0 : maxBlocks - selectedMatches.length;
+  let optionalSlots = maxBlocks - selectedMatches.length;
   for (const article of options.optionalArticles || []) {
     if (optionalSlots <= 0 || selected.length >= maxChars) break;
     const index = bodyArticleHeads.get(article);
@@ -546,36 +548,6 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
     selected += '\n\n' + addition;
     for (const i of extra) { selectedIndexes.add(i); orderedIndexes.push(i); }
     optionalSlots--;
-  }
-  // A third match may share an article with another match. Spend at
-  // most one spare slot on the next distinct main article, never a fragment
-  // of a table, a supplement, or a higher-priority item already included.
-  if (options.leadPreview && !wholeBody &&
-      selectedMatches.length + included.length < 6 && selected.length < maxChars) {
-    const fourth = [...new Set(options.priorityArticles || [])][maxBlocks];
-    const priority = bodyArticleHeads.get(fourth);
-    const next = priority !== undefined && !selectedIndexes.has(priority)
-      ? { index: priority, matched: [] }
-      : scored.find(({index}) => {
-          const head = articleContexts[index]?.[0];
-          return heads.has(head) && !selectedIndexes.has(head);
-        });
-    if (next) {
-      const context = (articleContexts[next.index] || [next.index]).filter(i => !selectedIndexes.has(i));
-      const addition = context.map(i => blocks[i]).join('\n\n');
-      const length = selected.length + 2 + addition.length;
-      // Require independent ranking support or a keyword search. For
-      // long excerpts, prefer missing articles to incidental word matches.
-      const short = length <= options.wholeBodyChars;
-      const missing = orderedIndexes.filter(i => heads.has(i)).length < maxBlocks;
-      const corroborated = ranked.has(headOf(next)) && (missing || short);
-      const keyed = options.additionalArticles && (missing || short || next.matched.length >= 2);
-      if (length <= maxChars && (priority === next.index || keyed || corroborated)) {
-        selected += '\n\n' + addition;
-        for (const i of context) { selectedIndexes.add(i); orderedIndexes.push(i); }
-        selectedMatches.push(next);
-      }
-    }
   }
   const matchedTerms = [...new Set(
     selectedMatches.flatMap(x => x.matched)
@@ -595,6 +567,7 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
     blockCount: orderedIndexes.length,
     missingAppendices,
     ...(wholeBody ? { wholeBody: true } : {}),
+    ...(omittedAppendix ? { omittedAppendix } : {}),
     ...(included.length || omitted.length ? { additionalArticles: { included, omitted } } : {}),
   };
 }
@@ -642,8 +615,12 @@ const DAY_WORD = new RegExp(`^(${[...DAY_NUMBERS, '보름'].join('|')})(?:간|�
 // One-syllable nouns that carry the topic of a question ("책 연체", "상 받을 때").
 const ONE_SYLLABLE_NOUNS = new Set(['책', '상', '돈']);
 // A counter with its particle ("시부터야", "년이", "명까지") is not a topic word.
+// What follows a noun when the noun was read out of a verb or a copula rather than a particle.
+const LIGHT_ENDING = /^(?:하|되|시키|당하|한|된|할|될|해|돼|했|됐|받|이|인|입|였|라)/;
 const COUNTER_REMNANT = /^(?:시|분|일|년|월|주|번|회|명|개|살|점|원|배)(?:부터|까지|동안|이나|씩|마다|이내|안에|에)?(?:이|야|이야|이에요|예요|인가요|이죠|인지)?$/;
-function contentToken(raw, normalization = {}) {
+// `evidence` (see question-words.js) is what the loaded rule book says about a form. Without it the
+// word is cut by its written ending alone.
+function contentToken(raw, normalization = {}, evidence = null) {
   let token = String(raw || '').trim();
   if (!token || /^제?\d+조?$/.test(token) || QUESTION_STOPWORDS.has(token)) return null;
   const days = DAY_WORD.exec(token)?.[1];
@@ -651,6 +628,18 @@ function contentToken(raw, normalization = {}) {
   const bare = token.replace(/(?:은|는|이|을|를|도)$/, '');
   if (ONE_SYLLABLE_NOUNS.has(bare) && token.length <= 2) return bare;
   if (knownTerm(token)) return token;
+  const reading = evidence && !dictionaryVerb(token) ? readWord(token, evidence) : null;
+  if (reading?.predicate === 'certain') return null;
+  if (reading?.predicate) Object.assign(normalization, { weak: true, noRewrite: true, noPair: true });
+  if (reading?.noun) {
+    const noun = reading.noun;
+    if (QUESTION_STOPWORDS.has(noun) || COUNTER_REMNANT.test(noun)) return null;
+    // The word ended a clause; its noun is not the first half of a compound with the next one.
+    if (LIGHT_ENDING.test(token.slice(noun.length))) normalization.noPair = true;
+    if (/^(?:이|인|입)/.test(token.slice(noun.length)) && isGeneralRole(noun)) normalization.contextRole = true;
+    if (reading.plural) normalization.from = token;
+    return noun;
+  }
   // A newly recovered noun is useful on its own, but the copula marks a
   // clause boundary. A broad role before it describes who is asking.
   if (token.endsWith('인데')) {
@@ -708,13 +697,13 @@ function queryContentTokens(value, maxTokens = 4) {
 // Search concepts of a question: each content word with the rule vocabulary
 // that may stand for it, plus adjacent words joined the way rules write them
 // ("이중 수혜" → 이중수혜, "예산 전용" → 예산전용).
-function queryConcepts(value, maxConcepts = 6) {
+function queryConcepts(value, maxConcepts = 6, evidence = null) {
   const ordered = [], details = new Map();
   const rawWords = String(value || '').split(QUESTION_WORD_SEPARATOR);
   for (const [index, raw] of rawWords.entries()) {
     const context = questionVerb(raw, rawWords[index - 1] || '');
     const normalization = {};
-    const token = context?.term || contentToken(raw, normalization);
+    const token = context?.term || contentToken(raw, normalization, evidence);
     // "월급날" asks about two things, 보수 and its 지급일; each is its own concept.
     for (const part of token ? compoundParts(token) : []) {
       const derived = part !== token || !!context?.term;
@@ -737,8 +726,8 @@ function queryConcepts(value, maxConcepts = 6) {
   const tokens = ordered.filter(token => kept.has(token));
   const concepts = tokens.map(term => ({ term, alternatives: businessTerms(term), ...details.get(term) }));
   // "없을 때" → 부재: a phrase adds the rule word as a concept of its own, not joined with its neighbours.
-  for (const { term, inferred } of phraseConcepts(value, { withInference: true })) {
-    if (!tokens.includes(term)) concepts.push({ term, alternatives: businessTerms(term), derived: true, ...(inferred ? { weak: true, noRewrite: true } : {}) });
+  for (const term of phraseConcepts(value)) {
+    if (!tokens.includes(term)) concepts.push({ term, alternatives: businessTerms(term), derived: true });
   }
   const canJoin = term => !details.get(term).weak && !details.get(term).noPair && !term.includes(' ');
   for (let i = 0; i + 1 < tokens.length; i++) {

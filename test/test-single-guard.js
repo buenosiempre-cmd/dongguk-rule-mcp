@@ -142,11 +142,12 @@ async function main() {
     const reached = await view('계측기 점검 주기 망가지면');
     check('의미 조건 전제: 낱말 1위는 의미 1위가 아니고, 다른 후보의 가산 뒤 점수가 그 낱말 점수에 닿음', reached.leader.semanticRuleRank !== 1 && reached.other.semanticRuleRank === 1
       && reached.leader.wordScore >= reached.other.wordScore * 1.3 && reached.other.score >= reached.leader.wordScore);
-    check('의미 조건: 그때는 한 규정으로 확정하지 않고 두 규정을 함께 보여 줌', reached.data.search.semantic === true && reached.data.search.selection === 'multiple_candidates' && reached.data.rules.map(rule => rule.lawId).join() === '8,9');
-    check('의미 조건: 후보로 바뀌어도 낱말 1위 규정의 맞는 조문은 발췌에 남음', reached.data.rules[0].excerpt.text.includes('제2조(점검 주기)'));
+    check('의미 조건: 그때는 한 규정으로 확정하지 않고 두 규정을 함께 보여 줌', reached.data.search.semantic === true && reached.data.search.selection === 'multiple_candidates' && reached.data.rules.map(rule => rule.lawId).sort().join() === '8,9');
+    check('의미 조건: 후보로 바뀌어도 낱말 1위 규정의 맞는 조문은 발췌에 남음', reached.data.rules.find(rule => rule.lawId === 8).excerpt.text.includes('제2조(점검 주기)'));
     const above = await view('계측기 점검 주기 분기 망가지면');
     check('의미 조건 전제: 낱말 점수가 다른 후보의 가산 뒤 점수보다 높음', above.leader.semanticRuleRank !== 1 && above.other.semanticRuleRank === 1 && above.leader.wordScore > above.other.score);
-    check('의미 조건: 낱말 점수가 가산 뒤 점수보다 높으면 의미 1위가 아니어도 확정', above.data.search.selection === 'single_candidate' && above.data.rules[0].lawId === 8);
+    check('의미 조건: 낱말로 앞서도 다른 후보의 결합 점수가 1위의 40% 이상이면 둘 다 보여 줌', above.other.score >= above.leader.score * 0.4
+      && above.data.search.selection === 'multiple_candidates' && above.data.rules.map(rule => rule.lawId).join() === '8,9');
     const closest = await call({ query: '계측기 수리 신청 망가지면' });
     check('의미 조건: 낱말 1위가 의미 1위이기도 하면 확정', closest.search.semantic === true && closest.search.selection === 'single_candidate' && closest.rules[0].lawId === 9);
   } finally {

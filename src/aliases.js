@@ -1,7 +1,7 @@
 'use strict';
 
 const fs = require('fs');
-const { data: ontologyData } = require('./ontology');
+const { data: ontologyData, withoutExcludedPlaces } = require('./ontology');
 
 // 가운뎃점 계열 5종 흡수 (korean-law-mcp v4.9 교훈: 공식 표기 ㆍ(U+318D) vs 실무 표기 ·(U+00B7))
 const MIDDOT_CLASS = '[·ㆍ‧•・]';
@@ -137,6 +137,7 @@ function compoundParts(term) { return COMPOUND_WORDS.get(term) || [term]; }
 // The rule word is searched as an extra concept of the question.
 const PHRASE_CONCEPTS = [
   [/없을\s*때|자리에\s*없|자리를?\s*비우|부재\s*중/, '부재'],
+  [/자리가\s*비|일을\s*못\s*하게/, '유고'],
   [/못\s*채우|못\s*채운|안\s*채우|다\s*못\s*하/, '미달'],
   [/다시\s*(?:입학|들어오)/, '재입학'], [/다시\s*(?:수강|듣)/, '재수강'], [/다시\s*(?:임용|계약|뽑)/, '재임용'],
   [/안\s*내면|못\s*내면|밀리면/, '미납'],
@@ -166,62 +167,14 @@ const PHRASE_CONCEPTS = [
   [/개인\s*(?:용무|용도|적으로|일로|볼일)|사적으로|집에\s*가져/, '사적'],
   [/(?:한\s*곳|한\s*군데|하나|한\s*명).{0,3}(?:만|밖에).{0,10}(?:들어오|참여|응찰|입찰)/, '재입찰'],
   [/(?:서류|계약서|영수증|증빙).{0,6}없이/, '생략'],
+  // "한 번에" is also a count ("한 번에 몇 명"); with paying or receiving it means all at once.
+  [/한\s*번에\s*(?:다\s*)?(?:주|줘|줄|받|내|낼|지급|납부)/, '한꺼번에'],
+  [/(?:밖|외부|남|다른\s*사람|제삼자|제3자)(?:에게|한테|에|으로)\s*(?:알려|알리|말해|말하|퍼뜨|흘리|흘려)/, '누설'],
+  [/세상을\s*(?:떠|뜨|떴)/, '사망'],
 ];
-// Additional meaning inferred from a phrase carries less weight than a topic
-// the question names. The concept groups supply the regulation vocabulary.
-const INFERRED_PHRASES = [
-  [/(?:^|[^가-힣])한\s*번에(?![가-힣])/, '한꺼번에'],
-  [/(?:나눠서|나누어)\s*(?:내|낼|납부)/, '나눠서 내다'],
-  [/(?<!\d)1\s*년에\s*몇\s*(?:번|회)|연간\s*몇\s*(?:번|회)/, '1년에 몇 번'],
-  [/얼마나\s*자주/, '얼마나 자주'],
-  [/얼마나\s*오래.{0,12}(?:머물|머무|있을|살|지낼)|(?:머물|머무|있을|지낼).{0,12}얼마나\s*오래|(?:며칠|얼마나)\s*(?:있을|머물|머무|지낼)\s*수/, '얼마나 오래'],
-  [/대신\s*(?:맡|할|수행)|업무를?\s*대신/, '대신 맡다'],
-  [/비밀로\s*(?:해|하|유지|지켜)/, '비밀로 해 달라'],
-  [/(?:다른|타)\s*부서(?:에|에게|가)\s*(?:줘|주|보내|넘겨|전달|봐|볼)/, '다른 부서에 주다'],
-  [/(?:두|2개)\s*(?:학과|부서|기관)에\s*(?:같이|동시에|함께)\s*소속/, '두 곳에 소속되다'],
-  [/돌려\s*달라/, '돌려달라'],
-  [/발령/, '임용 발령'],
-];
-// Keep inference local to a clause. The same verb can concern money or
-// a document, an office or a seat, a research contract or a service order.
-function inferContext(clause, terms) {
-  if (/(?:몇\s*(?:살|세)(?:까지|부터|가\s*되어)|나이\s*(?:상한|하한|제한)|연령\s*제한)/.test(clause))
-    terms.add('몇 살까지');
-
-  const proxy = /(?:가족|배우자|자녀|부모|친족)(?:이|가|은|는|도)?\s*(?:대신|대리)/.test(clause);
-  if (proxy) {
-    const bereavement = /사망|유족|돌아가|별세/.test(clause);
-    const receipt = /대신\s*(?:받|수령)/.test(clause) && !/도서|서류|증명|학생증|택배|우편|물품/.test(clause);
-    terms.add(bereavement || receipt ? '가족이 대신' : '대리인');
-  }
-
-  if (/(?:위원장|총장|원장|부장|팀장|학장|의장|책임자|담당자|직책|직위|보직|임원|대표)(?:이|가|의|은|는)?\s*(?:자리(?:가|는)?\s*)?(?:비(?:면|었|어)|공석|궐위|부재)/.test(clause))
-    terms.add('자리가 비다');
-
-  const outside = /(?:외부|밖|타\s*기관|다른\s*기관|제삼자|제3자)(?:에(?:게)?|로|으로)/;
-  if (outside.test(clause)) {
-    if (/(?:알려|알리|말해|말하|전달|공유|누설)/.test(clause) &&
-        !/공개\s*(?:모집|채용|행사)|공고|보도\s*자료|홍보|소식|공지|뉴스|안내문/.test(clause))
-      terms.add('외부에 알리다');
-    if (/(?:연구|과제)(?:를|는|의\s*일부를)?\s*(?:외부|타\s*기관|다른\s*기관)(?:에|으로)\s*(?:맡|위탁)|(?:(?:맡기|위탁하)(?:는|거나|면|고)|맡긴|위탁한)\s*(?:연구(?!실|원|비|소|자)|과제)/.test(clause))
-      terms.add('외부에 맡기는 연구');
-  }
-
-  if (/(?:바로|즉시|곧바로|곧장)\s*(?:받(?:나|을|아|는)|주(?:나|는|어)|지급|수령)/.test(clause) &&
-      (/급여|대금|수당|지원금|보상|장학금|환급|여비|비용|지급|입금|돈|보수|상금/.test(clause) ||
-       /^(?:바로|즉시|곧바로|곧장)\s*(?:받|주|수령)/.test(clause.trim())))
-    terms.add('바로 받다');
-}
-function phraseConcepts(query, { withInference = false } = {}) {
-  const text = String(query || '');
-  const labels = labelsEnabled();
-  const existing = PHRASE_CONCEPTS.filter(([pattern, , only]) => (only === undefined || only === labels) && pattern.test(text)).map(([, term]) => ({ term }));
-  const inferred = INFERRED_PHRASES.filter(([pattern]) => pattern.test(text)).map(([, term]) => ({ term, inferred: true }));
-  const contextual = new Set();
-  for (const clause of text.split(/[.!?。！？;\n]/)) inferContext(clause, contextual);
-  for (const term of contextual) inferred.push({ term, inferred: true });
-  const concepts = [...existing, ...inferred];
-  return withInference ? concepts : concepts.map(({ term }) => term);
+function phraseConcepts(query) {
+  const text = String(query || ''), labels = labelsEnabled();
+  return PHRASE_CONCEPTS.filter(([pattern, , only]) => (only === undefined || only === labels) && pattern.test(text)).map(([, term]) => term);
 }
 
 // The immediately preceding object, destination or subject resolves common
@@ -249,6 +202,7 @@ function questionVerb(raw, previous) {
       && /(?:장갑|신발|안전화|운동화|모자|안전모|헬멧|마스크|보호구)(?:을|를)?$/.test(previous)) return use('착용');
   if (/^돌아가(?:시|셨)/.test(raw) && !/(?:에|으로|로)$/.test(previous)) return use('사망');
   if (/^돌려(?:받|주|줘|줄)/.test(raw)) return use('돌려받');
+  if (/^돌려(?:$|달|내|낼|놓)/.test(raw)) return use('돌려내');
   return null;
 }
 // Verbs people use where a rule has a noun ("잃어버렸는데" → 분실, "물어내야" → 변상).
@@ -256,16 +210,16 @@ function questionVerb(raw, previous) {
 const VERB_STEMS = [
   [/^잃어버/, '잃어버리'], [/^고장(?:난|나|났)/, '고장'], [/^출장(?:가|갈|갔|간)/, '출장'],
   [/^(?:기증|기부|증정)(?:받|한|하|된|되)/, '기증'], [/^(?:발주|주문|구입)(?:해|한|하|할|했)/, '발주'],
-  [/^물어(?:내|주|줘|줄)/, '물어내'], [/^빌(?:리|려|릴|린)/, '빌리'], [/^돌려(?:받|주|줘|줄)/, '돌려받'],
+  [/^물어(?:내|주|줘|줄)/, '물어내'], [/^빌(?:리|려|릴|린)/, '빌리'], [/^돌려(?:받|주|줘|줄)/, '돌려받'], [/^돌려(?:$|달|내|낼|놓)/, '돌려내'],
   [/^끊(?:기|겨|긴|길)/, '끊기'], [/^끊(?:을|어|으|고|는)/, '끊'],
   [/^망가(?:뜨리|뜨려|뜨린|트리|트려|지|졌)/, '망가뜨리'], [/^부(?:수|숴|쉈|순|술)/, '부수'], [/^깨(?:뜨리|뜨려|뜨린|트리|졌)/, '깨뜨리'],
   [/^끝(?:나|났|난|날)/, '끝나'], [/^쓰(?:려|고|면|는|던)|^써(?:도|서|야)?$|^쓸$|^쓴$/, '쓰'],
-  [/^적(?:어|을|는|으)/, '적'], [/^키(?:우|워|울|운)/, '키우'], [/^맺(?:어|으|을|는|은)/, '맺'], [/^책임(?:져|지|질|진)/, '책임지'], [/^아(?:끼|껴|낄|낀)/, '아끼'], [/^미(?:루|뤄|룰|룬)/, '미루'], [/^옮(?:기|겨|길|긴)/, '옮기'],
+  [/^적(?:어|을|는|으)/, '적'], [/^키(?:우|워|울|운)/, '키우'], [/^맺(?:어|으|을|는|은)/, '맺'], [/^책임(?:져|지|질|진)/, '책임지'], [/^아(?:끼|껴|낄|낀)/, '아끼'], [/^미(?:루|뤄|룰|룬)/, '미루'], [/^맡(?:기|겨|길|긴)/, '맡기'], [/^(?!나눠서$|나누어$)나(?:누|눠|눌|눈)/, '나누'], [/^옮(?:기|겨|길|긴)/, '옮기'],
   [/^바(?:꾸|꿔|꿀|꾼)/, '바꾸'], [/^늦(?:어|으|게|은|을)/, '늦'], [/^빠(?:지|져|질|진)/, '빠지'],
   [/^그만(?:두|둬|둘|둔)/, '그만두'], [/^다(?:치|쳐|쳤|칠)/, '다치'], [/^뽑(?:아|을|는|으|힌|히)/, '뽑'],
   [/^깎(?:이|아|여|을|는)/, '깎'], [/^내(?:야|면|는)$/, '내야'], [/^낳(?:으|아|은|을|는)/, '출산'],
   [/^팔(?:아|면|고|려|지|았)/, '팔'], [/^쓸모없/, '쓸모없'], [/^버(?:리|려|릴|린)/, '버리'],
-  [/^아(?:파(?:서|요|도|야)?$|프(?:면|다|고|니|지)|픈|플)/, '아프'], [/^나가/, '나가'], [/^들어가/, '들어가'], [/^쉬(?:는|고|려|면|어|었)|^쉴/, '쉬'],
+  [/^아(?:파(?:서|요|도|야)?$|프(?:면|다|고|니|지)|픈|플)/, '아프'], [/^나가/, '나가'], [/^들어(?:가|갈|간|갔)/, '들어가'], [/^쉬(?:는|고|려|면|어|었)|^쉴/, '쉬'],
   [/^보(?:내|낼|낸)/, '보내'], [/^찍(?:어|으|는|을|고)/, '찍'], [/^걷(?:어|으|는|을|고)/, '걷'], [/^짜(?:야|는|면|고)?$/, '짜'],
   [/^넘(?:으|는|어|게|겨|긴|길|을)/, '넘'], [/^모자라/, '모자라'], [/^겹(?:치|쳐|칠|친)/, '겹치'],
   [/^잘못/, '잘못'], [/^틀(?:리|려|릴|린)/, '틀리'], [/^속(?:이|여|일|인)/, '속이'], [/^어(?:기|겨|길|긴)/, '어기'],
@@ -314,6 +268,8 @@ function businessTerms(term, { verbs = true } = {}) {
   const stem = (verbs && VERB_STEMS.find(([pattern]) => pattern.test(term))?.[1]) || term;
   return [...new Set([term, stem, ...ruleTermsOf(stem), ...suffixVariants(stem)])];
 }
+// A verb the dictionary maps to rule vocabulary ("잃어버렸는데" → 분실), whatever its ending.
+const dictionaryVerb = term => VERB_STEMS.some(([pattern]) => pattern.test(term));
 // A word the dictionary knows as written ("출산휴가", "회계연도") keeps its last syllable.
 const knownTerm = term => RULE_VOCABULARY.has(term) || (labelsEnabled() && LABEL_VOCABULARY.has(term)) || COMPOUND_WORDS.has(term);
 // Comparison topics are rule names; only name-level synonyms are expanded there.
@@ -368,7 +324,7 @@ const asksIntent = query => questionIntents().some(intent => intent.ask.test(Str
 // ── 규정의 적용 범위 ────────────────────────────────────────────
 const SCOPE_PATTERNS = ontologyData.scopes.filter(x => x.legacy !== false).map(x => [x.id,new RegExp(x.ask,x.flags)]);
 function questionScope(query) {
-  const text = String(query || '').replace(/\s+/g, '');
+  const text = withoutExcludedPlaces(String(query || '')).text.replace(/\s+/g, '');
   return Object.fromEntries(SCOPE_PATTERNS.map(([key,pattern]) => [key,pattern.test(text)]));
 }
 // ── 질문의 주체 ────────────────────────────────────────────────
@@ -457,7 +413,7 @@ function generalRuleWeight(title, query, hasGeneralEdition = false, { code = '',
 
 module.exports = {
   labelsEnabled, isScopeWord, CAMPUS_WORD, SCOPE_WORD, BODY_SUFFIX,
-  RULE_VOCABULARY, CONCEPT_GROUPS, questionSubject, subjectWeight, isGeneralRole, businessTerms, knownTerm, containsTerm, compoundParts, phraseConcepts, questionVerb, comparisonTerms, headingCueStrength, asksIntent, questionScope, ruleScopeClass, ruleSubject, generalRuleWeight,
+  RULE_VOCABULARY, CONCEPT_GROUPS, questionSubject, subjectWeight, isGeneralRole, businessTerms, knownTerm, dictionaryVerb, containsTerm, compoundParts, phraseConcepts, questionVerb, comparisonTerms, headingCueStrength, asksIntent, questionScope, ruleScopeClass, ruleSubject, generalRuleWeight,
   BUILTIN_ALIASES,
   aliasTable,
   resetAliasCacheForTest,
