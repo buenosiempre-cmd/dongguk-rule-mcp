@@ -924,7 +924,8 @@ function rankIndexHits(found,{top,campus,scopeQuery}){
   // candidate list instead of loading another body. Do not suppress a title
   // anchor, scope warning or a rival supported by the literal question.
   const third=hits[2];
-  const brief=third&&clearScope&&!third.scopeAmbiguous&&!third.scopeFirstArticle&&
+  // The legacy opt-out keeps its original preview pool.
+  const brief=method!=='legacy'&&third&&clearScope&&!third.scopeAmbiguous&&!third.scopeFirstArticle&&
     !anchored.includes(third)&&third.score<first.score;
   const compact=brief&&!asked.length&&!placeRequest(scopeQuery,campus).institutions.length&&
     third.score*1.3<first.score&&(third.score*1.3<second.score||(wordLead&&third.score*2<first.score))&&
@@ -1125,7 +1126,7 @@ async function hLookup(rawKeyword, {
   autoTerms=!validStr(terms),
   scopeQuery=rawKeyword,
   campus='all',
-  maxRules=1,
+  maxRules,
   maxSections,
   maxChars=12000,
   includeHistory=false,
@@ -1142,6 +1143,7 @@ async function hLookup(rawKeyword, {
   let keyword = validStr(rawKeyword) || (explicitLawId ? `LAW_ID ${explicitLawId}` : null);
   const keywordPhrases=parseKeywords(keywords);
   if(!keyword) return failure('INVALID_ARGUMENT', '규정명 또는 질문(rule_keyword 또는 query)을 입력해주세요. 예: "여비규정", "대전 출장 여비규정의 일비와 숙박비"');
+  const rulesSpecified=maxRules!==undefined;
   maxRules=clampNumber(maxRules,1,1,3);
   const sectionsSpecified=maxSections!==undefined;
   maxSections=clampNumber(maxSections,4,1,12);
@@ -1265,7 +1267,7 @@ async function hLookup(rawKeyword, {
   }
   const flexiblePreview=expandPreview&&autoTerms&&!sectionsSpecified&&!asOf&&
     !articleSelectors(scopeQuery).length&&!appendixSelectors(scopeQuery).length;
-  const previewCount=result.compact&&flexiblePreview?2:INDEX_PREVIEW_RULES;
+  const previewCount=result.compact&&flexiblePreview&&!rulesSpecified?2:INDEX_PREVIEW_RULES;
   const hits=(selection.status==='unique'?[selection.hit]:indexMode?result.hits:rankRuleHits(result.hits,keyword)).slice(0,expandPreview?previewCount:maxRules);
   if(indexMode&&result.keywordInfo?.questionRuleKept&&!hits.some(hit=>hit.lawId===result.keywordInfo.questionRuleKept)) result.keywordInfo.questionRuleKept=null;
   const indexMulti=indexMode&&hits.length>1;
@@ -1405,7 +1407,7 @@ async function hLookup(rawKeyword, {
       // The first preview may recover one complete article after all
       // requested and independently selected evidence has been preserved.
       leadPreview:flexiblePreview&&indexMulti&&i===0&&noSelectors&&hit.historyId===historyId,
-      briefPreview:flexiblePreview&&i===2&&result.brief&&noSelectors&&hit.historyId===historyId,
+      briefPreview:flexiblePreview&&!rulesSpecified&&i===2&&result.brief&&noSelectors&&hit.historyId===historyId,
       rankedArticles:hit.rankedArticles,
       maxBlocks:primarySections,maxChars,...(indexMode||focus?{order:'relevance'}:{}),
       ...(recoverQuestion&&canAddQuestionEvidence(hit,focusQuestion)&&(focus?focus.indexedHistoryId:hit.historyId)===historyId?{additionalArticles:focus?.recoveryArticles||hit.recoveryArticles,additionalSlots:maxSections-primarySections,additionalTerms:queryContentTokens(focusQuestion,20).filter(term=>!SCOPE_WORD.test(term)&&!placeOf(term).campus.length)}:{}),
