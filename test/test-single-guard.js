@@ -39,6 +39,9 @@ const RULES = [
   { title: '자료 보관 안내', text: '### 제2조(보관)\n반출증 사본을 함께 보관한다.' },
   { title: 'WISE캠퍼스 계측창고 지침', text: '### 제2조(열쇠 대여)\n계측창고 열쇠 대여는 담당자가 승인한다.' },
   { title: '공용 보관실 안내', text: '### 제2조(확인)\n계측창고 출입을 확인한다.' },
+  ...['항로 심사 지침', '항로 심사 세칙'].map(title => ({
+    title, text: [1, 2, 3, 4].map(i => '### 제' + i + '조(항로 심사)\n항로 심사 ' + '가'.repeat(620)).join('\n\n'),
+  })),
 ];
 const CATALOG = RULES.map((rule, i) => ({ lawId: i + 1, historyId: 10 * (i + 1), title: rule.title, code: `3-1-${i + 1}`, revisedAt: '2026.01.01' }));
 const dir = path.join(root, 'dongguk-rule-mcp', 'v2', 'public');
@@ -103,6 +106,13 @@ async function main() {
     check('옛 색인: 조회한 최신 개정본의 제1조가 물은 캠퍼스를 적으면 안내를 붙이지 않음', staleRule.historyId === 61 && !('scopeFirstArticle' in staleRule) && !stale.text.includes('적용 범위 확인') && stale.text.includes('WISE캠퍼스(이하'));
     const staleOther = await full({ query: '서울캠퍼스 표본실 열람 예약' });
     check('옛 색인: 색인에는 없던 불일치도 조회한 원문에 있을 때만 알림(색인이 고르지 않은 안내는 만들지 않음)', staleOther.data.rules.find(rule => rule.lawId === 6).historyId === 61 && !staleOther.text.includes('적용 범위 확인: 이 규정 제1조는 서울캠퍼스'));
+
+    const request = { query: '항로 심사', keywords: '항로, 심사' };
+    const automatic = await call(request);
+    const limited = await call({ ...request, max_sections: 3 });
+    const counts = data => data.rules.map(r => (r.excerpt.text.match(/### 제\d+조/g) || []).length).join();
+    check('같은 근거의 두 후보 중 첫 후보에만 네 번째 조문을 복구', counts(automatic) === '4,3');
+    check('직접 명시한 발췌 상한을 유지', counts(limited) === '3,3');
 
     const alternate = await call({ query: '반출증 사본을 바꾸면 어떻게 하나요' });
     check('확장어는 후보 순위에 쓰되 같은 직접 근거를 가진 후보를 제외하지 않음',

@@ -174,25 +174,52 @@ const INFERRED_PHRASES = [
   [/(?:나눠서|나누어)\s*(?:내|낼|납부)/, '나눠서 내다'],
   [/(?<!\d)1\s*년에\s*몇\s*(?:번|회)|연간\s*몇\s*(?:번|회)/, '1년에 몇 번'],
   [/얼마나\s*자주/, '얼마나 자주'],
-  [/몇\s*(?:살|세)(?:까지|부터)/, '몇 살까지'],
   [/얼마나\s*오래.{0,12}(?:머물|머무|있을|살|지낼)|(?:머물|머무|있을|지낼).{0,12}얼마나\s*오래|(?:며칠|얼마나)\s*(?:있을|머물|머무|지낼)\s*수/, '얼마나 오래'],
-  [/가족(?:이|은|도)?\s*대신/, '가족이 대신'],
   [/대신\s*(?:맡|할|수행)|업무를?\s*대신/, '대신 맡다'],
-  [/자리(?:가|는)?\s*비(?:면|었|어\s*있)/, '자리가 비다'],
-  [/(?:밖|외부)에\s*(?:알려|알리|말해|말하)|외부로\s*(?:알려|알리|말해)/, '외부에 알리다'],
   [/비밀로\s*(?:해|하|유지|지켜)/, '비밀로 해 달라'],
   [/(?:다른|타)\s*부서(?:에|에게|가)\s*(?:줘|주|보내|넘겨|전달|봐|볼)/, '다른 부서에 주다'],
-  [/외부에\s*맡기(?:는|거나|면|고)\s*연구|연구(?:를|는)?\s*외부에\s*맡/, '외부에 맡기는 연구'],
   [/(?:두|2개)\s*(?:학과|부서|기관)에\s*(?:같이|동시에|함께)\s*소속/, '두 곳에 소속되다'],
   [/돌려\s*달라/, '돌려달라'],
   [/발령/, '임용 발령'],
-  [/바로\s*(?:받(?:나|나요|을\s*수)|주(?:나|나요|는지)|지급)/, '바로 받다'],
 ];
+// Keep inference local to a clause. The same verb can concern money or
+// a document, an office or a seat, a research contract or a service order.
+function inferContext(clause, terms) {
+  if (/(?:몇\s*(?:살|세)(?:까지|부터|가\s*되어)|나이\s*(?:상한|하한|제한)|연령\s*제한)/.test(clause))
+    terms.add('몇 살까지');
+
+  const proxy = /(?:가족|배우자|자녀|부모|친족)(?:이|가|은|는|도)?\s*(?:대신|대리)/.test(clause);
+  if (proxy) {
+    const bereavement = /사망|유족|돌아가|별세/.test(clause);
+    const receipt = /대신\s*(?:받|수령)/.test(clause) && !/도서|서류|증명|학생증|택배|우편|물품/.test(clause);
+    terms.add(bereavement || receipt ? '가족이 대신' : '대리인');
+  }
+
+  if (/(?:위원장|총장|원장|부장|팀장|학장|의장|책임자|담당자|직책|직위|보직|임원|대표)(?:이|가|의|은|는)?\s*(?:자리(?:가|는)?\s*)?(?:비(?:면|었|어)|공석|궐위|부재)/.test(clause))
+    terms.add('자리가 비다');
+
+  const outside = /(?:외부|밖|타\s*기관|다른\s*기관|제삼자|제3자)(?:에(?:게)?|로|으로)/;
+  if (outside.test(clause)) {
+    if (/(?:알려|알리|말해|말하|전달|공유|누설)/.test(clause) &&
+        !/공개\s*(?:모집|채용|행사)|공고|보도\s*자료|홍보|소식|공지|뉴스|안내문/.test(clause))
+      terms.add('외부에 알리다');
+    if (/(?:연구|과제)(?:를|는|의\s*일부를)?\s*(?:외부|타\s*기관|다른\s*기관)(?:에|으로)\s*(?:맡|위탁)|(?:(?:맡기|위탁하)(?:는|거나|면|고)|맡긴|위탁한)\s*(?:연구(?!실|원|비|소|자)|과제)/.test(clause))
+      terms.add('외부에 맡기는 연구');
+  }
+
+  if (/(?:바로|즉시|곧바로|곧장)\s*(?:받(?:나|을|아|는)|주(?:나|는|어)|지급|수령)/.test(clause) &&
+      (/급여|대금|수당|지원금|보상|장학금|환급|여비|비용|지급|입금|돈|보수|상금/.test(clause) ||
+       /^(?:바로|즉시|곧바로|곧장)\s*(?:받|주|수령)/.test(clause.trim())))
+    terms.add('바로 받다');
+}
 function phraseConcepts(query, { withInference = false } = {}) {
   const text = String(query || '');
   const labels = labelsEnabled();
   const existing = PHRASE_CONCEPTS.filter(([pattern, , only]) => (only === undefined || only === labels) && pattern.test(text)).map(([, term]) => ({ term }));
   const inferred = INFERRED_PHRASES.filter(([pattern]) => pattern.test(text)).map(([, term]) => ({ term, inferred: true }));
+  const contextual = new Set();
+  for (const clause of text.split(/[.!?。！？;\n]/)) inferContext(clause, contextual);
+  for (const term of contextual) inferred.push({ term, inferred: true });
   const concepts = [...existing, ...inferred];
   return withInference ? concepts : concepts.map(({ term }) => term);
 }
@@ -370,7 +397,7 @@ function subjectWeight(title, subject) {
 
 const compactText = value => String(value || '').replace(/\s+/g, '');
 const EDITION_PREFIX = /^(?:WISE캠퍼스산학협력단|WISE캠퍼스|의학계열|산학협력단|동국대학교)/;
-const TITLE_TAIL = /(?:에관한|의)?(?:설치·운영|설치및운영|관리운영|관리및운영|운영|관리)?(?:에관한)?(?:규정|내규|시행세칙|운영세칙|세칙|회칙|규약|수칙|지침)$/;
+const TITLE_TAIL = /(?:에관한|의)?(?:설치(?:·|및)?운영|관리운영|관리및운영|운영|관리)?(?:에관한)?(?:규정|내규|시행세칙|운영세칙|세칙|회칙|규약|수칙|지침)$/;
 // "금장생활관규정" → 금장생활관, "등록금심의위원회규정" → 등록금심의위원회.
 function ruleSubject(title) {
   return compactText(title).replace(/\(학생자치기구\)/, '').replace(EDITION_PREFIX, '').replace(TITLE_TAIL, '');

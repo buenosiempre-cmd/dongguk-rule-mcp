@@ -291,4 +291,76 @@ check('캠퍼스 일치보다 질문 주제어 일치를 앞세움', () => {
   assert.equal(search('WISE캠퍼스 반출', place, topic).hits[0].lawId, 2);
   assert.deepEqual(search('WISE캠퍼스', place, topic).hits.map(hit => hit.lawId), [1]);
 });
+const { phraseConcepts, ruleSubject } = require('../src/aliases');
+const inferred = text => phraseConcepts(text, { withInference: true })
+  .filter(x => x.inferred).map(x => x.term);
+for (const [concept, positive, negative] of [
+  ['몇 살까지', '입학 나이 하한이 있나요', '세금을 몇 번에 내나요'],
+  ['가족이 대신', '사망한 뒤 배우자가 대리 수령하나요', '가족이 대신 도서를 받나요'],
+  ['자리가 비다', '팀장이 공석이면 누가 승인하나요', '열람실 자리가 비면 앉아도 되나요'],
+  ['외부에 알리다', '심사 자료를 제삼자에게 전달할 수 있나요', '학회 소식을 외부에 알리면 되나요'],
+  ['외부에 맡기는 연구', '과제를 타 기관에 위탁하면', '외부에 맡기는 연구비 정산'],
+  ['바로 받다', '지원금은 즉시 수령하나요', '도서를 바로 받나요'],
+]) {
+  check('문맥에 맞는 추론과 반례 ' + concept, () => {
+    assert(inferred(positive).includes(concept));
+    assert(!inferred(negative).includes(concept));
+  });
+}
+check('공통 기구의 설치 운영 표기와 기구별 제목을 구분', () => {
+  for (const join of ['', ' 및 ', '·']) assert.equal(ruleSubject('연구소 설치' + join + '운영규정'), '연구소');
+  assert.equal(ruleSubject('인문연구소 설치운영규정'), '인문연구소');
+});
+check('위원장 명칭은 제목에서 확인한 기구명으로만 연결', () => {
+  const result = search('학생복지위원장이 공석이면', rule(1, '학생복지위원회규정', article(2,'직무','위원장이 맡는다.')),
+    rule(2, '다른 지침', article(3,'구성','생복지위원장이 참석한다.')));
+  assert(result.searchTerms.includes('학생복지위원회'));
+  assert(!result.searchTerms.includes('생복지위원장'));
+});
+check('약한 추론만 일치한 제목을 직접 제목 근거로 승격하지 않음', () => {
+  const result = search('수당을 즉시 받나요', rule(1,'근무 지침',article(2,'절차','수당 지급')),
+    rule(2,'지급일 안내',article(3,'대상','직원')));
+  assert(result.searchTerms.includes('지급일'));
+  assert(!result.anchorTokens.includes('지급일'));
+});
+check('첫 후보의 네 번째 우선 조문은 예외 문단까지 온전히 담고 기본 순서를 유지', () => {
+  const source = [1,2,3,4,5].map(i => article(i,'허가','공통 '+ '가'.repeat(660)) +
+    (i === 5 ? '\n\n다만, 교외는 제외한다.' : '')).join('\n\n');
+  const options = { maxBlocks:3, maxChars:6000, priorityArticles:['제1조','제2조','제3조','제5조'] };
+  const before = extract(source,options,'공통');
+  const after = extract(source,{...options,leadPreview:true},'공통');
+  assert(!before.text.includes('제5조'));
+  assert(after.text.startsWith(before.text.split('\n\n...(')[0]));
+  assert(after.text.includes('제5조') && after.text.includes('다만, 교외'));
+  assert(!after.text.includes('제4조'));
+  const tight=extract(source,{...options,leadPreview:true,maxChars:2400},'공통');
+  assert(!tight.text.includes('제5조') && !tight.charactersTruncated);
+});
+check('추가 발췌는 부칙의 같은 번호와 별표 속 조문을 가져오지 않음', () => {
+  const source = [1,2,3].map(i => article(i,'보조','공통')).join('\n\n') +
+    '\n\n## 부칙\n\n### 제4조(경과) 공통\n\n[별표 1] 표\n\n### 제4조(특례) 공통';
+  const opts = {maxBlocks:3,priorityArticles:['제1조','제2조','제3조','제4조']};
+  assert.deepEqual(extract(source,{...opts,leadPreview:true},'공통'), extract(source,opts,'공통'));
+});
+check('세 번째 후보에서도 새 낱말, 우선 조문, 색인 근거는 유지', () => {
+  const source = [1,2,3].map(i => article(i,'신청','접수')).join('\n\n');
+  const opts = { briefPreview:true, maxBlocks:3, priorityArticles:['제1조','제2조'] };
+  const shortened = extract(source,opts,'접수');
+  assert.equal(shortened.blockCount,2);
+  assert.equal(shortened.omittedBlockCount,1);
+  assert(shortened.blocksTruncated);
+  assert(extract(source,{...opts, rankedArticles:['제3조']},'접수').text.includes('제3조'));
+  assert(extract(source,{...opts, priorityArticles:['제1조','제2조','제3조']},'접수').text.includes('제3조'));
+  assert(extract(source+' 부가자료',opts,'접수, 부가자료').text.includes('제3조'));
+});
+check('독립 검색 조문 세 개까지 포함하면 여섯 자리 한도를 초과하지 않음', () => {
+  const source = [1,2,3,4,5,6,7].map(i => article(i,'인증','신청')).join('\n\n');
+  const result = extract(source, {
+    maxBlocks:3, leadPreview:true, priorityArticles:['제1조','제2조','제3조','제7조'],
+    additionalArticles:['제4조','제5조','제6조'], additionalSlots:3,
+  },'신청');
+  assert.equal(result.blockCount,6);
+  assert.deepEqual(result.additionalArticles.included,['제4조','제5조','제6조']);
+  assert(!result.text.includes('제7조'));
+});
 console.log(`📊 대표 조문·질문 검색 검증: ${passed}개 통과`);

@@ -446,6 +446,17 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
     }
     selectedMatches.sort((a, b) => a.priorityRank - b.priorityRank || b.score - a.score || a.index - b.index);
   }
+  // A weaker third candidate needs two distinct main articles before
+  // dropping a redundant match. Never drop ranked, annex or new term evidence.
+  const heads = new Set(bodyArticleHeads.values());
+  const ranked = new Set((options.rankedArticles || []).map(article => bodyArticleHeads.get(article)));
+  const [first, second, third] = selectedMatches;
+  const headOf = item => articleContexts[item.index]?.[0];
+  const brief = options.briefPreview && selectedMatches.length === 3 &&
+    selectedMatches.every(item => heads.has(headOf(item)) && !/^\|/m.test(item.block)) &&
+    headOf(first) !== headOf(second) && !third.priority && !ranked.has(headOf(third)) &&
+    third.matched.every(term => first.matched.includes(term) || second.matched.includes(term));
+  if (brief) selectedMatches.pop();
   const selectedIndexes = new Set(selectedMatches.map(x => x.index));
   for (const item of selectedMatches) {
     for (const index of articleContexts[item.index] || []) selectedIndexes.add(index);
@@ -524,7 +535,7 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
   }
   // A lower-ranked article can use spare space after the normal excerpt has
   // been picked. It must fit in full and cannot take a slot from an existing match.
-  let optionalSlots = maxBlocks - selectedMatches.length;
+  let optionalSlots = brief ? 0 : maxBlocks - selectedMatches.length;
   for (const article of options.optionalArticles || []) {
     if (optionalSlots <= 0 || selected.length >= maxChars) break;
     const index = bodyArticleHeads.get(article);
@@ -535,6 +546,36 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
     selected += '\n\n' + addition;
     for (const i of extra) { selectedIndexes.add(i); orderedIndexes.push(i); }
     optionalSlots--;
+  }
+  // A third match may share an article with another match. Spend at
+  // most one spare slot on the next distinct main article, never a fragment
+  // of a table, a supplement, or a higher-priority item already included.
+  if (options.leadPreview && !wholeBody &&
+      selectedMatches.length + included.length < 6 && selected.length < maxChars) {
+    const fourth = [...new Set(options.priorityArticles || [])][maxBlocks];
+    const priority = bodyArticleHeads.get(fourth);
+    const next = priority !== undefined && !selectedIndexes.has(priority)
+      ? { index: priority, matched: [] }
+      : scored.find(({index}) => {
+          const head = articleContexts[index]?.[0];
+          return heads.has(head) && !selectedIndexes.has(head);
+        });
+    if (next) {
+      const context = (articleContexts[next.index] || [next.index]).filter(i => !selectedIndexes.has(i));
+      const addition = context.map(i => blocks[i]).join('\n\n');
+      const length = selected.length + 2 + addition.length;
+      // Require independent ranking support or a keyword search. For
+      // long excerpts, prefer missing articles to incidental word matches.
+      const short = length <= options.wholeBodyChars;
+      const missing = orderedIndexes.filter(i => heads.has(i)).length < maxBlocks;
+      const corroborated = ranked.has(headOf(next)) && (missing || short);
+      const keyed = options.additionalArticles && (missing || short || next.matched.length >= 2);
+      if (length <= maxChars && (priority === next.index || keyed || corroborated)) {
+        selected += '\n\n' + addition;
+        for (const i of context) { selectedIndexes.add(i); orderedIndexes.push(i); }
+        selectedMatches.push(next);
+      }
+    }
   }
   const matchedTerms = [...new Set(
     selectedMatches.flatMap(x => x.matched)

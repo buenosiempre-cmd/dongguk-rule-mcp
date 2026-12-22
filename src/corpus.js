@@ -229,6 +229,11 @@ function planConcepts(query, documentFrequency, total, hasWordEdge, observedCoun
         term = stem;
       }
     }
+    // A chair's office can be absent from the text even when the committee
+    // is named in the catalog. Keep its full modifier, never a mid-word suffix.
+    if (!forms.length && !concept.noRewrite && term.endsWith('위원장') && term.length >= 5) {
+      forms = titleNameForms(term.slice(0, -3), '위원회');
+    }
     const nameSuffix = (BODY_SUFFIX.exec(term) || RULE_TYPE_SUFFIX.exec(term))?.[0];
     const stemLength = nameSuffix ? term.length - nameSuffix.length : 0;
     if (!forms.length && !concept.noRewrite && stemLength >= 2) {
@@ -543,7 +548,8 @@ function searchCorpus(corpus, query, { top = 3, perDoc = 5, keywords = null, sem
   const subject = questionSubject(query, keywordMode ? keywords.map(phrase => phrase.join(' ')).join(' ') : '');
   const generalFamilies = new Set(corpus.rules.filter(r => !ruleFamily(r.title).edition).map(r => ruleFamily(r.title).family));
   const namedInQuestion = query.replace(/\s+/g, '');
-  const genericSubjects = new Set(keywordMode ? [] : original.filter(term => GENERAL_BODY_SUBJECT.test(term)));
+  const genericSubjects = new Set(original.filter(term => GENERAL_BODY_SUBJECT.test(term) &&
+    (!keywordMode || words.some(word => word.keyword && word.term === term))));
   for (const rule of corpus.rules) {
     const name = ruleSubject(rule.title);
     for (const generic of genericSubjects) if (name !== generic && name.endsWith(generic) && namedInQuestion.includes(name)) genericSubjects.delete(generic);
@@ -666,7 +672,8 @@ function searchCorpus(corpus, query, { top = 3, perDoc = 5, keywords = null, sem
     // Every form searched, for callers that re-read or excerpt the matched rules.
     searchTerms: [...new Set(concepts.flatMap(concept => concept.forms))],
     ...keywordReport, keywordMode, directWordCount: directWords.size,
-    anchorTokens: words.filter(word => !contextRoles.has(word)).map(word => word.forms[0]),
+    inferredTokens: words.filter(word => word.weak && !contextRoles.has(word)).map(word => word.forms[0]),
+    anchorTokens: words.filter(word => !word.weak && !contextRoles.has(word)).map(word => word.forms[0]),
     hits: hits.slice(0, top),
   };
 }
