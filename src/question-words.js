@@ -87,7 +87,8 @@ const agrees = (stem, particle) => {
 
 // Verdict on one question word, given the evidence of the loaded rule book:
 //   isNoun(form)  the lexicon above;  seen(form)  the form occurs anywhere in it
-// Returns { noun } for the noun inside the word, { predicate: 'certain' } when there is nothing
+// Returns { noun } for the noun inside the word, with ending 'verb' ("졸업|하려면") or 'copula'
+// ("학생|이에요") when it was not a particle that followed; { predicate: 'certain' } when there is nothing
 // to search for, { predicate: 'likely' } when it may still be a rare noun, or null when the word
 // stands as written.
 function readWord(word, { isNoun, seen = () => false }) {
@@ -97,7 +98,7 @@ function readWord(word, { isNoun, seen = () => false }) {
   if (nominal(word)) return null;
   const light = LIGHT_VERB.exec(word);
   // One-syllable tails (한·할·해) are left to the caller, which knows the nouns ending in them.
-  if (light && light[0].length >= 2) return light.index >= 2 ? { noun: word.slice(0, light.index) } : { predicate: 'certain' };
+  if (light && light[0].length >= 2) return light.index >= 2 ? { noun: word.slice(0, light.index), ending: 'verb' } : { predicate: 'certain' };
   for (let i = 1; i < word.length; i++) {
     if (coda(word.slice(0, i + 1)) !== PAST) continue;
     const before = word.slice(0, i);
@@ -105,7 +106,7 @@ function readWord(word, { isNoun, seen = () => false }) {
       : word[i] === '았' && before.endsWith('받') || word[i] === '켰' && before.endsWith('시') ? before.slice(0, -1)
         : word[i] === '였' && seen(before) ? before
           : word[i] === '었' && before.endsWith('이') && nominal(before.slice(0, -1)) ? before.slice(0, -1) : '';
-    return stem.length >= 2 ? { noun: stem } : { predicate: 'certain' };
+    return stem.length >= 2 ? { noun: stem, ending: /[였었]/.test(word[i]) ? 'copula' : 'verb' } : { predicate: 'certain' };
   }
   if (coda(word.slice(0, 1)) === PAST) return { predicate: 'certain' };
   // Particles come off one at a time, down to a form the rule book uses as a noun.
@@ -121,9 +122,9 @@ function readWord(word, { isNoun, seen = () => false }) {
   const copula = COPULA.exec(word);
   if (copula) for (let cut = Math.max(2, copula.index); cut < word.length; cut++) {
     const stem = word.slice(0, cut);
-    if (nominal(stem)) return { noun: stem };
+    if (nominal(stem)) return { noun: stem, ending: 'copula' };
     const inner = PARTICLES.find(item => item.length >= 2 && stem.length - item.length >= 2 && stem.endsWith(item));
-    if (inner && nominal(stem.slice(0, -inner.length))) return { noun: stem.slice(0, -inner.length) };
+    if (inner && nominal(stem.slice(0, -inner.length))) return { noun: stem.slice(0, -inner.length), ending: 'copula' };
   }
   if (/니[다까]$/.test(word) && coda(word.slice(0, -2)) === 17) return { predicate: 'certain' };
   if (PREDICATE.test(word)) return { predicate: 'certain' };

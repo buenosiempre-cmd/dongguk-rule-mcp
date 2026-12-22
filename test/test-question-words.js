@@ -5,6 +5,7 @@ const { nounLexicon, readWord } = require('../src/question-words.js');
 const { searchCorpus, blocksOf } = require('../src/corpus.js');
 const { withoutExcludedPlaces, placeRequest, placeAgreement } = require('../src/ontology.js');
 const { generalRuleWeight } = require('../src/aliases.js');
+const { queryConcepts } = require('../src/lookup.js');
 let passed = 0;
 function check(name, fn) { fn(); passed++; console.log(`  ✅ ${name}`); }
 
@@ -23,6 +24,18 @@ check('조사는 규정집이 명사로 쓰는 말이 나올 때까지 뗌', () 
 });
 check('입니다·이고·이면 앞의 명사', () => {
   for (const [word, noun] of [['학생이면', '학생'], ['직원입니다', '직원'], ['담당자라서', '담당자'], ['기간제였다가', '기간제']]) assert.equal(read(word), noun, word);
+});
+check('주어의 이와 서술격 이를 가림: 묻는 대상인 학생과, 묻는 사람을 밝히는 학생', () => {
+  const ending = word => readWord(word, evidence).ending;
+  for (const word of ['학생이', '학생은', '학점이나', '직원에게는']) assert.equal(ending(word), undefined, word);
+  for (const word of ['학생이에요', '학생인데요', '직원입니다', '학생이면']) assert.equal(ending(word), 'copula', word);
+  for (const word of ['신고하려면', '허가받고', '확인했고']) assert.equal(ending(word), 'verb', word);
+  const concepts = query => queryConcepts(query, 16, evidence).concepts;
+  assert(!concepts('학생이 신고할 때').find(item => item.term === '학생').contextRole);
+  assert(concepts('학생인데요 신고할 때').find(item => item.term === '학생').contextRole);
+  // The rule book decides later whether it writes the two as one word.
+  assert(concepts('접수하려면 학점').some(item => item.term === '접수학점' && item.joinedFrom));
+  assert(!concepts('학생인데요 학점').some(item => item.joinedFrom));
 });
 check('조사·어미처럼 끝나도 규정집이 명사로 쓰는 말은 그대로', () => {
   for (const word of ['회의', '제도', '학과', '동의', '심의', '신고', '근무평가']) assert.equal(read(word), null, word);

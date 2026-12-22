@@ -615,8 +615,6 @@ const DAY_WORD = new RegExp(`^(${[...DAY_NUMBERS, '보름'].join('|')})(?:간|�
 // One-syllable nouns that carry the topic of a question ("책 연체", "상 받을 때").
 const ONE_SYLLABLE_NOUNS = new Set(['책', '상', '돈']);
 // A counter with its particle ("시부터야", "년이", "명까지") is not a topic word.
-// What follows a noun when the noun was read out of a verb or a copula rather than a particle.
-const LIGHT_ENDING = /^(?:하|되|시키|당하|한|된|할|될|해|돼|했|됐|받|이|인|입|였|라)/;
 const COUNTER_REMNANT = /^(?:시|분|일|년|월|주|번|회|명|개|살|점|원|배)(?:부터|까지|동안|이나|씩|마다|이내|안에|에)?(?:이|야|이야|이에요|예요|인가요|이죠|인지)?$/;
 // `evidence` (see question-words.js) is what the loaded rule book says about a form. Without it the
 // word is cut by its written ending alone.
@@ -634,9 +632,9 @@ function contentToken(raw, normalization = {}, evidence = null) {
   if (reading?.noun) {
     const noun = reading.noun;
     if (QUESTION_STOPWORDS.has(noun) || COUNTER_REMNANT.test(noun)) return null;
-    // The word ended a clause; its noun is not the first half of a compound with the next one.
-    if (LIGHT_ENDING.test(token.slice(noun.length))) normalization.noPair = true;
-    if (/^(?:이|인|입)/.test(token.slice(noun.length)) && isGeneralRole(noun)) normalization.contextRole = true;
+    // "학생인데요": the copula ends a clause, so the noun does not join the next one, and a broad
+    // role before it describes who is asking. "학생이 징계 …" names whom the question is about.
+    if (reading.ending === 'copula') Object.assign(normalization, { noPair: true }, isGeneralRole(noun) && { contextRole: true });
     if (reading.plural) normalization.from = token;
     return noun;
   }
