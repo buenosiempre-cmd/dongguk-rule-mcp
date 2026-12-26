@@ -128,6 +128,8 @@ const { formatLegalEvidence } = require('./legal-format.js');
 const { Server } = require('@modelcontextprotocol/sdk/server/index.js');
 const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
 const { CallToolRequestSchema, ListToolsRequestSchema, McpError, ErrorCode } = require('@modelcontextprotocol/sdk/types.js');
+const { parseWon, findApprovalAuthority, formatApprovalAuthority } = require('./approval-authority.js');
+const { scanCitationDrift, selectDrift, formatDrift } = require('./citation-drift.js');
 const fetch = require('node-fetch');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -1573,6 +1575,62 @@ async function hCompareVersions(rawLawId, rawFromHistoryId, rawToHistoryId, {art
   });
 }
 
+// 위임전결규정 별표에서 업무·금액에 맞는 줄을 찾는다.
+const APPROVAL_RULES={main:'위임전결규정',wise:'WISE캠퍼스 위임전결규정',iacf:'산학협력단 위임전결규정'};
+async function hApprovalAuthority({task,amount,department,organization,history_id:historyId,limit}={}) {
+  const work=validStr(task);
+  if(!work) return failure('INVALID_ARGUMENT','task에 결재받을 업무를 입력하세요. 예: "물품 구매 계약", "해외출장"');
+  let won=null;
+  if(amount!==undefined&&amount!==null&&amount!==''){
+    won=parseWon(amount);
+    if(!won) return failure('INVALID_ARGUMENT','amount는 원 단위 숫자나 "3천만원", "1억 5천만원" 형식이어야 합니다.');
+  }
+  if(department!==undefined&&department!==null&&typeof department!=='string') return failure('INVALID_ARGUMENT','department는 부서 이름(문자열)이어야 합니다.');
+  if(organization!==undefined&&organization!==null&&organization!==''&&!Object.hasOwn(APPROVAL_RULES,organization)) return failure('INVALID_ARGUMENT','organization은 main, wise, iacf 중 하나여야 합니다.');
+  // 질문에 기관 이름이 있으면 그 기관의 규정을 읽는다.
+  const chosen=organization||(/산학협력단/.test(work)?'iacf':/WISE|와이즈|경주\s*캠퍼스/i.test(work)?'wise':'main');
+  const catalog=await loadCatalog(), wanted=APPROVAL_RULES[chosen];
+  const rule=catalog.find(item=>normalizeName(item.title)===normalizeName(wanted));
+  if(!rule) return failure('NOT_FOUND',`현행 규정 목록에서 「${wanted}」을 찾지 못했습니다. search_rule로 '위임전결'을 검색해 보세요.`);
+  const resolved=await resolve(rule.lawId,historyId), rid=resolved.historyId;
+  let original;
+  try{original=await cached('original-structure-v2',`${rule.lawId}_${rid}`,TTL.content,()=>getOriginalContent(rid));}
+  catch{return failure('CONTENT_UNAVAILABLE',`「${rule.title}」의 별표가 든 원문 HWP를 읽지 못했습니다. 잠시 뒤 다시 시도하거나 원문을 직접 확인하세요.`,{details:{lawId:rule.lawId,historyId:rid}});}
+  const result=findApprovalAuthority(original?.markdown,{task:work,amount:won,department:validStr(department),limit:clampNumber(limit,10,1,50)});
+  if(!result.totalRows) return failure('CONTENT_UNAVAILABLE',`「${rule.title}」 별표에서 전결권자 표를 읽지 못했습니다. get_rule_full_text로 원문 별표를 확인하세요.`,{details:{lawId:rule.lawId,historyId:rid}});
+  const otherRules=catalog.filter(item=>/위임전결/.test(item.title)&&item.lawId!==rule.lawId).map(item=>({lawId:item.lawId,title:item.title}));
+  let futureNotice=null;
+  if(!historyId) futureNotice=await describeFutureEdition(original.markdown,rule.lawId,resolved);
+  const text=formatFutureEditionNotices(futureNotice?[futureNotice]:[])+formatApprovalAuthority(result,{ruleTitle:rule.title,revisedAt:resolved.revisedAt,task:work,department:validStr(department)})+
+    (otherRules.length?`\n\n다른 기관의 위임전결규정: ${otherRules.map(item=>`${item.title}(LAW_ID ${item.lawId})`).join(', ')}`:'');
+  return success(text,{
+    ...(futureNotice?{futureEditionNotice:futureNotice}:{}),
+    query:{task:work,amount:won,department:validStr(department)||null,organization:chosen,words:result.words},
+    rule:{lawId:rule.lawId,historyId:rid,title:rule.title,revisedAt:resolved.revisedAt||''},
+    matches:result.matches,common:result.common,uncovered:result.uncovered,omittedCount:result.omitted,departmentMatched:result.departmentMatched,sections:result.sections,
+    coverage:{rows:result.totalRows,decisionTables:result.decisionTables,unreadTables:result.unreadTables},otherRules,
+    applicability:'requires_review',
+    evidenceStatus:result.matches.length&&!result.omitted&&!result.unreadTables&&!result.matches.some(row=>row.needsReview)?'retrieved':'partial',
+    source:{url:`${FULLVIEW_URL}?SEQ=${rule.lawId}&SEQ_HISTORY=${rid}`,returnedAt:new Date().toISOString()},
+  });
+}
+
+// 교내 규정끼리 조문 번호로 인용한 곳이 지금도 맞는지 전문 색인에서 대조한다.
+async function hCitationDrift({law_id:rawLawId,direction='both',limit,offset}={}) {
+  if(!['outgoing','incoming','both'].includes(direction)) return failure('INVALID_ARGUMENT','direction은 outgoing, incoming, both 중 하나여야 합니다.');
+  const corpus=loadCorpus(publicCacheDir());
+  if(!corpus) return failure('INDEX_UNAVAILABLE','이 점검에는 전문 색인이 필요합니다. 운영자가 `dongguk-rule-mcp --build-index`를 실행해야 합니다.');
+  const lawId=toId(rawLawId)||null, rule=lawId?corpus.rules.find(item=>item.lawId===lawId):null;
+  if(lawId&&!rule) return failure('NOT_FOUND',`LAW_ID ${lawId}가 전문 색인에 없습니다. search_rule 결과의 LAW_ID를 사용하세요.`);
+  const result=selectDrift(await scanCitationDrift(corpus),{lawId,direction,limit:clampNumber(limit,20,1,50),offset:clampNumber(offset,0,0,500)});
+  const coverage={...corpusCoverage(corpus),stale:Date.now()-Date.parse(corpus.builtAt)>INDEX_MAX_AGE_MS};
+  return success(formatDrift(result,{title:rule?.title,coverage}),{
+    ...(rule?{rule:{lawId,historyId:rule.historyId,title:rule.title,revisedAt:rule.revisedAt}}:{}),direction,...result,coverage,
+    applicability:'requires_review',evidenceStatus:'partial',
+    source:{url:rule?`${FULLVIEW_URL}?SEQ=${lawId}&SEQ_HISTORY=${rule.historyId}`:BASE_URL,returnedAt:new Date().toISOString()},
+  });
+}
+
 async function hVerifyCitations(rawText,{campus='all'}={}) {
   const text=validStr(rawText);
   if(!text) return failure('INVALID_ARGUMENT', '검증할 텍스트(text)를 입력해주세요. 예: 기안문·품의서 본문 전체');
@@ -2026,6 +2084,26 @@ const listedTools=()=>[
     }, required:['law_id']},
     outputSchema:TOOL_OUTPUT_SCHEMA,
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
+  { name:'find_approval_authority', title:'전결권자 찾기', description:'업무와 금액을 넣으면 위임전결규정 별표에서 맞는 줄을 찾아 누가 전결하는지 알려 줍니다. "3천만원 물품 구매는 누구 전결이야?", "팀원 해외출장은 누가 승인해?" 같은 질문에 먼저 사용하세요. 금액 구간이 나뉜 업무는 그 금액이 드는 줄만 고르고, 모든 부서 공통 금액 구간도 함께 보여 줍니다. 별표의 표시를 옮길 뿐 협조·합의 부서나 사안 적용은 판정하지 않습니다.',
+    inputSchema:{ type:'object', properties:{
+      task:{type:'string',description:'결재받을 업무. 규정에 쓰일 명사로 적습니다. 예: 물품 구매 계약, 해외출장, 예산 조정, 교내장학금 지급'},
+      amount:{oneOf:[{type:'number'},{type:'string'}],description:'금액(선택). 원 단위 숫자나 한글 금액. 예: 30000000, "3천만원", "1억 5천만원"'},
+      department:{type:'string',description:'별표의 부서 구분으로 좁힙니다(선택). 예: 재무팀, 총무, 대학'},
+      organization:{type:'string',enum:['main','wise','iacf'],description:'main: 서울·공통 위임전결규정, wise: WISE캠퍼스, iacf: 산학협력단. 생략하면 task에 적힌 기관 이름을 보고, 없으면 main'},
+      history_id:{type:'integer',minimum:1,description:'지난 개정판의 HISTORY_ID (생략=최신)'},
+      limit:{type:'integer',minimum:1,maximum:50,default:10,description:'보여 줄 줄 수'},
+    }, required:['task']},
+    outputSchema:TOOL_OUTPUT_SCHEMA,
+    annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
+  { name:'check_citation_drift', title:'규정 간 인용 점검', description:'교내 규정이 다른 교내 규정의 조문을 번호로 인용한 곳을 현행 조문과 대조해, 조문이 없어졌거나 번호가 옮겨졌거나 제목·항이 달라진 인용을 찾습니다. law_id를 넣으면 그 규정이 인용한 곳과 그 규정을 인용한 곳을, 생략하면 전체 규정을 봅니다. 규정을 개정하기 전후에 함께 고칠 규정을 찾을 때 사용하세요. 기안문 문장의 인용 확인은 verify_rule_citations를 사용하세요. 다시 볼 곳을 알려 줄 뿐 규정의 잘못을 판정하지 않습니다.',
+    inputSchema:{ type:'object', properties:{
+      law_id:{type:'integer',minimum:1,description:'점검할 규정의 LAW_ID (생략=전체 규정)'},
+      direction:{type:'string',enum:['both','outgoing','incoming'],default:'both',description:'law_id를 넣었을 때 outgoing: 이 규정이 인용한 곳, incoming: 이 규정을 인용한 다른 규정, both: 둘 다'},
+      limit:{type:'integer',minimum:1,maximum:50,default:20,description:'보여 줄 건수'},
+      offset:{type:'integer',minimum:0,maximum:500,default:0,description:'이어서 볼 시작 위치. 응답의 nextOffset을 넣습니다.'},
+    }},
+    outputSchema:TOOL_OUTPUT_SCHEMA,
+    annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
 ].filter(t=>availableTool(t.name));
 server.setRequestHandler(ListToolsRequestSchema, async ()=>({tools:listedTools()}));
 
@@ -2180,6 +2258,8 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
       case 'check_rule_updates': r=await hCheckUpdates(a); break;
       case 'get_rule_references': r=await hReferences(a.law_id,{article:a.article,historyId:a.history_id,direction:a.direction,limit:a.limit,includeLawText:a.include_law_text}); break;
       case 'get_rule_upper_laws': r=await hUpperLaws(a.law_id,{article:a.article,historyId:a.history_id,includeText:a.include_text,includeCandidates:a.include_candidates,maxLaws:a.max_laws,lawOffset:a.law_offset}); break;
+      case 'find_approval_authority': r=await hApprovalAuthority(a); break;
+      case 'check_citation_drift': r=await hCitationDrift(a); break;
       default: r=failure('UNKNOWN_TOOL', `알 수 없는 도구: ${name}`, {isError:true});
     }
     const response=serializeOutcome(name,r);
