@@ -1132,7 +1132,7 @@ function focusWithinRule(lawId,question,keywords=null,semantic=null){
 }
 const {preserveQuestionRunner,canAddQuestionEvidence}=require('./keyword-preservation.js');
 const {rewriteDetails,rewriteWarning}=require('./rewrite-notice.js');
-const {planArticles,planCandidates,wholeBodyChars}=require('./excerpt-plan.js');
+const {planArticles,planCandidates,annexPlan,wholeBodyChars}=require('./excerpt-plan.js');
 const {linkedRules}=require('./rule-links.js');
 const describeRewrites=map=>Object.keys(map||{}).length?Object.entries(map).map(([from,to])=>`${from}→${to}`).join(', '):'';
 
@@ -1552,7 +1552,7 @@ async function hLookup(rawKeyword, {
       ...(indexed&&!sectionsSpecified?{wholeBodyChars:wholeBodyChars(i,shortened)}:{}),
       ...(preferredArticles.length?{priorityArticles:planned||preferredArticles}:{}),
       ...(optionalArticles.length?{optionalArticles}:{}),
-      ...(weighed?{annex:i?'none':'extra'}:{}),
+      ...(weighed?{annex:annexPlan(i,scopeQuery,hit.title)}:{}),
     });
     if ((queryOnlyAssistMode==='toc'||queryOnlyAssistMode==='both') && assistSources.length<ASSIST_LIMITS.rules) {
       assistSources.push(collectToc(markdown,excerpt.text,lawId,historyId));

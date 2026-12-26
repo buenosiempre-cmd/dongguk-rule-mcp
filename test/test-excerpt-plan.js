@@ -3,7 +3,7 @@
 // 합성 규정만 쓴다. 의미검색은 정해진 벡터를 내는 가짜 모델로 대신한다.
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { planArticles, planCandidates, wholeBodyChars, ARTICLE_SHARE, CANDIDATE_SHARE, RANGE, FIXED } = require('../src/excerpt-plan.js');
+const { planArticles, planCandidates, annexPlan, wholeBodyChars, ARTICLE_SHARE, CANDIDATE_SHARE, RANGE, FIXED } = require('../src/excerpt-plan.js');
 const { linkedRules } = require('../src/rule-links.js');
 const { blocksOf } = require('../src/corpus.js');
 const { extractRelevantBlocks } = require('../src/lookup.js');
@@ -25,6 +25,11 @@ const read = (orders, options = {}) => planCandidates(orders.map((order, lawId) 
 check('1위에 크게 못 미치는 후보는 읽지 않음', read([10, 3.9, 3]) === 1 && read([10, 4, 3]) === 2 && read([10, 6, 5]) === 3 && CANDIDATE_SHARE[1] < CANDIDATE_SHARE[2]);
 check('남겨야 하는 후보는 점수가 낮아도 읽음', read([10, 1, 1], { keep: item => item.lawId === 2 }) === 3);
 check('짧은 본문 전체 표시는 뒤 후보일수록 더 짧은 규정에만', wholeBodyChars(0, true) > wholeBodyChars(1, true) && wholeBodyChars(1, true) > wholeBodyChars(2, true) && wholeBodyChars(2, false) === wholeBodyChars(0, true));
+
+check('별표는 첫 후보에만 싣되, 전결권자를 물으면 전결규정의 별표는 뒤 후보여도 실음',
+  annexPlan(0, '온실 휴무 기준', '온실 근무 내규') === 'extra' && annexPlan(1, '온실 휴무 기준', '온실 위임전결규정') === 'none'
+  && annexPlan(1, '온실 휴무 전결권자는?', '온실 위임전결규정') === 'extra' && annexPlan(2, '온실 휴무는 누가 결재해요?', '온실 위임전결규정') === 'extra'
+  && annexPlan(2, '온실 휴무 전결권자는?', '온실 근무 내규') === 'none');
 
 // ── 발췌: 고른 조문은 온전히, 별표는 따로 ──
 const article = (n, heading, content) => `### 제${n}조(${heading})\n${content}`;

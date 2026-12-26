@@ -44,4 +44,11 @@ function planCandidates(hits, { most, keep = () => false }) {
 
 const wholeBodyChars = (position, shortened) => shortened ? at(WHOLE_BODY, position) : WHOLE_BODY[0];
 
-module.exports = { planArticles, planCandidates, wholeBodyChars, ARTICLE_SHARE, CANDIDATE_SHARE, RANGE, FIXED };
+// An annex is shown with the first candidate only: further down it is long and seldom the answer.
+// A delegation rule (위임전결규정) is the exception when the question asks who decides. Its articles
+// only say that the table applies, so without the table that candidate answers nothing.
+const ASKS_WHO_DECIDES = /전결|결재/;
+const annexPlan = (position, question, title) =>
+  !position || (ASKS_WHO_DECIDES.test(question || '') && /전결/.test(title || '')) ? 'extra' : 'none';
+
+module.exports = { planArticles, planCandidates, annexPlan, wholeBodyChars, ARTICLE_SHARE, CANDIDATE_SHARE, RANGE, FIXED };
