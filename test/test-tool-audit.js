@@ -52,6 +52,12 @@ const longAppendix = ['[별표 1] 위임전결사항', ...['1. 총무팀', '2. �
   const wide = `[별표 1] 전결\n\n${table([['업무명', '내용', '팀장'], ['기관 운영', '발전계획', ''], ['', '기금 관리', ''], ['', '소액구매 검수', '●'], ['', '강사 관리', '']])}`;
   const narrow = focusAppendix(wide, ['구매'], 3000).text;
   check('묶음 이름이 질문과 다르면 맞는 행과 묶음 이름 행만', narrow.includes('소액구매 검수') && narrow.includes('기관 운영') && !narrow.includes('강사 관리') && /3행 중 2행|4행 중 2행/.test(narrow));
+  const steps = `[별표 1] 전결\n\n${table([['업무명', '내용', '금액', '팀장', '처장', '총장'], ['장학 관리', '계획 수립', '', '●', '', ''],
+    ['', '교내장학금 지급', '1천만원 이하', '●', '', ''], ['', '', '5천만원 이하', '', '●', ''], ['', '', '5천만원 초과', '', '', '●'],
+    ['', '기숙사 배정', '', '●', '', ''], ['', '물품 구입 1천만원 이하', '', '●', '', ''], ['', '1천만원 초과', '', '', '●', ''], ['', '행사 지원', '', '●', '', '']])}`;
+  const tiers = focusAppendix(steps, ['교내장학금', '전결권자'], 3000).text;
+  check('업무 칸이 빈 아래 금액 구간 행도 함께 보임', ['1천만원 이하', '5천만원 이하', '5천만원 초과'].every(t => tiers.includes(t)) && !tiers.includes('기숙사'));
+  check('금액으로만 이어지는 다음 행도 함께 보임', focusAppendix(steps, ['물품'], 3000).text.includes('| 1천만원 초과 |'));
   check('표에 없는 낱말이면 고르지 않음', focusAppendix(longAppendix, ['우주선'], 3000) === null);
   check('일반어만으로는 고르지 않음', focusAppendix(longAppendix, ['전결', '기준'], 3000) === null);
   const excerpt = extractRelevantBlocks(`### 제1조(목적)\n전결을 정한다.\n\n${longAppendix}`, '별표 1 물품 구매 전결 기준', { maxChars: 6000, maxBlocks: 6 });

@@ -55,14 +55,25 @@ function groupRows(table) {
 }
 
 // "기관 운영" may cover twenty matters of which one is asked. When its label is not what was
-// asked, only the matching rows are kept, each with the row that carries the label.
+// asked, only the matching matters are kept, with the row that carries the label.
+// A matter keeps all its rows: "교내장학금 지급 | 1천만원 이하 | 팀장" without the blank-matter
+// rows below it ("5천만원 이하 | 처장") would name the wrong approver.
+const SAME_AS_ABOVE = /^(?:〃|″|"|상동|위와같음)?$/;
+const AMOUNT_STEP = /^[①-⑳\d.)\-]*(?:추정금액|금액|건당)?[\d,.천백십만억]+원?(?:이하|초과|미만|이상)/;
 function matchingRows(rows, wanted) {
   const has = text => wanted.some(token => compact(text).includes(token));
-  const label = rows[0].cells.find(cell => cell.col === 1);
-  if (rows.length < 4 || has(label?.content) || rows.some(row => row.cells.some(cell => cell.rowSpan > 1))) return [rows];
-  const kept = rows.filter((row, index) => index === 0 || row.cells.some(cell => has(cell.content)));
+  const text = (row, col) => compact(row.cells.find(cell => cell.col === col)?.content);
+  if (rows.length < 4 || has(text(rows[0], 1)) || rows.some(row => row.cells.some(cell => cell.rowSpan > 1))) return [rows];
+  const matters = [];
+  for (const row of rows) {
+    const matter = text(row, 2);
+    if (!matters.length || !(SAME_AS_ABOVE.test(matter) || AMOUNT_STEP.test(matter))) matters.push([]);
+    matters.at(-1).push(row);
+  }
+  const kept = matters.filter(list => list.some(row => row.cells.some(cell => has(cell.content)))).flat();
+  if (!kept.length) return [rows];
+  if (!kept.includes(rows[0])) kept.unshift(...matters[0]);
   const rest = rows.filter(row => !kept.includes(row));
-  if (kept.length === 1 && !kept[0].cells.some(cell => has(cell.content))) return [rows];
   return [kept, ...(rest.length ? [rest] : [])];
 }
 
