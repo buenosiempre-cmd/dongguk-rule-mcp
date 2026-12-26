@@ -3,7 +3,7 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), os = requ
 process.env.XDG_CACHE_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'citation-drift-'));
 process.env.DONGGUK_RULE_COOKIE = ''; process.env.DONGGUK_LEGAL_MCP_ENABLED = '0';
 const { Client } = require('@modelcontextprotocol/sdk/client/index.js'), { InMemoryTransport } = require('@modelcontextprotocol/sdk/inMemory.js');
-const { scanCitationDrift, selectDrift, movesOf, isDeleted, latestDate } = require('../src/citation-drift.js');
+const { speaksOf, scanCitationDrift, selectDrift, movesOf, isDeleted, latestDate } = require('../src/citation-drift.js');
 const { blocksOf, saveCorpus } = require('../src/corpus.js');
 const { CONTENT_PARSER_VERSION } = require('../src/parsers.js');
 const { createServer } = require('../src/index.js');
@@ -76,6 +76,12 @@ corpus.catalogTotal = corpus.rules.length;
     const found = at(434, '제15조');
     assert.equal(found.status, 'ARTICLE_MOVED'); assert.equal(found.movedTo, '제93조'); assert.equal(found.movedToTitle, '징계사유'); assert.equal(found.currentTitle, '징계의 종류'); assert.equal(found.certainty, 'strong');
     assert.equal(at(900, '제5조').status, 'ARTICLE_MOVED'); assert.equal(at(900, '제5조').certainty, 'review', '규정은 이동 뒤에 개정됐으므로 확인 필요');
+  });
+  check('문장이 지금 조문의 내용을 말하는지', () => {
+    assert.equal(speaksOf('「학칙」 제51조에 따라 휴학 또는 자퇴하려는 학생', '휴학'), true);
+    assert.equal(speaksOf('원 소속학과 변경을 요청할 때에는 제38조를 준용', '소속변경'), true);
+    assert.equal(speaksOf('취업규칙 제94조에 따른 징계 조치', '징계의 종류'), false);
+    assert.equal(speaksOf('제46조', ''), false);
   });
   check('같은 날 함께 고친 인용은 알리지 않음', () => assert.equal(at(128, '제28조'), undefined));
   check('없는 조문·삭제·항·제목', () => {

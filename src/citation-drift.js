@@ -68,6 +68,13 @@ function citedTitleOf(item) {
   return title && !/개정|신설|삭제|이하|이동|본조/.test(title) ? title : null;
 }
 
+// 인용한 문장이 그 조문 제목의 말을 쓰는가. '소속변경'은 "소속학과 변경"도 맞은 것으로 본다.
+function speaksOf(text, title) {
+  const said = String(text || '').replace(/\s+/g, ''), name = String(title || '').replace(/[^가-힣A-Za-z0-9]/g, '');
+  if (name.length < 2) return false;
+  return said.includes(name) || (name.length === 4 && said.includes(name.slice(0, 2)) && said.includes(name.slice(2)));
+}
+
 // 인용 한 건의 판정. 맞으면 null.
 function judge({ item, source, block, target, index }) {
   const cited = index.articles.get(item.article);
@@ -79,6 +86,8 @@ function judge({ item, source, block, target, index }) {
   const seen = { citedAt: basis, citedAtBasis: writtenAt ? 'article' : 'rule' };
   if (move) {
     const now = index.articles.get(move.now);
+    // "제51조 또는 제53조에 따라 휴학 또는 자퇴": 내용이 지금 조문과 맞으면 이미 새 번호로 적은 것이다.
+    if (cited && !cited.deleted && !citedTitleOf(item) && speaksOf(item.citationText, cited.title) && !speaksOf(item.citationText, now?.title)) return null;
     return { status: 'ARTICLE_MOVED', certainty: sourceRevised && sourceRevised < move.date ? 'strong' : 'review', ...seen, movedAt: move.date,
       movedTo: move.now, movedToTitle: now?.title || null, currentTitle: cited?.title || null };
   }
@@ -174,7 +183,8 @@ function formatDrift(result, { title = null, coverage }) {
   if (result.findings.length) {
     out += `\n| 인용한 곳 | 인용된 조문 | 무엇이 다른가 | 정도 | 원문 |\n|---|---|---|---|---|\n${result.findings.map(item =>
       `| ${cell(item.source.title)} ${item.source.article || ''} (${item.source.revisedAt || '개정일 미상'} 개정) | ${cell(item.target.title)} ${item.target.article}${item.target.paragraph || ''} | ${cell(explain(item))}${item.sameNameRule ? `. 「${cell(item.sameNameRule)}」을 가리킨 것일 수 있음` : ''} | ${item.certainty === 'strong' ? '뚜렷함' : '확인 필요'} | ${cell(item.citationText)} |`).join('\n')}\n`;
-  } else if (result.checked) out += '\n점검한 인용에서는 어긋난 곳을 찾지 못했습니다.\n';
+  } else if (result.total) out += '\n이 위치부터는 더 보여 줄 건이 없습니다. offset을 줄이세요.\n';
+  else if (result.checked) out += '\n점검한 인용에서는 어긋난 곳을 찾지 못했습니다.\n';
   else out += '\n조문 번호까지 적은 교내 규정 인용이 없어 대조한 것이 없습니다.\n';
   if (result.nextOffset !== null) out += `\n이어서 보려면 offset=${result.nextOffset}을 넣으세요.\n`;
   out += `\n- 색인 기준: ${coverage.indexedAt}, ${coverage.indexedRules}/${coverage.totalRules}개 규정${coverage.stale ? ' (오래된 색인이라 최근 개정이 빠졌을 수 있습니다)' : ''}\n`;
@@ -182,4 +192,4 @@ function formatDrift(result, { title = null, coverage }) {
   return out;
 }
 
-module.exports = { scanCitationDrift, selectDrift, formatDrift, movesOf, isDeleted, latestDate };
+module.exports = { speaksOf, scanCitationDrift, selectDrift, formatDrift, movesOf, isDeleted, latestDate };
