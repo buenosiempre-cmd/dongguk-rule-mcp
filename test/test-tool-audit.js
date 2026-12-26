@@ -21,7 +21,7 @@ const { createServer } = require('../src/index.js');
 const { focusAppendix } = require('../src/appendix-focus.js');
 const { extractRelevantBlocks } = require('../src/lookup.js');
 const { verifyRuleCitations } = require('../src/citations.js');
-const { normalizeUniversities, isSchoolName, selectArticles } = require('../src/university-rules.js');
+const { normalizeUniversities, isSchoolName, selectArticles, expandTopic } = require('../src/university-rules.js');
 const { compareUniversityTopic, formatTopicComparison } = require('../src/university-topic-compare.js');
 
 const seed = (category, key, value) => {
@@ -140,6 +140,11 @@ const longAppendix = ['[별표 1] 위임전결사항', ...['1. 총무팀', '2. �
   const text = '### 제5조(겸직 허가)\n교원이 겸직하려면 총장의 허가를 받아야 한다.';
   const rules = [{ title: 'WISE캠퍼스 교원 인사규정', markdown: text }, { title: '전임교원 인사규정', markdown: text }];
   check('서울 규정이 WISE 규정보다 먼저', selectArticles(rules, ['겸직'], 2).articles[0]?.universityRule === '전임교원 인사규정');
+
+  const travel = expandTopic('여비'), pick = (title, body) => selectArticles([{ title, lawId: 1, markdown: `### 제45조(기타)\n${body}` }], travel.terms, 3, travel.titleHints, travel.frame).articles.length;
+  check('해외출장이 사유로만 나오는 논문심사 조문은 여비 비교에서 제외', pick('대학원 시행세칙', '심사위원이 질병, 해외출장 등 부득이한 사유로 심사를 계속할 수 없으면 총장의 승인을 받아 교체한다.') === 0);
+  check('숙박권 같은 금품 조문도 제외', pick('교직원 행동강령', '금전, 숙박권, 회원권 등 일체의 재산적 이익을 말한다.') === 0);
+  check('다른 규정의 여비 지급 조문은 유지', pick('연구비 관리규정', '교원의 해외출장 여비는 실비로 정산한다.') === 1);
 
   // 5. Topic comparison: tidy quotes, openable links, 결재권한 answered from 위임전결.
   const topic = await compareUniversityTopic({ topic: '결재권한' });
