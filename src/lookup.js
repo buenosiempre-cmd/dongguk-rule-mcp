@@ -2,6 +2,7 @@
 
 const { expandAliases, middotVariants, normalizeMiddots, businessTerms, knownTerm, compoundParts, phraseConcepts, questionScope, labelsEnabled, containsTerm } = require('./aliases.js');
 const { appendixHeading, extractAppendices, isBodyBoundary } = require('./appendices.js');
+const { focusAppendix } = require('./appendix-focus.js');
 
 function clampNumber(value, fallback, min, max) {
   const n = Number(value);
@@ -10,7 +11,8 @@ function clampNumber(value, fallback, min, max) {
 }
 
 function normalizeText(value) {
-  return normalizeMiddots(value).replace(/\s+/g, '').toLowerCase();
+  // Full-width parentheses (재정시행세칙（학생자치기구）) name the same title as half-width ones.
+  return normalizeMiddots(value).replace(/\s+/g, '').replace(/（/g, '(').replace(/）/g, ')').toLowerCase();
 }
 
 const NAMED_TITLE = /(?:규정|규칙|세칙|내규|지침|요강|요령|규약|헌장|정관|회칙|학칙|수칙|준칙|강령)(?:[(（][^()（）]*[)）])?$/;
@@ -449,6 +451,24 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
       selected = expandedText;
     }
   }
+  // An appendix table that cannot fit is narrowed to the rows the question names, instead of
+  // being cut after its first rows. Without such rows the excerpt is cut as before.
+  const focusedAppendices = [];
+  if (selected.length > maxChars) {
+    const isLong = index => blocks[index].length > maxChars / 2 && appendixHeading(blocks[index].split('\n', 1)[0]);
+    const long = orderedIndexes.filter(isLong);
+    const others = orderedIndexes.filter(index => !isLong(index)).reduce((sum, index) => sum + blocks[index].length + 2, 0);
+    const budget = Math.floor(Math.max(maxChars - others, maxChars / 2) / Math.max(1, long.length)) - 2;
+    const narrowed = new Map();
+    for (const index of long) {
+      const focus = focusAppendix(blocks[index], tokens, budget);
+      if (!focus) continue;
+      narrowed.set(index, focus.text);
+      focusedAppendices.push({ appendix: appendixHeading(blocks[index].split('\n', 1)[0]).key,
+        shownRows: focus.shownRows, totalRows: focus.totalRows, omittedTables: focus.omittedTables, omittedMatches: focus.omittedMatches });
+    }
+    if (narrowed.size) selected = orderedIndexes.map(index => narrowed.get(index) ?? blocks[index]).join('\n\n');
+  }
   // Add only articles chosen by the independent searches, after the original
   // excerpt. Never displace its article/annex context or clip a new article.
   const included = [], omitted = [];
@@ -486,14 +506,15 @@ function extractRelevantBlocks(markdown, rawTerms, options = {}) {
   return {
     ...clipped,
     text: clipped.text + (omittedBlockCount ? `\n\n...(블록 수 제한으로 관련 블록 ${omittedBlockCount}개 생략)` : ''),
-    truncated: clipped.truncated || omittedBlockCount > 0,
-    charactersTruncated: clipped.truncated,
+    truncated: clipped.truncated || omittedBlockCount > 0 || focusedAppendices.length > 0,
+    charactersTruncated: clipped.truncated || focusedAppendices.length > 0,
     blocksTruncated: omittedBlockCount > 0,
     omittedBlockCount,
     matchedTerms,
     blockCount: orderedIndexes.length,
     missingAppendices,
     ...(wholeBody ? { wholeBody: true } : {}),
+    ...(focusedAppendices.length ? { focusedAppendices } : {}),
     ...(included.length || omitted.length ? { additionalArticles: { included, omitted } } : {}),
   };
 }

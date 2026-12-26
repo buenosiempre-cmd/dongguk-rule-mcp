@@ -114,13 +114,13 @@ dongguk-rule-mcp --print-config cursor
 | `get_service_info` | 버전·프로필·도구 범위·이용 안내 확인 |
 | `lookup_dongguk_rule` | 기본 조회: 자연어/규정명 검색 → 개정본 → HWP 조문·별표 발췌; `law_id` 직접 선택 지원 |
 | `search_rule` | 제목·전문으로 규정 후보 목록 검색 |
-| `get_rule_content` | 선택한 규정의 본문·조문·장·키워드 조회 |
+| `get_rule_content` | 선택한 규정의 본문·조문·장·별표·키워드 조회 |
 | `get_rule_full_text` | LAW_ID(선택 HISTORY_ID)의 조문·부칙·별표·서식 텍스트 전문. HWP 우선, 긴 문서는 여러 번에 나누어 받으며 다음 부분은 `cursor` 인수로 이어받기 |
 | `get_rule_toc` | 목차 조회 |
 | `list_rule_history` | 개정 이력 조회 |
-| `applicable_rule` | 기준일 이전 개정본 후보와 부칙의 명시 시행일 대조 |
+| `applicable_rule` | 기준일 이전 개정본 후보, 부칙의 명시 시행일 대조, 현행 대비 조문·별표 변경 |
 | `compare_rule_versions` | HWP 조문 우선 비교와 별표·서식 텍스트, 표 셀·병합 범위, 그림 파일 내용 비교 |
-| `verify_rule_citations` | 비식별 문장의 규정명·조문·제목·항 인용 실존 점검 |
+| `verify_rule_citations` | 비식별 문장의 규정명·조문·제목·항·별표 인용 실존 점검, 법령 서버 연결 시 국가 법령 조문 대조 |
 | `search_rule_deep` | 여러 규정의 전문과 관련 조문 탐색. 전문 색인이 있으면 색인 사용(`mode`로 선택) |
 | `check_rule_updates` | 여러 규정의 개정 여부 일괄 점검, 기준일 이후 개정된 규정 목록 |
 | `get_rule_references` | 규정·조문이 인용한 교내 규정·국가 법령과 역방향 인용(색인 필요). `include_law_text=true`이면 인용된 법령 조문의 현행 원문까지 |
@@ -420,7 +420,7 @@ npm run benchmark:natural-language -- --questions test/fixtures/natural-language
 
 범위는 0부터 시작하는 UTF-16 오프셋이고 `end`는 제외한다. `input.slice(start,end) === text`다. 결과는 동일 인용을 중복 제거하므로 모든 출현 위치를 나열하지 않는다.
 
-조 번호 1~999, 가지번호 1~99, 원문자 ①~㊿로 확인할 수 있는 항 1~50을 지원한다. 숫자를 끝까지 읽은 뒤 지원 여부를 판정한다. 별표·별지·번호 붙은 서식·호·목과 범위 밖 번호는 `UNSUPPORTED_CITATION`(⚠)이다. `다목적실`이나 일반 명사 `서식`은 상세 인용으로 취급하지 않는다.
+조 번호 1~999, 가지번호 1~99, 원문자 ①~㊿로 확인할 수 있는 항 1~50을 지원한다. 숫자를 끝까지 읽은 뒤 지원 여부를 판정한다. 별표·별지·번호 붙은 서식·호·목과 범위 밖 번호는 `UNSUPPORTED_CITATION`(⚠)이다. 다만 번호만 쓴 별표(`별표 1`)가 최신 판 HWP 원문에 하나 있으면 `APPENDIX_EXISTS`(✓)다. 별표 안의 행·호는 확인하지 않으며, 원문에 없거나 원문을 읽지 못하면 별도 첨부일 수 있어 ⚠로 남긴다. `다목적실`이나 일반 명사 `서식`은 상세 인용으로 취급하지 않는다.
 
 나열된 항은 같은 규정 멘션과 같은 문장에서 바로 앞 조문을 이어받는다. 이어받을 조문이 없으면 항 번호를 보존하고 `UNBOUND_PARAGRAPH` 사유로 확인필요 처리한다. 문장·문단·규정 멘션을 넘어 승계하지 않는다. 지원되는 항이라도 원문 항 표기가 없으면 `HANG_UNVERIFIED`, 확인된 항 목록에 없으면 `HANG_NOT_FOUND`다.
 
@@ -432,13 +432,15 @@ npm run benchmark:natural-language -- --questions test/fixtures/natural-language
 
 정확한 교내 제목이 없을 때 법·법률·시행령·시행규칙 형태의 명칭은 `EXTERNAL_LAW`(⚠) 후보로 둔다. 규칙·규정 등 교내에도 쓰는 이름이나 `계산하는 법` 같은 서술은 `CITATION_SOURCE_UNVERIFIED`(⚠)로 구분하여 교내 규정명 오기·약칭 또는 다른 출처인지 확인하도록 안내한다. 검색 실패는 `RULE_SEARCH_UNAVAILABLE`이며, 어느 경고도 국가 법령의 실존 확인을 뜻하지 않는다.
 
-`같은 법`·`동법`은 같은 문단의 직전 법령명을 이어받는다. 선행명이 없거나 직전 이름이 교내 규정 형태이면 `CITATION_SOURCE_UNVERIFIED`(⚠)로 조응을 보존한다. 이 상태와 `EXTERNAL_LAW`는 `needsReview`에만 포함하고 `verified`·`exists`에 포함하지 않는다. 국가 법령의 조문 실존·시행일·적용 여부는 한국법령 MCP로 별도 확인한다. [공개 채점 셋 초안](citation-evaluation-draft.md)에 고정 근거와 재현 방법을 적었다.
+`같은 법`·`동법`은 같은 문단의 직전 법령명을 이어받는다. 선행명이 없거나 직전 이름이 교내 규정 형태이면 `CITATION_SOURCE_UNVERIFIED`(⚠)로 조응을 보존한다. 이 상태와 `EXTERNAL_LAW`는 `needsReview`에만 포함하고 `verified`·`exists`에 포함하지 않는다.
+
+법령 서버가 연결돼 있으면 조문이 있는 `EXTERNAL_LAW` 인용을 현행 법령과 대조한다(법령 6개, 법령마다 조문 8개까지). 결과는 `EXTERNAL_LAW_EXISTS`(✓), 제목 불일치·옛 법령명·호·목·항 미확인이면 `EXTERNAL_LAW_REVIEW`(⚠), 현행 법령에 조문이 없거나 삭제됐으면 `EXTERNAL_LAW_ARTICLE_NOT_FOUND`(✗, 옛 법령명이면 ⚠), 항이 없으면 `EXTERNAL_LAW_HANG_NOT_FOUND`(✗), 같은 이름의 법령이 없으면 `EXTERNAL_LAW_NAME_UNCONFIRMED`(⚠)다. 대조한 법령은 `law`에 이름·시행일·링크로 적는다. 서버가 없거나 답하지 않으면 `EXTERNAL_LAW`로 남는다. 과거 시점의 조문과 적용 여부는 확인하지 않는다. [공개 채점 셋 초안](citation-evaluation-draft.md)에 고정 근거와 재현 방법을 적었다.
 
 | 요약 | 집계 계약 |
 |---|---|
-| `verified` | 미지원 범위가 없고 `EXISTS` 또는 `RULE_EXISTS`인 반환 인용 수 |
-| `exists` | `EXISTS`, `RULE_EXISTS`, `CONTENT_MISMATCH`, `TITLE_SIMILAR`, `TITLE_UNVERIFIED`, `HANG_UNVERIFIED` 수. 전체 검증 성공 수와 다르다. |
-| `notFound` | `NOT_FOUND`, `HANG_NOT_FOUND` 수 |
+| `verified` | 미지원 범위가 없고 `EXISTS` 또는 `RULE_EXISTS`인 반환 인용과 `APPENDIX_EXISTS`, `EXTERNAL_LAW_EXISTS` 수 |
+| `exists` | `EXISTS`, `RULE_EXISTS`, `CONTENT_MISMATCH`, `TITLE_SIMILAR`, `TITLE_UNVERIFIED`, `HANG_UNVERIFIED`, `APPENDIX_EXISTS`, `EXTERNAL_LAW_EXISTS`, `EXTERNAL_LAW_REVIEW` 수. 전체 검증 성공 수와 다르다. |
+| `notFound` | `NOT_FOUND`, `HANG_NOT_FOUND`와 ✗로 표시한 국가 법령 결과 수 |
 | `needsReview` | ⚠ 결과 수. `ARTICLE_SELECTOR_UNVERIFIED`와 `UNSUPPORTED_CITATION`을 포함한다. |
 | `total` | 이번 호출에서 반환한 중복 제거 인용 수 |
 | `floating` | 같은 문단에서 규정명을 확정하지 못한 선택자 수 |

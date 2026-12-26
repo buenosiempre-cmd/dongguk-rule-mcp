@@ -3,7 +3,7 @@
 // One topic across many universities. Quotes are slices of text the loader
 // already read (article markdown, appendix/table text, or a precomputed index
 // whose original field contains the quote). Amounts are never rewritten.
-const { SOURCES, loadExternal, expandTopic, selectArticles, safeCode, publicClient } = require('./university-rules');
+const { SOURCES, loadExternal, expandTopic, selectArticles, safeCode, publicClient, normalizeUniversities, isSchoolName } = require('./university-rules');
 const INDEX = require('./data/university-topic-index.json');
 // 표시의 뜻으로 팀장이 결정한다고 볼 수 있는 낱말. 원문 범례의 낱말을 그대로 쓴다(전결·결재·승인).
 const DECIDED = new Set(['전결', '결재', '승인']);
@@ -53,12 +53,12 @@ const PROFILES = Object.freeze([
   },
 ]);
 
-const NOTICE = '금액은 저장했거나 이번에 읽은 원문에서 그대로 잘라 낸 문장만 인용합니다. 원문에 없는 금액은 추정하거나 환산하지 않습니다. 팀장이 적히지 않은 금액 문장을 팀장 기준으로 바꾸지 않습니다. 자료 없음은 그 조회 범위에서 해당 규정을 찾지 못했다는 뜻이고, 접속 실패는 자료 없음이 아닙니다. 나란히 둔 문장이 대학 간 법적 동등성을 뜻하지 않습니다.';
+const NOTICE = '금액은 저장했거나 이번에 읽은 원문에서 그대로 잘라 낸 문장만 인용합니다. 원문에 없는 금액은 추정하거나 환산하지 않습니다. 인용에서 줄바꿈·빈칸만 정리합니다. 팀장이 적히지 않은 금액 문장을 팀장 기준으로 바꾸지 않습니다. 자료 없음은 그 조회 범위에서 해당 규정을 찾지 못했다는 뜻이고, 접속 실패는 자료 없음이 아닙니다. 나란히 둔 문장이 대학 간 법적 동등성을 뜻하지 않습니다.';
 
 function validateTopicArguments(a) {
   if (!a || typeof a.topic !== 'string' || !a.topic.trim() || a.topic.length > 100) return 'topic은 1~100자 주제어여야 합니다.';
   if (a.universities !== undefined) {
-    if (!Array.isArray(a.universities) || a.universities.length < 1 || a.universities.length > SCHOOLS.length || a.universities.some(x => typeof x !== 'string' || !/^[a-z]{2,20}$/.test(x) || x === 'dongguk')) return `universities에는 타대학 키를 1~${SCHOOLS.length}개 넣으세요. 생략하면 등록된 대학 전체입니다. dongguk은 자동 포함됩니다.`;
+    if (!Array.isArray(a.universities) || a.universities.length < 1 || a.universities.length > SCHOOLS.length || !normalizeUniversities(a.universities).every(isSchoolName)) return `universities에는 타대학 이름(예: 연세대)이나 키(예: yonsei)를 1~${SCHOOLS.length}개 넣으세요. 생략하면 등록된 대학 전체입니다. dongguk은 자동 포함됩니다.`;
   }
   if (a.refresh !== undefined && typeof a.refresh !== 'boolean') return 'refresh는 boolean이어야 합니다.';
   return null;
@@ -246,7 +246,7 @@ function pickLiveRow(source, result, profile, topic, terms, spec) {
       teamLeader: profile.id === 'delegation_amount' && (delegationRows.some(item => DECIDED.has(item.legend)) || (!delegationRows.length && Boolean(chosen.teamLeader && chosen.amountQuote))),
       revisedAt: best.rule.revisedAt || null,
       effectiveAt: best.rule.effectiveAt || null,
-      url: chosen.url || best.rule.url || null,
+      url: (POST_ONLY.test(chosen.url || '') && best.rule.url) || chosen.url || best.rule.url || null,
       original: [...quotes, ...delegationRows.map(item => item.mark)].join('\n'),
       ...(notes.length ? { note: notes.join(' ') } : {}),
     };
@@ -308,9 +308,33 @@ function appendixCitation(file, rule) {
   return url ? `${label} ${url}` : label;
 }
 
-function publicIndexRow(row) {
+// "결재권한" and "위임전결 금액" are answered by the same 전결 rules. When the 결재권한 index has
+// no quote with an amount for a school, its stored 위임전결 row is the better answer, not "자료 없음".
+function storedRow(index, indexed, key) {
+  const own = indexed?.schools?.[key];
+  if (indexed?.id !== 'approval_authority' || own?.amountQuote) return own;
+  const delegation = index?.topics?.find(item => item.id === 'delegation_amount')?.schools?.[key];
+  if (delegation?.status !== 'quoted' || (own?.status === 'quoted' && !delegation.amountQuote)) return own;
+  return { ...delegation, note: [delegation.note, '결재권한은 위임전결 규정의 저장 인용으로 답했습니다.'].filter(Boolean).join(' ') };
+}
+
+// Extracted text carries the page's layout spaces and tabs. Words and figures are untouched.
+const tidy = value => typeof value === 'string' ? value.replace(/[^\S\n]+/g, ' ').replace(/ *\n[ \n]*/g, '\n').trim() : value;
+// The attachment address answers only to a form post, so a click on it opens nothing.
+const POST_ONLY = /^(https?:\/\/[^/]+)\/lmxsrv\/fileDown\.(?:do|srv)$/;
+function openableUrl(row, index) {
+  const post = POST_ONLY.exec(row.url || '');
+  if (!post) return {};
+  const page = (index?.topics || []).map(item => item.schools?.[row.university])
+    .find(item => item?.ruleName === row.ruleName && /lawFullView/.test(item?.url || ''));
+  return page ? { url: page.url } : { url: `${post[1]}/`, urlNote: '별표 파일은 주소만으로 열리지 않아 규정 사이트 첫 화면을 연결했습니다. 사이트에서 규정명으로 찾으세요.' };
+}
+function publicIndexRow(row, index) {
   const { original, ...rest } = row;
-  return rest;
+  if (row.status !== 'quoted') return rest;
+  const quotes = (row.quotes || []).map(tidy).filter(Boolean);
+  return { ...rest, quote: tidy(row.quote), quotes: [...new Set(quotes)], ...openableUrl(row, index),
+    ...(row.delegationRows ? { delegationRows: row.delegationRows.map(item => ({ ...item, matter: tidy(item.matter) })) } : {}) };
 }
 
 function recall(cache, key) {
@@ -368,7 +392,7 @@ async function compareUniversityTopic(a, {
   const expanded = expandTopic(topic);
   const spec = { ...expanded, retainAppendixText: true,
     ...(profile?.titleQueries ? { titleQueries: profile.titleQueries, titleHints: [...new Set([...(expanded.titleHints || []), ...profile.titleQueries])] } : {}) };
-  const requested = a.universities ? [...new Set(a.universities)] : [...SCHOOLS];
+  const requested = a.universities ? normalizeUniversities(a.universities) : [...SCHOOLS];
   const keys = ['dongguk', ...requested];
   const indexed = a.refresh ? null : resolveIndexedTopic(index, topic);
   const rows = new Array(keys.length);
@@ -376,7 +400,7 @@ async function compareUniversityTopic(a, {
   keys.forEach((key, position) => {
     const source = SOURCE_BY_KEY.get(key);
     if (!source) { rows[position] = emptyRow(key, null, 'unsupported'); return; }
-    const stored = indexed?.schools?.[key];
+    const stored = storedRow(index, indexed, key);
     // 조회 실패는 색인을 만든 환경·시각의 사정(키 없음, 일시 장애)일 수 있으므로 저장된 실패를 답으로 쓰지 않고 다시 조회한다.
     if (stored && indexRowIsGrounded(stored) && (stored.status === 'quoted' || stored.status === '자료 없음')) {
       rows[position] = { ...emptyRow(key, stored.name || source.name, stored.status), ...stored, university: key, name: stored.name || source.name };
@@ -411,7 +435,7 @@ async function compareUniversityTopic(a, {
       }
     });
   } finally { clearTimeout(timer); }
-  const published = rows.map(row => keepOriginal ? row : publicIndexRow(row));
+  const published = rows.map(row => keepOriginal ? row : publicIndexRow(row, index));
   const quoted = published.filter(row => row.status === 'quoted').length;
   return {
     topic,
@@ -437,6 +461,8 @@ function formatTopicComparison(data) {
   const lines = [`# 대학 주제 비교: ${data.topic}`, data.notice, `조회: ${data.checkedAt} / 경로: ${data.source} / 상태: ${data.status}`, '',
     '| 대학 | 상태 | 규정 | 조문 | 금액 원문 | 개정일 | 시행일 | 원문 |',
     '|---|---|---|---|---|---|---|---|'];
+  // Row details follow the table: a list between two rows ends the table in Markdown.
+  const details = [];
   for (const row of data.rows) {
     const amounts = row.quotes?.length && row.amountQuote ? row.quotes : (row.amountQuotes?.length ? row.amountQuotes : (row.amountQuote ? [row.amountQuote] : []));
     const amountCell = row.status === '자료 없음' ? '자료 없음'
@@ -451,15 +477,18 @@ function formatTopicComparison(data) {
       const where = item.headerGroup ? `${esc(item.headerGroup)} > ${esc(item.roleHeader)}` : esc(item.roleHeader);
       const legend = item.confirmBasis === 'headerGroup' ? `${esc(item.legend)} (머리칸 기준: ${esc(item.headerGroup)})`
         : item.legendQuote ? `${esc(item.legend)} (범례 확인: ${esc(item.legendQuote)})` : esc(item.legend);
-      lines.push(`- ${esc(row.name || row.university)} | 사항: ${esc(item.matter)}${item.context ? ` (같은 행: ${esc(item.context)})` : ''} | 금액 조건: ${esc(item.amountCondition)} | 표시: ${esc(item.mark)} (${where}) ${legend} | 별표: ${esc(item.citation)}${item.pages?.length ? ` (PDF ${item.pages.join('·')}쪽)` : ''}${item.occurrences > 1 ? ` · 같은 문장 ${item.occurrences}곳` : ''}`);
+      details.push(`- ${esc(row.name || row.university)}${item.ruleName ? ` 「${esc(item.ruleName)}」` : ''} | 사항: ${esc(item.matter)}${item.context ? ` (같은 행: ${esc(item.context)})` : ''} | 금액 조건: ${esc(item.amountCondition)} | 표시: ${esc(item.mark)} (${where}) ${legend} | 별표: ${esc(item.citation)}${item.pages?.length ? ` (PDF ${item.pages.join('·')}쪽)` : ''}${item.occurrences > 1 ? ` · 같은 문장 ${item.occurrences}곳` : ''}`);
     }
-    if ((row.delegationRows || []).length > 12) lines.push(`- ${esc(row.name || row.university)} | 외 ${row.delegationRows.length - 12}건`);
+    if ((row.delegationRows || []).length > 12) details.push(`- ${esc(row.name || row.university)} | 외 ${row.delegationRows.length - 12}건`);
   }
+  if (details.length) lines.push('', '전결 표시와 같은 행의 원문:', '', ...details);
   if (data.rows.some(row => row.status === 'quoted' && row.amountQuote && !row.teamLeader && !row.delegationRows?.length && data.profile?.id === 'delegation_amount')) {
     lines.push('', '팀장 문장이 없는 금액 원문은 원문에 적힌 다른 전결 금액입니다. 팀장 기준으로 바꿔 적지 않았습니다.');
   }
-  const notes = data.rows.filter(row => row.note);
-  for (const row of notes) lines.push('', `- ${row.name || row.university}: ${row.note}`);
+  for (const row of data.rows) {
+    const note = [row.note, row.urlNote].filter(Boolean).join(' ');
+    if (note) lines.push('', `- ${row.name || row.university}: ${note}`);
+  }
   return lines.join('\n');
 }
 
