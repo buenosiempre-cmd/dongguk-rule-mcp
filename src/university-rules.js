@@ -548,9 +548,24 @@ async function loadYonsei(source, topic, terms, client, signal, spec = {}) {
 
 const ADAPTERS = { sogang_json: loadSogang, ewha_html: loadEwha, lawgo_school: loadLawgoSchool, nextjs_rsc: loadYonsei };
 
+// People and AI apps write "연세대", not "yonsei".
+const SCHOOL_NAMES = new Map(SOURCES.flatMap(source => {
+  const short = source.name.replace(/학교$/, ''), bare = short.replace(/(?:여자)?대$/, '');
+  return [source.key, source.name, short, bare, ...(/여자대$/.test(short) ? [`${bare}여대`] : [])].map(name => [name, source.key]);
+}).concat([['시립대', 'uos'], ['서울시립', 'uos'], ['성대', 'skku']]));
+function normalizeUniversities(list) {
+  if (!Array.isArray(list)) return list;
+  const keys = list.map(item => typeof item === 'string' ? SCHOOL_NAMES.get(item.replace(/\s+/g, '')) || SCHOOL_NAMES.get(item.trim().toLowerCase()) || item.trim() : item);
+  // Dongguk is always the first column; naming it too is not a mistake worth refusing.
+  const others = [...new Set(keys)].filter(key => key !== 'dongguk');
+  return others.length ? others : keys;
+}
+// An unknown school becomes an "unsupported" column; anything that is not a name is refused.
+const isSchoolName = value => typeof value === 'string' && value !== 'dongguk' && /^(?:[a-z]{2,20}|[가-힣][가-힣A-Za-z ]{1,29})$/.test(value);
+
 function validateArguments(a) {
   if (!a || typeof a.topic !== 'string' || !a.topic.trim() || a.topic.length > 100) return 'topic은 1~100자 주제어여야 합니다.';
-  if (!Array.isArray(a.universities) || !a.universities.length || a.universities.length > 5 || a.universities.some(x => typeof x !== 'string' || !/^[a-z]{2,20}$/.test(x) || x === 'dongguk')) return 'universities에는 비교할 타대학 키를 1~5개 넣으세요. dongguk은 자동 포함됩니다.';
+  if (!Array.isArray(a.universities) || !a.universities.length || a.universities.length > 5 || !normalizeUniversities(a.universities).every(isSchoolName)) return 'universities에는 비교할 타대학 이름(예: 연세대)이나 키(예: yonsei)를 1~5개 넣으세요. dongguk은 자동 포함됩니다.';
   if (a.max_articles !== undefined && (!Number.isInteger(a.max_articles) || a.max_articles < 1 || a.max_articles > 5)) return 'max_articles는 1~5 정수여야 합니다.';
   return null;
 }
@@ -983,6 +998,7 @@ function repealTitleStatus(title) {
   return null;
 }
 
+const OTHER_CAMPUS = /WISE|경주캠퍼스/i;
 function selectArticles(rules, terms, limit, hints = terms, frame = null, topic = null) {
   const matches = [], dropped = {}, excludedRules = [], repealReview = [];
   const topicProfile = !frame && comparisonTopic(topic || terms.join(' '));
@@ -1029,17 +1045,20 @@ function selectArticles(rules, terms, limit, hints = terms, frame = null, topic 
   // Missing core terms stay visibly weak. Heading/body labels are descriptive,
   // never an absolute ordering that overrides action/constraint matches.
   const weak = match => match?.basis === 'weak' ? 1 : 0;
-  matches.sort((a, b) => weak(a.topicMatch) - weak(b.topicMatch) || b._score - a._score);
+  // The Seoul rule answers first unless the topic names the WISE campus.
+  const askedWise = OTHER_CAMPUS.test(topic || '');
+  const otherCampus = match => !askedWise && OTHER_CAMPUS.test(match.universityRule || '') ? 1 : 0;
+  matches.sort((a, b) => weak(a.topicMatch) - weak(b.topicMatch) || otherCampus(a) - otherCampus(b) || b._score - a._score);
   const base = { articles: matches.slice(0, limit), matchingArticles: matches.length, articlesTruncated: matches.length > limit, ...(excludedRules.length ? { excludedRules } : {}), ...(repealReview.length ? { repealReview } : {}) };
   if (!frame) { for (const m of matches) delete m._score; return base; }
-  const roles = assignRoles([...perRule.values()].map(e => ({ ...e, slots: [...e.slots] })), e => e.titleScore);
+  const roles = assignRoles([...perRule.values()].sort((a, b) => otherCampus(a) - otherCampus(b)).map(e => ({ ...e, slots: [...e.slots] })), e => e.titleScore);
   const roleOf = new Map(roles.map(r => [r.lawId, r.role]));
   const slotCells = {}, anchorLaws = new Map();
   for (const m of matches) {
     m.role = roleOf.get(m.lawId) || 'secondary';
     // 요소별 대표 조문: 주규정 > 조문 제목이 그 요소를 다루는 조문(제7조(겸직 기간) 등) > 점수 순.
     for (const s of m.slots) {
-      const cur = slotCells[s.key], rank = (role, inHeading, score) => (role === 'primary' ? 1000 : 0) + (inHeading ? 100 : 0) + score;
+      const cur = slotCells[s.key], own = otherCampus(m) ? 0 : 2000, rank = (role, inHeading, score) => (role === 'primary' ? 1000 : 0) + own + (inHeading ? 100 : 0) + score;
       if (!cur || rank(m.role, s.inHeading, m._score) > cur._rank) {
         slotCells[s.key] = { universityRule: m.universityRule, article: m.article, role: m.role, evidence: s.evidence, url: m.url, effectiveAt: m.effectiveAt, _rank: rank(m.role, s.inHeading, m._score) };
       }
@@ -1078,17 +1097,28 @@ function plainTableText(html) {
   });
   return chunks.join('\n');
 }
+const COMPARE_CONCURRENCY = 3;
+async function mapPool(items, limit, fn) {
+  let cursor = 0;
+  const worker = async () => { for (;;) { const index = cursor++; if (index >= items.length) return; await fn(items[index], index); } };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker));
+}
 async function compareUniversityRules(a, { loadDongguk, client = publicClient, now = () => new Date(), totalTimeoutMs = TOTAL_TIMEOUT_MS, loadExternalImpl = loadExternal } = {}) {
   const invalid = validateArguments(a);
   if (invalid) throw Object.assign(new Error(invalid), { code: 'INVALID_ARGUMENT' });
-  const topic = a.topic.trim(), spec = expandTopic(topic), terms = spec.terms, columns = [];
+  a = { ...a, universities: normalizeUniversities(a.universities) };
+  const topic = a.topic.trim(), spec = expandTopic(topic), terms = spec.terms;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), totalTimeoutMs);
   try {
-  // Sequential schools bound upstream concurrency and preserve deterministic order.
-  for (const key of ['dongguk', ...new Set(a.universities)]) {
+  // Schools are read a few at a time: each school has its own host and its own request spacing, so the
+  // wait is the longest school rather than the sum. Columns keep the requested order.
+  const keys = ['dongguk', ...new Set(a.universities)];
+  const slots = new Array(keys.length);
+  await mapPool(keys, COMPARE_CONCURRENCY, async (key, position) => {
+    const columns = [];
     const source = SOURCES.find(x => x.key === key);
-    if (!source) { columns.push({ university: key, status: 'unsupported', articles: [] }); continue; }
+    if (!source) { slots[position] = { university: key, status: 'unsupported', articles: [], notice: '등록되지 않은 대학입니다. supportedUniversities의 대학만 비교할 수 있습니다.' }; return; }
     try {
       if (controller.signal.aborted) throw error('TOTAL_TIMEOUT');
       const result = await abortable(key === 'dongguk' ? loadDongguk(topic, terms, {signal:controller.signal, searchTerms:spec.searchTerms, titleHints:spec.titleHints}) : loadExternalImpl(source, topic, terms, client, controller.signal, spec), controller.signal);
@@ -1096,7 +1126,9 @@ async function compareUniversityRules(a, { loadDongguk, client = publicClient, n
       const partial = result.coverage.complete === false || result.coverage.truncated || result.failures.length > 0 || selected.excludedRules?.length > 0 || selected.articlesTruncated || selected.articles.some(x => x.textTruncated || x.topicMatch?.basis === 'weak');
       columns.push({ university: key, name: source.name, status: result.rules.length === 0 && result.failures.length ? 'unavailable' : selected.articles.length ? (partial ? 'partial' : 'retrieved') : 'no_match_in_scope', ...selected, coverage: result.coverage, failures: result.failures });
     } catch (e) { const code = safeCode(e), guide = COLUMN_GUIDES[code]; columns.push({ university: key, name: source.name, status: 'unavailable', code, ...(guide ? { notice: guide.notice, setup: { env: guide.env, ocApplyUrl: guide.ocApplyUrl } } : {}), articles: [] }); }
-  }
+    slots[position] = columns[0];
+  });
+  const columns = slots.slice();
   const frame = spec.frame;
   const slotMatrix = frame ? buildSlotMatrix(frame, columns) : undefined;
   for (const c of columns) delete c.slotCells;
@@ -1185,4 +1217,4 @@ function effectiveLabel(a) {
   return `시행일 ${a.effectiveAt} (${a.effectiveSource === 'list' ? '규정 목록 시행일자' : '마지막 부칙 명시 시행일'})`;
 }
 
-module.exports = { comparisonEnabled, SOURCES, TOPICS, FRAMES, MAX_RULES, TOTAL_TIMEOUT_MS, PUBLIC_ONLY_NOTICE, FRAME_NOTICE, parsePairs, parseFolderListing, parseTree, parseUniversitySearch, parseExternalContent, createPublicClient, publicClient, validateArguments, selectArticles, compareUniversityRules, formatComparison, loadExternal, safeCode, expandTopic, cleanListTitle, latestAddendaEffective, ruleTitleScore, titleSpecificityBonus, titleMatchesTopic, htmlToArticleMarkdown, parseHtmlArticleContent, latestRevisionDate };
+module.exports = { normalizeUniversities, isSchoolName, comparisonEnabled, SOURCES, TOPICS, FRAMES, MAX_RULES, TOTAL_TIMEOUT_MS, PUBLIC_ONLY_NOTICE, FRAME_NOTICE, parsePairs, parseFolderListing, parseTree, parseUniversitySearch, parseExternalContent, createPublicClient, publicClient, validateArguments, selectArticles, compareUniversityRules, formatComparison, loadExternal, safeCode, expandTopic, cleanListTitle, latestAddendaEffective, ruleTitleScore, titleSpecificityBonus, titleMatchesTopic, htmlToArticleMarkdown, parseHtmlArticleContent, latestRevisionDate };

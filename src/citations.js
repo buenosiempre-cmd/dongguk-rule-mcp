@@ -139,7 +139,7 @@ function citationRange(segment, start, text) {
 }
 
 function nkey(value) {
-  return normalizeMiddots(value).replace(/\s+/g, '').toLowerCase();
+  return normalizeMiddots(value).replace(/\s+/g, '').replace(/（/g, '(').replace(/）/g, ')').toLowerCase();
 }
 
 // "제15조(2025.1.1. 개정)", "제7조(신설 2024.9.1.)", "제3조(삭제)" 같은
@@ -649,6 +649,91 @@ function judgeCitation(citation, rec) {
   return { status: 'EXISTS', symbol: '✓', actualTitle, note: `${canonical}${actualTitle ? `(${actualTitle})` : ''} 실존` };
 }
 
+// "별표 1", "별표 제2호의3에" — a whole appendix and nothing below it. Rows, items and forms stay unverified.
+const APPENDIX_ONLY = /^(별\s*표|별\s*지|서\s*식)\s*(?:제\s*)?(\d+(?:\s*의\s*\d+)?)\s*(?:호)?\s*(?:서\s*식)?\s*(?:에|의|을|를|로|과|와|은|는|및)?$/;
+function appendixNumber(citation) {
+  if (citation.article || citation.unsupportedReasons.length !== 1 || citation.unsupportedReasons[0] !== 'UNSUPPORTED_DETAIL') return null;
+  const match = APPENDIX_ONLY.exec(String(citation.originalRange?.text || '').trim());
+  return match && /^별\s*표$/.test(match[1]) ? `별표 ${match[2].replace(/\s/g, '')}` : null;
+}
+
+// Confirms only that the original document contains the appendix. A miss is not "없음":
+// the appendix may be a separate attachment.
+async function checkAppendices(citations, verdicts, recordOf, deps) {
+  if (!deps.listAppendices) return;
+  const lists = new Map();
+  for (const [i, citation] of citations.entries()) {
+    const wanted = appendixNumber(citation), rec = recordOf(citation);
+    if (!wanted || rec.status !== 'ok' || verdicts[i].status !== 'UNSUPPORTED_CITATION') continue;
+    const id = `${rec.hit.lawId}_${rec.hit.historyId}`;
+    if (!lists.has(id)) lists.set(id, Promise.resolve().then(() => deps.listAppendices(rec.hit.lawId, rec.hit.historyId)).catch(() => null));
+    const list = await lists.get(id);
+    if (!list) continue;
+    const found = list.filter(item => item.key.replace(/\s/g, '') === wanted.replace(/\s/g, ''));
+    if (found.length === 1) verdicts[i] = { status: 'APPENDIX_EXISTS', symbol: '✓', note: `${wanted} 실존 — ${found[0].heading.slice(0, 80)}` };
+    else if (!found.length) {
+      const names = list.filter(item => item.key.startsWith('별표')).map(item => item.key).join(', ');
+      verdicts[i] = { ...verdicts[i], note: `원문 HWP에서 ${wanted}을 확인하지 못함${names ? ` (확인된 별표: ${names})` : ''} — 별도 첨부일 수 있어 원문 확인 필요` };
+    }
+  }
+}
+
+// National-law citations are read from the current law text when a law server is connected.
+// deps.inspectLaw({ name, articles }) → { identity, articles:[{ article, status, title, text, truncated }] } or null
+async function checkNationalLaws(citations, verdicts, deps, { maxLaws = 6 } = {}) {
+  if (!deps.inspectLaw) return;
+  const groups = new Map();
+  for (const [i, citation] of citations.entries()) {
+    if (verdicts[i].status !== 'EXTERNAL_LAW' || !citation.article || citation.article.supplementary) continue;
+    const name = nkey(citation.ruleName);
+    if (!groups.has(name)) groups.set(name, { name: citation.ruleName, items: [] });
+    groups.get(name).items.push(i);
+  }
+  await Promise.all([...groups.values()].slice(0, maxLaws).map(async group => {
+    const articles = [...new Set(group.items.map(i => citations[i].article.canonical))].slice(0, 8);
+    let law = null;
+    try { law = await deps.inspectLaw({ name: group.name, articles }); } catch { law = null; }
+    const identity = law?.identity;
+    if (!['current', 'renamed', 'not_found'].includes(identity?.status)) return;
+    for (const i of group.items) {
+      const citation = citations[i], canonical = citation.article.canonical;
+      if (identity.status === 'not_found') {
+        verdicts[i] = { status: 'EXTERNAL_LAW_NAME_UNCONFIRMED', symbol: '⚠', note: `현행 법령 목록에 같은 이름이 없음 — 법령명 표기·제명 변경·폐지 확인 필요${identity.similar?.length ? `. 비슷한 이름: ${identity.similar.join(', ')}` : ''}` };
+        continue;
+      }
+      const lawInfo = { name: identity.name, effectiveAt: identity.effectiveAt || null, url: identity.url || null };
+      const where = `현행 「${identity.name}」${identity.effectiveAt ? `(${identity.effectiveAt} 시행)` : ''}`;
+      const article = law.articles?.find(item => item.article === canonical);
+      const renamed = identity.status === 'renamed';
+      if (['missing', 'deleted'].includes(article?.status)) {
+        // Under a new name the numbering may have moved, so an absent number is not a wrong citation.
+        verdicts[i] = { status: 'EXTERNAL_LAW_ARTICLE_NOT_FOUND', symbol: renamed ? '⚠' : '✗', law: lawInfo,
+          note: `${where}에서 ${canonical}${article.status === 'deleted' ? '는 삭제된 조문' : ' 없음'}${renamed ? ' — 옛 법령명 인용이라 조문 번호가 바뀌었을 수 있음' : ''}` };
+        continue;
+      }
+      if (article?.status !== 'found') continue;
+      const actualTitle = article.title || null;
+      const label = `${where} ${canonical}${actualTitle ? `(${actualTitle})` : ''} 실존`;
+      const open = [];
+      if (renamed) open.push(`옛 법령명 인용, 현행 제명은 「${identity.name}」이라 같은 번호가 같은 내용인지 확인 필요`);
+      if (citation.citedTitle && (!actualTitle || normTitle(citation.citedTitle) !== normTitle(actualTitle))) open.push(`인용 제목(${citation.citedTitle})과 실제 제목 확인 필요`);
+      if (citation.unsupportedReasons?.length) open.push('호·목은 미검증');
+      let missingParagraph = false;
+      if (citation.hang) {
+        const paragraphs = paragraphNumbersOf(String(article.text || '').replace(/[ \t]*([①-⑳㉑-㉟㊱-㊿])/g, '\n$1'));
+        if (!paragraphs.includes(citation.hang)) {
+          if (paragraphs.length && !article.truncated && !renamed) missingParagraph = true;
+          else open.push(`제${citation.hang}항은 미검증`);
+        }
+      }
+      verdicts[i] = missingParagraph
+        ? { status: 'EXTERNAL_LAW_HANG_NOT_FOUND', symbol: '✗', actualTitle, law: lawInfo, note: `${label}, 제${citation.hang}항 표기 없음` }
+        : { status: open.length ? 'EXTERNAL_LAW_REVIEW' : 'EXTERNAL_LAW_EXISTS', symbol: open.length ? '⚠' : '✓', actualTitle, law: lawInfo,
+          note: label.replace(/ 실존$/, citation.hang && !open.length ? ` 제${citation.hang}항 실존` : ' 실존') + (open.length ? ` — ${open.join('; ')}` : '') };
+    }
+  }));
+}
+
 // 메인: 텍스트 전체 검증
 // deps: { searchRule(query)→{hits}, getRuleMarkdown(lawId,historyId)→markdown, resolveLatest(lawId)→historyId,
 //         listRuleTitles()→현행 제목 배열(선택) }
@@ -679,10 +764,12 @@ async function verifyRuleCitations(text, deps, options = {}) {
     }));
   }
 
-  const results = citations.map(citation => {
-    const key = nkey(citation.ruleName);
-    const rec = ruleCache.has(key) ? ruleCache.get(key) : { status: 'skipped' };
-    const verdict = judgeCitation(citation, rec);
+  const recordOf = citation => ruleCache.get(nkey(citation.ruleName)) || { status: 'skipped' };
+  const verdicts = citations.map(citation => judgeCitation(citation, recordOf(citation)));
+  await Promise.all([checkAppendices(citations, verdicts, recordOf, deps), checkNationalLaws(citations, verdicts, deps)]);
+
+  const results = citations.map((citation, index) => {
+    const rec = recordOf(citation), verdict = verdicts[index];
     return {
       raw: citation.raw,
       originalRange: citation.originalRange,
@@ -698,6 +785,7 @@ async function verifyRuleCitations(text, deps, options = {}) {
       status: verdict.status,
       symbol: verdict.symbol,
       note: verdict.note,
+      ...(verdict.law ? { law: verdict.law } : {}),
       ...(verdict.sourceLines ? { sourceLines: verdict.sourceLines } : {}),
       rule: rec.status === 'ok' || rec.status === 'nocontent'
         ? { lawId: rec.hit.lawId, historyId: rec.hit.historyId, title: rec.hit.title, revisedAt: rec.hit.revisedAt || '' }
@@ -708,9 +796,9 @@ async function verifyRuleCitations(text, deps, options = {}) {
   // exists는 '조문 실존' 기준 집계 — 제목·항의 확인이 필요한 인용도
   // exists와 needsReview 양쪽에 계수되므로 세 항목 합이 total을 넘을 수 있다.
   // (HANG_NOT_FOUND는 인용된 항 자체가 없으므로 notFound에만 계수)
-  const ARTICLE_EXISTS = new Set(['EXISTS', 'RULE_EXISTS', 'CONTENT_MISMATCH', 'TITLE_SIMILAR', 'TITLE_UNVERIFIED', 'HANG_UNVERIFIED']);
+  const ARTICLE_EXISTS = new Set(['EXISTS', 'RULE_EXISTS', 'CONTENT_MISMATCH', 'TITLE_SIMILAR', 'TITLE_UNVERIFIED', 'HANG_UNVERIFIED', 'APPENDIX_EXISTS', 'EXTERNAL_LAW_EXISTS', 'EXTERNAL_LAW_REVIEW']);
   const summary = {
-    verified: results.filter(r => ['EXISTS', 'RULE_EXISTS'].includes(r.status) && !r.unsupportedReasons.length).length,
+    verified: results.filter(r => ['APPENDIX_EXISTS', 'EXTERNAL_LAW_EXISTS'].includes(r.status) || (['EXISTS', 'RULE_EXISTS'].includes(r.status) && !r.unsupportedReasons.length)).length,
     exists: results.filter(r => ARTICLE_EXISTS.has(r.status)).length,
     notFound: results.filter(r => r.symbol === '✗').length,
     needsReview: results.filter(r => r.symbol === '⚠').length,
@@ -741,7 +829,7 @@ async function verifyRuleCitations(text, deps, options = {}) {
   }
   if (truncatedCitations > 0) out += `\n(인용 상한 ${maxCitations}건 초과 — ${truncatedCitations}건 미검증)\n`;
   if (skippedRules > 0) out += `(규정 상한 ${maxRules}건 초과 — ${skippedRules}개 규정 검증 생략)\n`;
-  out += `\n> 검증 기준: 각 규정의 최신 개정본. ⚠(확인필요)는 통과가 아닙니다 — 검증 미가동을 통과로 읽지 마세요.`;
+  out += `\n> 검증 기준: 각 규정의 최신 개정본${results.some(r => r.law) ? '과 현행 법령 조문' : ''}. ⚠(확인필요)는 통과가 아닙니다 — 검증 미가동을 통과로 읽지 마세요.`;
 
   return {
     text: formatFutureEditionNotices([...ruleCache.values()].map(r=>r.futureNotice).filter(Boolean)) + out,
