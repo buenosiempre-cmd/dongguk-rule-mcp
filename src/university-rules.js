@@ -1,7 +1,7 @@
 'use strict';
 
 const fetch = require('node-fetch');
-const cheerio = require('cheerio');
+const htmlDom = require('./html-dom');
 const tls = require('node:tls');
 const https = require('node:https');
 const fs = require('node:fs');
@@ -337,7 +337,7 @@ async function loadEwha(source, topic, terms, client, signal, spec = {}) {
   const maxRules = ruleLimit(spec);
   const hints = spec.titleHints || terms;
   const listHtml = await client.request(source, '/ewha/intro/rules.do', undefined, 15000, signal);
-  const $ = cheerio.load(listHtml);
+  const $ = htmlDom.load(listHtml);
   const seen = new Set(), items = [];
   $('a[href*="mode=view-rule"]').each(function () {
     const href = ($(this).attr('href') || '').replace(/&amp;/g, '&');
@@ -364,7 +364,7 @@ async function loadEwha(source, topic, terms, client, signal, spec = {}) {
     try {
       if (fallback.includes(hit)) fallbackAttempted++;
       const html = await client.request(source, `/ewha/intro/rules.do?mode=view-rule&srRuleCd1=${hit.cd1}&srRuleCd2=${hit.cd2}`, undefined, 15000, signal);
-      const body = cheerio.load(html)('.fr-view').html() || '';
+      const body = htmlDom.load(html)('.fr-view').html() || '';
       const markdown = htmlToArticleMarkdown(body);
       if (!listArticleBlocks(markdown).length) throw error('UPSTREAM_FORMAT_CHANGED');
       const effectiveAt = latestAddendaEffective(markdown);
@@ -556,7 +556,7 @@ function validateArguments(a) {
 }
 
 function parsePairs(html) {
-  const $ = cheerio.load(html), pairs = [], seen = new Set();
+  const $ = htmlDom.load(html), pairs = [], seen = new Set();
   const add = (lawId, historyId, text) => {
     const key = `${lawId}_${historyId}`;
     if (seen.has(key) || !Number.isSafeInteger(+lawId) || !Number.isSafeInteger(+historyId) || +lawId < 1 || +historyId < 1) return;
@@ -576,7 +576,7 @@ function parsePairs(html) {
 }
 
 function parseExternalContent(html) {
-  const $ = cheerio.load(html);
+  const $ = htmlDom.load(html);
   $('.doc_btn, caption, script, style').remove();
   const root = $('.fullbody').length ? $('.fullbody') : $('body');
   // 명지대 등은 제목·부칙을 lawname2·addenda2로 표시한다(2026-11 확인). 두 표기 모두 받는다.
@@ -600,7 +600,7 @@ function parseExternalContent(html) {
 // Accept the catalog title only when the document's own article-history links
 // identify exactly the requested law AND revision. No global missing-title bypass.
 function khuIdentifiedBody(html, lawId, historyId) {
-  const $ = cheerio.load(html);
+  const $ = htmlDom.load(html);
   if ($('#lawcontent').length !== 1) return null;
   const root = $('#lawcontent').clone();
   root.find('nav, header, footer, aside, script, style, template, iframe').remove();
@@ -690,7 +690,7 @@ function parseFolderListing(html) {
 }
 
 function parseUniversitySearch(html, modern = false) {
-  const $ = cheerio.load(html);
+  const $ = htmlDom.load(html);
   const totalMatch = modern ? /전체\s*:\s*([\d,]+)\s*건/.exec($('body').text()) : /([\d,]+)\s*건/.exec($('p.infoLeft').text());
   const hits = parsePairs(html);
   if (!totalMatch || (+totalMatch[1].replaceAll(',', '') > 0 && !hits.length)) throw error('UPSTREAM_FORMAT_CHANGED');
@@ -864,7 +864,7 @@ async function loadExternal(source, topic, terms, client, signal, spec = {}, pdf
       if (source.key === 'khu') {
         // Keep search/ranking titles unchanged. For the empty-body-title fallback
         // use only the rule-name element, never a concatenated article snippet.
-        const $ = cheerio.load(html), names = new Map();
+        const $ = htmlDom.load(html), names = new Map();
         $('a').each(function () {
           const link = $(this), href = link.attr('href') || '';
           const ids = /thisReadLaw\(\s*['"]?(\d+)['"]?\s*,\s*['"]?(\d+)/.exec(href)
@@ -1070,7 +1070,7 @@ const COLUMN_GUIDES = {
 
 const publicClient = createPublicClient();
 function plainTableText(html) {
-  const $ = cheerio.load(`<div id="rule-tables">${html || ''}</div>`);
+  const $ = htmlDom.load(`<div id="rule-tables">${html || ''}</div>`);
   const chunks = [];
   $('#rule-tables').find('table').each((_, table) => {
     const text = $(table).text().replace(/\u00a0/g, ' ');
