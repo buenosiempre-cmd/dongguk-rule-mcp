@@ -15,6 +15,7 @@ const TOOL_NAMES = Object.freeze([
   'get_service_info', 'lookup_dongguk_rule', 'search_rule', 'search_rule_deep', 'get_rule_content', 'get_rule_full_text', 'get_rule_toc',
   'list_rule_history', 'compare_rule_versions', 'applicable_rule', 'check_rule_updates', 'verify_rule_citations', 'get_rule_references',
   'get_rule_upper_laws', 'compare_university_rules', 'compare_university_topic',
+  'find_approval_authority', 'check_citation_drift',
   'search_finance_handbook', 'review_finance_case', 'get_finance_context', 'get_finance_evidence',
 ]);
 const knownTools = new Set(TOOL_NAMES);
