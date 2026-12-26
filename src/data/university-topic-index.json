@@ -117,7 +117,8 @@
               "confirmBasis": "headerGroup",
               "headerGroup": "전 결 권 자",
               "context": "책정예산내 사업시행",
-              "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=561&SEQ_HISTORY=3712"
+              "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=561&SEQ_HISTORY=3712",
+              "ruleName": "산학협력단 위임전결규정"
             },
             {
               "matter": "- 예산 조정(2,000만원 이하)",
@@ -127,7 +128,8 @@
               "legend": "전결",
               "confirmBasis": "headerGroup",
               "headerGroup": "전결권자",
-              "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=561&SEQ_HISTORY=3712"
+              "citation": "별표 https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv?SEQ=561&SEQ_HISTORY=3712",
+              "ruleName": "산학협력단 위임전결규정"
             }
           ]
         },
