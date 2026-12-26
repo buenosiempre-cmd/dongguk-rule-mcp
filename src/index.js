@@ -1640,6 +1640,7 @@ async function hVerifyCitations(rawText,{campus='all'}={}) {
     },
     resolveLatest: async lawId=>await resolve(lawId),
     describeFutureEdition,
+    listRuleTitles: async()=>(await loadCatalog()).map(rule=>rule.title),
   };
   const r=await verifyRuleCitations(text,deps,{maxCitations:40,maxRules:8});
   if(!r.citations.length && !r.floating.length){
