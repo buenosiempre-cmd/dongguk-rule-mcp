@@ -573,7 +573,7 @@ function readReferences(text, resolver, { includeUnnumberedLaws = false, inherit
 
   const seen = new Set();
   const references = found.sort((a, b) => a.position - b.position).filter(item => {
-    const key = [item.scope, normalizeName(item.name), normalizeName(item.nameCandidate), item.article || '', (item.paragraphs || [item.paragraph || '']).join(','), positions ? paragraphAt(source, item.position) : ''].join('|');
+    const key = [item.scope, normalizeName(item.name), normalizeName(item.nameCandidate), item.article || '', (item.paragraphs || [item.paragraph || '']).join(','), positions ? `${paragraphAt(source, item.position)}|${item.articleRange ? `${item.articleRange.from}~${item.articleRange.to}` : ''}` : ''].join('|');
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

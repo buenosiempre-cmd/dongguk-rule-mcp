@@ -90,7 +90,7 @@ async function resolveNames(citations, { tools, inspectLaws, previous = {}, now 
     pending.push([key, item]);
   }
   const checkedAt = new Date(now).toISOString();
-  const answered = new Set();
+  const answered = new Set(), missed = new Set();
   const done = (key, law, extra = {}) => { answered.add(key); names[key] = { name: names[key].name, status: 'resolved', lawId: law.lawId, officialName: law.name, checkedAt, ...extra }; };
   let failures = 0;
   if (tools) {
@@ -103,7 +103,7 @@ async function resolveNames(citations, { tools, inspectLaws, previous = {}, now 
           const law = found.byQuery.get(item.name);
           if (law && !law.partial) done(key, law);
         }
-      } catch { failures++; }
+      } catch { failures++; for (const name of batch) missed.add(name); }
       onProgress?.({ step: 'names', done: Math.min(i + BULK_SIZE, queries.length), total: queries.length });
     }
   }
@@ -123,6 +123,9 @@ async function resolveNames(citations, { tools, inspectLaws, previous = {}, now 
           .flatMap(name => name.trim().split(/\s+/).map((_, w, all) => normalizeName(all.slice(w).join(' '))));
         if (identity?.status === 'renamed') done(key, identity, { renamedFrom: identity.renamedFrom });
         else if (identity?.status === 'current' && words.includes(normalizeName(identity.name))) done(key, identity);
+        // The single search does not know short names, so with the bulk lookup failed
+        // its "not found" does not undo an id confirmed before.
+        else if (names[key].status === 'resolved' && missed.has(item.name)) return;
         else if (identity?.status === 'not_found') names[key] = { name: item.name, status: 'unresolved', checkedAt, ...(identity.similar?.length ? { similar: identity.similar } : {}) };
       });
       onProgress?.({ step: 'rest', done: Math.min(i + 8, left.length), total: left.length });

@@ -153,17 +153,17 @@ function effectiveOf(item, info) {
   const units = info.units.filter(unit => inUnit(unit, item.article));
   // The article's own date, or the amendment's; dated parts of it come beside.
   const base = units.find(unit => unit.whole)?.date || info.effectiveAt;
-  const parts = units.filter(unit => !unit.whole && unit.date !== base);
+  const parts = units.filter(unit => unit.date !== base), sameDay = units.filter(unit => !unit.whole && unit.date === base);
   const rows = parts.map(unit => ({ unit: unit.raw.replace(unit.article || '', '').trim() || null, date: unit.date }));
   if (!parts.length) return [{ unit: null, date: base }];
   // The base date holds for the rest, unless every change sits in a dated unit.
-  const all = item.pairs?.length && item.pairs.every(pair => parts.some(unit => !unit.unclear && unitHolds(unit, pair)));
+  const all = item.pairs?.length && item.pairs.every(pair => !sameDay.some(unit => unit.unclear || unitHolds(unit, pair)) && parts.some(unit => !unit.unclear && !unit.whole && unitHolds(unit, pair)));
   return all ? rows : [{ unit: '그 밖의 개정 부분', date: base }, ...rows];
 }
 
 const clip = (text, max = 400) => (text.length > max ? `${text.slice(0, max)}…` : text);
-// Some part of this match still waits for its date (or its date is not known).
-const stillComing = (match, today) => match.effective.some(row => !row.date || row.date > today);
+// Some part of this match takes effect on or after `day` (or its date is not known).
+const effectiveFrom = (match, day) => match.effective.some(row => !row.date || row.date >= day);
 // The rule itself was revised after the promulgation: it may already follow the new text.
 function revisedAfter(rule, promulgatedAt) {
   const m = /(\d{4})\D(\d{1,2})\D(\d{1,2})/.exec(rule.revisedAt || '');
@@ -239,4 +239,4 @@ function matchAmendment(links, amendment) {
 const countArticles = matches => new Set(matches.map(match => `${match.rule.lawId}|${match.ruleArticle}`)).size;
 const countRules = matches => new Set(matches.map(match => match.rule.lawId)).size;
 
-module.exports = { CHANGE_LABEL, PRIORITY_LABEL, EFFECT_LABEL, compareArticle, markMoves, onlyNames, effectiveOf, matchAmendment, stillComing, countArticles, countRules };
+module.exports = { CHANGE_LABEL, PRIORITY_LABEL, EFFECT_LABEL, compareArticle, markMoves, onlyNames, effectiveOf, matchAmendment, effectiveFrom, countArticles, countRules };

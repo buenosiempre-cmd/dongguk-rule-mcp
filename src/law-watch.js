@@ -102,7 +102,7 @@ function parseHistory(text) {
     versions.set(row.mst, version);
   }
   for (const version of versions.values()) version.effectiveDates.sort();
-  return { name: /^(.+?) 연혁 \(법령ID (\d+)/m.exec(text)?.[1] || null, lawId: /법령ID (\d+)/.exec(text)?.[1] || null, versions: [...versions.values()] };
+  return { name: /^(.+?) 연혁 \(법령ID (\d+)/m.exec(text)?.[1] || null, lawId: /법령ID (\d+)/.exec(text)?.[1] || null, versions: [...versions.values()], cut: /전체 \d+개 중 최근 \d+개 표시/.test(text) };
 }
 
 // --- current version and coming amendments of many laws ---
@@ -155,19 +155,21 @@ async function loadAmendment(tools, { mst, lawId, lawName, wanted = () => true, 
 }
 
 // --- what is new since the stored record ---
-// state.laws[lawId] = { name, mst, seen: { mst: [effective dates] }, reminded: { "mst|date": day }, checkedAt }
-// state.waiting[lawId] = day: a law not read since that day (or a --since not finished).
+// state.laws[lawId] = { name, mst, effectiveAt, seen: { mst: [effective dates] }, reminded: { "mst|date": day }, retry: [amendment], checkedAt }
+// `retry` holds the amendments whose content could not be read; only those come again.
+// state.waiting[lawId] = day: a law whose versions could not be read since that day.
 const emptyState = () => ({ version: WATCH_VERSION, updatedAt: null, laws: {}, waiting: {} });
 const addDays = (day, days) => { const date = new Date(`${day}T00:00:00Z`); date.setUTCDate(date.getUTCDate() + days); return date.toISOString().slice(0, 10); };
 const earliest = (...days) => days.filter(Boolean).sort()[0] || null;
 
 /**
  * Amendments to report for `laws` ([{ lawId, name }]). The first look at a law lists
- * what is promulgated but not yet in force (status "baseline", `pendingOnly`). Later
- * looks list what was not seen ("new"), and an amendment again once a date comes within
- * 30 days ("reminder"). `since` lists everything promulgated or in force since that day,
- * seen or not. A law without a record in a later run, because it could not be read or was
- * not cited before, is read from the day it was left unread or from the previous run.
+ * what is promulgated but not yet in force (status "baseline"). Later looks list what was
+ * not seen ("new"), and an amendment again once a date comes within 30 days ("reminder").
+ * `since` lists everything promulgated or in force since that day, seen or not. A law
+ * without a record in a later run, because it could not be read or was not cited before,
+ * is read from the day it was left unread or from the previous run. `comingFrom` on an
+ * amendment: only its parts with a date from that day on belong in the report.
  * Returns the record to store per law; nothing is written here.
  */
 async function findAmendments({ laws, state = emptyState(), tools, today, since = null }) {
@@ -178,15 +180,24 @@ async function findAmendments({ laws, state = emptyState(), tools, today, since 
     if (!current || current.lawId !== law.lawId) { unconfirmed.push({ ...law, code: current ? 'LAW_MISMATCH' : failed.get(law.name) || 'LEGAL_LOOKUP_FAILED' }); continue; }
     const listed = new Map();
     const list = (version, status, extra = {}) => { if (!listed.has(version.mst)) listed.set(version.mst, { ...version, status, ...extra }); };
+    for (const { mst, kind, promulgatedAt, effectiveDates, status, dueDates, comingFrom } of stored?.retry || []) list({ mst, kind, promulgatedAt, effectiveDates }, status, { ...(dueDates ? { dueDates } : {}), ...(comingFrom ? { comingFrom } : {}), retried: true });
     const from = earliest(since, waiting) || (stored ? null : state.updatedAt);
+    let historyCut = false;
     try {
-      const moved = stored && stored.mst !== current.mst;
+      // The version in force can change and change back between two runs; its date tells.
+      const moved = stored && (stored.mst !== current.mst || stored.effectiveAt !== current.effectiveAt);
       if (moved || from) {
-        const { versions } = await history(law.name, tools);
+        const { versions, cut } = await history(law.name, tools);
         if (!versions.some(version => version.mst === current.mst)) throw unread('HISTORY_INCOMPLETE');
-        const fresh = stored || state.updatedAt ? 'new' : 'baseline';
-        if (from) for (const version of versions) {
-          if (version.promulgatedAt >= from || version.effectiveDates.some(date => date >= from)) list(version, stored?.seen[version.mst] ? 'baseline' : fresh);
+        if (from) {
+          const lastLook = stored?.checkedAt || waiting || state.updatedAt;
+          historyCut = cut && versions.every(version => version.promulgatedAt > from);
+          for (const version of versions) {
+            const recent = version.promulgatedAt >= from;
+            if (!recent && !version.effectiveDates.some(date => date >= from)) continue;
+            const fresh = lastLook && !stored?.seen[version.mst] && version.promulgatedAt >= lastLook;
+            list(version, fresh ? 'new' : 'baseline', recent ? {} : { comingFrom: from });
+          }
         }
         if (moved) {
           // The current version can also move back to an older amendment whose second date
@@ -197,7 +208,8 @@ async function findAmendments({ laws, state = emptyState(), tools, today, since 
         }
       }
     } catch (error) { unconfirmed.push({ ...law, code: error.code || 'LEGAL_LOOKUP_FAILED' }); continue; }
-    for (const pending of current.pending) if (!stored?.seen[pending.mst]) list(pending, stored ? 'new' : 'baseline', stored ? {} : { pendingOnly: true });
+    if (historyCut) unconfirmed.push({ ...law, code: 'HISTORY_CUT' });
+    for (const pending of current.pending) if (!stored?.seen[pending.mst]) list(pending, stored ? 'new' : 'baseline', stored ? {} : { comingFrom: addDays(today, 1) });
     const limit = addDays(today, REMIND_DAYS), reminded = { ...(stored?.reminded || {}) };
     const near = version => version.effectiveDates.filter(date => date > today && date <= limit);
     for (const pending of current.pending) {
@@ -209,9 +221,9 @@ async function findAmendments({ laws, state = emptyState(), tools, today, since 
     const seen = { ...(stored?.seen || {}) };
     for (const version of [...current.pending, ...listed.values()]) seen[version.mst] = version.effectiveDates;
     seen[current.mst] = seen[current.mst] || [current.effectiveAt];
-    next[law.lawId] = { name: current.name, mst: current.mst, seen, reminded, checkedAt: today };
+    next[law.lawId] = { name: current.name, mst: current.mst, effectiveAt: current.effectiveAt, seen, reminded, checkedAt: today };
   }
   return { amendments, next, unconfirmed };
 }
 
-module.exports = { WATCH_VERSION, REMIND_DAYS, parseBulk, parseComparison, parseLawInfo, parseHistory, parseUnit, currentVersions, history, loadAmendment, findAmendments, emptyState, earliest };
+module.exports = { WATCH_VERSION, addDays, REMIND_DAYS, parseBulk, parseComparison, parseLawInfo, parseHistory, parseUnit, currentVersions, history, loadAmendment, findAmendments, emptyState, earliest };

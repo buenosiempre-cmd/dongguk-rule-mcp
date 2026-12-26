@@ -5,8 +5,8 @@
 const { normalizeName } = require('./references.js');
 const { listedLaws, renameNotice } = require('./legal-client.js');
 const { linksOf, citesArticle, citedLaws, articleOrder, EFFECT_LABEL } = require('./law-links.js');
-const { currentVersions, history, loadAmendment, parseLawInfo } = require('./law-watch.js');
-const { matchAmendment, stillComing, countArticles, countRules, CHANGE_LABEL, PRIORITY_LABEL } = require('./law-impact.js');
+const { addDays, currentVersions, history, loadAmendment, parseLawInfo } = require('./law-watch.js');
+const { matchAmendment, effectiveFrom, countArticles, countRules, CHANGE_LABEL, PRIORITY_LABEL } = require('./law-impact.js');
 const { confirmedTopics, topicLinks } = require('./law-topics.js');
 
 const MAX_AMENDMENTS = 6;
@@ -55,8 +55,9 @@ const nearNames = (index, name) => {
 async function amendmentsFor(law, asked, tools, today) {
   if (asked.type === 'mst') return [{ mst: asked.mst, effectiveDates: [] }];
   if (asked.type === 'since') {
-    const { versions } = await history(law.name, tools);
-    return versions.filter(version => version.promulgatedAt >= asked.since || version.effectiveDates.some(date => date >= asked.since)).map(version => ({ ...version }));
+    const { versions, cut } = await history(law.name, tools);
+    const older = cut && versions.every(version => version.promulgatedAt > asked.since);
+    return Object.assign(versions.filter(version => version.promulgatedAt >= asked.since || version.effectiveDates.some(date => date >= asked.since)).map(version => ({ ...version })), { older });
   }
   const { found, failed } = await currentVersions([law.name], tools);
   const current = found.get(law.name);
@@ -80,13 +81,14 @@ async function findRulesByLaw({ lawName, article = null, amendment, includeTopic
   const law = await identify(index, topics, lawName, tools);
   const links = [...linksOf(index, { lawId: law.lawId, name: law.name }), ...(law.askedAs ? linksOf(index, { name: law.askedAs }).filter(link => !link.law.lawId) : []), ...topicLinks(topics, law, catalog)];
   const whole = links.filter(link => !link.lawArticle);
-  let matches, amendments = null, omittedAmendments = 0;
+  let matches, amendments = null, omittedAmendments = 0, historyCut = false;
   if (asked) {
     if (!law.confirmed) throw problem('LAW_NOT_CONFIRMED', `「${lawName}」의 공식 법령명을 확인하지 못해 개정을 조회하지 않았습니다.`, { similarLaws: [...new Set([...(law.similar || []), ...nearNames(index, lawName)])].slice(0, 5) });
     const cited = links.filter(link => link.lawArticle && (!article || citesArticle(link, article)));
     let versions;
     try { versions = await amendmentsFor(law, asked, tools, today); }
     catch (error) { throw problem('AMENDMENT_LOOKUP_FAILED', `「${law.name}」의 개정 정보를 받지 못했습니다. 개정이 없다는 뜻이 아니니 잠시 뒤 다시 조회하세요.`, { reason: error.code || 'LEGAL_LOOKUP_FAILED' }); }
+    historyCut = Boolean(versions.older);
     omittedAmendments = Math.max(0, versions.length - MAX_AMENDMENTS);
     matches = []; amendments = [];
     for (const version of versions.slice(0, MAX_AMENDMENTS)) {
@@ -120,7 +122,7 @@ async function findRulesByLaw({ lawName, article = null, amendment, includeTopic
       });
       const all = matchAmendment(cited, read).map(match => ({ ...match, amendment: entry.mst }));
       // "Still to come" leaves out the parts of the same amendment that are already in force.
-      const found = asked.type === 'pending' ? all.filter(match => stillComing(match, today)) : all;
+      const found = asked.type === 'pending' ? all.filter(match => effectiveFrom(match, addDays(today, 1))) : all;
       entry.matches = found.length;
       if (found.length < all.length) entry.alreadyInForce = all.length - found.length;
       matches.push(...found);
@@ -139,9 +141,9 @@ async function findRulesByLaw({ lawName, article = null, amendment, includeTopic
     return { ...match, ruleVersion: version, ruleUrl: match.rule.lawId ? `${FULLVIEW_URL}?SEQ=${match.rule.lawId}&SEQ_HISTORY=${match.rule.historyId}` : null, lawUrl: lawUrl(law.name, match.movedTo || match.lawArticle) };
   });
   const page = matches.slice(offset, offset + limit);
-  const incomplete = Boolean(omittedAmendments || amendments?.some(entry => ['unread', 'no_comparison'].includes(entry.status) || entry.unreadArticles || entry.effectiveUnconfirmed));
+  const incomplete = Boolean(omittedAmendments || historyCut || amendments?.some(entry => ['unread', 'no_comparison'].includes(entry.status) || entry.unreadArticles || entry.effectiveUnconfirmed));
   return {
-    law, article, amendments, ...(omittedAmendments ? { omittedAmendments } : {}),
+    law, article, amendments, ...(omittedAmendments ? { omittedAmendments } : {}), ...(historyCut ? { historyCut } : {}),
     counts: { matches: matches.length, rules: countRules(matches), ruleArticles: countArticles(matches), returned: page.length },
     matches: page, nextOffset: offset + page.length < matches.length && page.length ? offset + page.length : null,
     // With an article or an amendment asked, rules that cite the law as a whole are only named.
@@ -171,9 +173,10 @@ function formatRulesByLaw(result, { today }) {
   if (amendments) {
     if (!amendments.length) out += '\n조건에 맞는 개정이 없습니다.\n';
     for (const entry of amendments) {
-      const state = { unread: '개정 내용을 받지 못함(개정 없음이 아님)', no_comparison: '신구 대조 자료가 없어 원문 확인 필요', no_cited_article: '조문 번호로 인용한 규정이 없음' }[entry.status];
+      const state = { unread: '개정 내용을 받지 못함(개정 없음이 아님)', no_comparison: '신구 대조 자료가 없어 원문 확인 필요', no_cited_article: result.article ? `${result.article}를 인용한 규정이 없음` : '조문 번호로 인용한 규정이 없음' }[entry.status];
       out += `- 개정: ${[entry.promulgatedAt ? `${entry.promulgatedAt} 공포` : '', entry.kind, `MST ${entry.mst}`].filter(Boolean).join(' · ')}${entry.effectiveDates.length ? ` · 시행 ${entry.effectiveDates.join(', ')}` : ''} — ${state || `바뀐 조문 ${entry.changedArticles}개 중 인용 ${entry.matches}건`}${entry.unreadArticles ? `, 전후 문구를 못 받은 조문: ${entry.unreadArticles.join(', ')}` : ''}${entry.effectiveUnconfirmed ? ', 조문별 시행일 확인 못 함' : ''}${entry.alreadyInForce ? `, 이미 시행된 부분을 인용한 ${entry.alreadyInForce}건은 뺌(amendment=${entry.mst}로 모두 볼 수 있음)` : ''}\n`;
     }
+    if (result.historyCut) out += '- 법령 서버가 최근 연혁만 돌려주어, 그보다 오래된 개정은 확인하지 못했습니다.\n';
     if (result.omittedAmendments) out += `- 그 밖의 개정 ${result.omittedAmendments}건은 조회하지 않았습니다. 날짜를 좁히거나 MST로 하나씩 조회하세요.\n`;
   }
   if (!matches.length) {

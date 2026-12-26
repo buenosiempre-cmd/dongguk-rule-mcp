@@ -200,7 +200,7 @@ async function main() {
     const failed = await checkLawUpdates({ ...only, state: base.state, tools: server({ override: tool => { if (tool === 'compare_old_new') throw new Error('x'); } }) });
     assert.deepEqual(failed.report.unconfirmed.map(law => law.name), [DECREE]);
     assert.match(formatLawUpdates(failed.report), /확인 못 한 법령 1개: 국가를 당사자로 하는 계약에 관한 법률 시행령/);
-    assert.deepEqual(failed.state.laws, base.state.laws);
+    assert.deepEqual(failed.state.laws['002652'].retry.map(item => [item.mst, item.status]), [['292671', 'new']]);
     const next = await checkLawUpdates({ ...only, state: failed.state, tools: server() });
     assert.deepEqual(next.report.amendments.map(entry => [entry.mst, entry.status]), [['292671', 'new']]);
     assert.equal(next.report.counts.ruleArticles, 7);
@@ -386,6 +386,43 @@ async function main() {
     assert.deepEqual([pending.counts.matches, pending.amendments.find(entry => entry.mst === '283883').alreadyInForce], [1, 1]);
     assert.equal((await ask(wider, { lawName: '고등교육법', amendment: '283883' })).counts.matches, 2);
   });
+  await check('두 번째 검토: 못 읽은 개정만 다시 나오고, 되돌아온 현행·짧은 이름·범위 인용을 놓치지 않음', async () => {
+    const run = (options) => checkLawUpdates({ index: ownIndex, ...options });
+    // 1. Only the unreadable amendment comes again, not the whole law.
+    const versions = [['1210', '2027-01-04', '2027-01-06'], ...VERSIONS];
+    ownLaws[1210] = own('1210', '2027-01-04', '2027-01-06', '제5조', '신고');
+    const base = await run({ today: '2026-12-01', tools: ownServer({ current: ['1100', '2020-01-01'] }) });
+    const bad = ownServer({ current: ['1210', '2027-01-06'], versions, fail: (tool, params) => tool === 'compare_old_new' && params.mst === '1200' });
+    const one = await run({ today: '2027-01-10', state: base.state, tools: bad }), two = await run({ today: '2027-01-17', state: one.state, tools: bad });
+    assert.deepEqual(one.report.amendments.map(entry => entry.mst).sort(), ['1200', '1210']);
+    assert.deepEqual(two.report.amendments.map(entry => [entry.mst, entry.detail, entry.retried]), [['1200', 'unread', true]]);
+    const good = await run({ today: '2027-01-24', state: two.state, tools: ownServer({ current: ['1210', '2027-01-06'], versions }) });
+    assert.deepEqual([good.report.counts.ruleArticles, good.state.laws['009999'].retry], [1, undefined]);
+    // 2. Between two runs a new version came and the current one went back to the older number.
+    ownLaws[1220] = own('1220', '2027-03-04', '2027-03-04', '제5조', '신고');
+    const back = [['1220', '2027-03-04', '2027-03-04'], ['1150', '2026-03-10', '2027-03-11'], ['1150', '2026-03-10', '2026-09-11'], ['1100', '2020-01-01', '2020-01-01']];
+    const early = await run({ today: '2027-03-01', tools: ownServer({ current: ['1150', '2026-09-11'], pending: ['일부개정 시행예정 2027-03-11 (MST 1150, 2026-03-10 공포)'], versions: back.slice(1) }) });
+    const after = await run({ today: '2027-03-12', state: early.state, tools: ownServer({ current: ['1150', '2027-03-11'], versions: back }) });
+    assert.deepEqual(after.report.amendments.map(entry => [entry.mst, entry.status]), [['1220', 'new']]);
+    // 3. --since does not call an old amendment new, and says when the history was cut.
+    const cut = async (tool, params) => { const text = await ownServer({ current: ['1200', '2027-01-05'], versions: VERSIONS.slice(0, 1).concat([['1160', '2026-05-19', '2026-06-03']]) })(tool, params); return tool === 'search_historical_law' ? text.replace('009999)', '009999, 조회된 2개 버전, 전체 141개 중 최근 2개 표시)') : text; };
+    const seen = await run({ today: '2027-01-10', tools: later }), old = await run({ today: '2027-01-10', since: '2020-01-01', state: seen.state, tools: cut });
+    assert(old.report.amendments.every(entry => entry.status === 'baseline'));
+    assert.deepEqual(old.report.unconfirmed.map(law => law.code), ['HISTORY_CUT']);
+    const asked = await ask(ownIndex, { lawName: '가상법', amendment: '2020-01-01' }, cut);
+    assert.deepEqual([asked.historyCut, asked.coverage.amendmentsComplete], [true, false]);
+    // 4. A failed bulk lookup and a "not found" for a short name keep the confirmed id.
+    const names = Object.fromEntries(Object.entries(ownIndex.names).map(([key, item]) => [key, { ...item, checkedAt: '2026-01-01T00:00:00.000Z' }]));
+    const kept = await buildLawLinks({ corpus: corpusOf([ownRule()]), previous: { ...ownIndex, names }, tools: async () => { throw new Error('x'); }, inspectLaws: async () => ({ laws: [{ identity: { status: 'not_found' } }] }) });
+    assert.equal(kept.links.length, 1);
+    // 5. The range survives a plain citation of its first article in the same paragraph.
+    const both = await buildLawLinks({ corpus: corpusOf([ownRule({ blocks: [{ article: '제3조', supplementary: false, supplementaryHeading: null, content: '### 제3조(신고)\n「가상법」 제5조에 따르고, 그 밖에는 「가상법」 제5조부터 제9조까지에 따른다.' }] })]) });
+    for (const article of ['제7조', '제9조']) assert.equal((await ask(both, { lawName: '가상법', article }, null)).counts.ruleArticles, 1);
+    // 6. "None" is not said above the lines that name some.
+    const naming = await ask(index, { lawName: DECREE, amendment: '280803' });
+    const report = { ...one.report, unconfirmed: [], counts: { ...one.report.counts, ruleArticles: 0 }, amendments: [{ ...one.report.amendments[0], detail: undefined, matches: naming.matches }] };
+    assert.match(formatLawUpdates(report), /새로 다시 볼 규정은 없습니다. 참고할 것만/);
+  });
   await check('개정 공포 뒤 고친 규정은 이미 반영됐는지 먼저 확인하라고 알림', async () => {
     const revised = await buildLawLinks({ corpus: corpusOf([ownRule({ revisedAt: '2027.01.03' })]), tools: later });
     const result = await ask(revised, { lawName: '가상법', amendment: '1200' }, later);
@@ -405,6 +442,13 @@ async function main() {
     assert.equal(seen.report.counts.ruleArticles, 1);
     const lost = await checkLawUpdates({ index: none, topics, catalog, today: '2027-01-10', tools: async () => { throw new Error('x'); } });
     assert.deepEqual(lost.report.unconfirmed.map(law => law.name), ['가상법']);
+    assert.match(formatLawUpdates(lost.report), /법령 1개 가운데 0개의 개정 목록/);
+    // The id was unknown then; the day is kept under the name.
+    const down = async () => { throw new Error('x'); };
+    const first = await checkLawUpdates({ index: none, topics, catalog, today: '2026-12-01', tools: down });
+    const second = await checkLawUpdates({ index: none, topics, catalog, today: '2026-12-22', state: first.state, tools: down });
+    const third = await checkLawUpdates({ index: none, topics, catalog, today: '2027-01-10', state: second.state, tools: later });
+    assert.deepEqual([third.report.counts.ruleArticles, third.state.waiting], [1, {}]);
   });
   await check('점검 스크립트: 법령 연결이 없으면 알리고 멈춤, 게시 기능 없음', () => {
     const run = args => spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'law-updates.js'), ...args], { encoding: 'utf8', env: { ...process.env, XDG_CACHE_HOME: root } });
