@@ -113,8 +113,54 @@ async function main() {
     assert(Array.isArray(list));
     assert.deepEqual(list.map(x => [x.name, x.article]), [['사립학교법', '제29조']]);
   });
+  await check('약칭을 다시 정의하면 앞 뜻으로 잇지 않음', async () => {
+    const first = '「가나법」(이하 "법"이라 한다)에 따른다.';
+    for (const [text, wanted, unread] of [
+      ['「다라법」(이하 “법”이라고 한다) 제2조. 법 제3조', ['2|다라법|제2조|', '2|다라법|제3조|'], []],
+      ['「다라법」(이하 이 장에서 "법"이라 한다). 법 제3조', ['2|다라법||'], ['2|법 제3조|UNDEFINED_ABBREVIATION']],
+      ['「다라법」(2020.1.1. 개정)(이하 "법"이라 한다). 법 제3조', ['2|다라법||'], ['2|법 제3조|UNDEFINED_ABBREVIATION']],
+      ['「마바법」 제2조제1항(이하 "법"이라 한다). 법 제3조', ['2|마바법|제2조|제1항'], ['2|법 제3조|UNDEFINED_ABBREVIATION']],
+      ['“다라법”(이하 "법"이라 한다)에 따른다. 법 제3조', ['2|다라법||', '2|다라법|제3조|'], []],
+    ]) {
+      const result = read([first, text]);
+      assert.deepEqual([laws(result).filter(x => x.startsWith('2')), gaps(result)], [wanted, unread], text);
+    }
+    const decree = read(['「고등교육법」 제2조, 사립학교법 제5조 및 동법 시행령(이하 "시행령"이라 한다) 제3조', '시행령 제9조']);
+    assert.deepEqual(laws(decree).filter(x => /시행령/.test(x)), ['1|사립학교법 시행령|제3조|', '2|사립학교법 시행령|제9조|']);
+  });
+  await check('두 번째 검토에서 나온 약칭·이름 경계', async () => {
+    const official = '산업교육진흥 및 산학연협력촉진에 관한 법률';
+    assert.deepEqual(laws(read([`「${official}」(이하 "산학협력법"이라 한다) 및 같은 법 시행령(이하 "시행령"이라 한다)`, '시행령 제6조'])).slice(-1), [`2|${official} 시행령|제6조|`]);
+    assert.deepEqual(laws(read(['「교육기본법」 제3조, 사립학교법에 따라 동법 시행령(이하 "시행령"이라 한다)', '시행령 제6조'])).slice(-1), ['2|사립학교법 시행령|제6조|']);
+    for (const text of ['「고등교육법」(법률 제1호, 이하 "법"이라 한다) 제3조. 법 제5조', '「고등교육법」(이하 법이라 한다) 제3조. 법 제5조', '「고등교육법」을 이하 "법"이라 한다. 법 제5조']) {
+      const result = read(['「근로기준법」(이하 "법"이라 한다)', text]);
+      assert(!laws(result).some(x => /^2\|근로기준법/.test(x)), text);
+      assert(laws(result).includes('2|고등교육법|제5조|') || gaps(result).includes('2|법 제5조|UNDEFINED_ABBREVIATION'), text);
+    }
+    for (const text of ['“고등교육법 및 사립학교법” 제5조', '""연구개발성과"란 "특허법" 제5조', '‘사립학교법’ 제5조']) {
+      const result = read([text]);
+      assert.deepEqual([laws(result), gaps(result).length], [[], 1], text);
+    }
+    const nouns = read(['「가나법」(이하 "법"이라 한다)', '도로 법 제5조, 평가 법 제7조. 총장이 법 제8조']);
+    assert.deepEqual([laws(nouns).slice(1), gaps(nouns).length], [['2|가나법|제8조|'], 2]);
+  });
+  await check('교내 규정·보통 낱말을 법령으로 잇지 않고, 못 이은 말은 알림', async () => {
+    const own = read(['「사립학교법 시행규칙」(이하 "시행규칙"이라 한다)', '교원업적평가 시행규칙 제5조, 장학제도 시행규칙 제6조. 총장은 시행규칙 제8조'], [{ lawId: 9, title: '교원업적평가시행규칙' }]);
+    assert.deepEqual(laws(own).slice(1), ['2|사립학교법 시행규칙|제8조|']);
+    assert(own[1].references.some(x => x.scope === 'dongguk_rule' && x.article === '제5조'));
+    assert.deepEqual(gaps(own), ['2|시행규칙 제6조|AMBIGUOUS_REFERENCE']);
+    for (const text of ['“한글 맞춤법”에 따라 적는다.', '"교원"이란 고등교육법 "직원"']) assert.deepEqual(read([text])[0].references, [], text);
+    assert.deepEqual(gaps(read(['동법 제4조, 같은법 제5조'])), ['1|동법 제4조|AMBIGUOUS_REFERENCE', '1|같은법 제5조|AMBIGUOUS_REFERENCE']);
+    const linked = read(['「가나법」(이하 "법"이라 한다)', '유출등으로 인한 법 제39조, 또한 법 제3조, 이에 의해 법 제4조, 이를 위해 법 제5조, 준용하되 법 제6조 ※ 법 제7조']);
+    assert.deepEqual([laws(linked).slice(1), gaps(linked)], [[39, 3, 4, 5, 6, 7].map(n => `2|가나법|제${n}조|`), []]);
+  });
+  await check('조문 제목이 끼거나 긴 목록도 끝까지 읽음', async () => {
+    assert.deepEqual(laws(read(['「사립학교법」 제55조(복무) 및 제56조'])), ['1|사립학교법|제55조|', '1|사립학교법|제56조|']);
+    assert.equal(laws(read([`「가나법」 ${Array.from({ length: 60 }, (_, i) => `제${i + 1}조`).join(', ')}`])).length, 60);
+    assert.deepEqual(laws(read(['“민법” 제750조와 「가나법」 제3조제1항, 동조 제2항 및 제3항'])).sort(), ['1|가나법|제3조|제1항', '1|가나법|제3조|제2항,제3항', '1|민법|제750조|']);
+  });
   await check('긴 입력을 1초 안에 처리', async () => {
-    for (const unit of ['제1조 동조 제2항 ', '시행령 제1조 ', '「가법」(이하 "법"이라 한다) 법 제3조 ', '" 법', '법 제1조부터 ']) {
+    for (const unit of ['제1조 동조 제2항 ', '시행령 제1조 ', '「가법」(이하 "법"이라 한다) 법 제3조 ', '" 법', '법 제1조부터 ', '(이하 "법" ', '사립학교법 ', '제1조(가) 및 ', '이하 ', '사립학교법” ']) {
       const text = `「${DECREE}」(이하 "시행령"이라 한다) ` + unit.repeat(Math.floor(20000 / unit.length)), started = Date.now();
       read([text]);
       assert(Date.now() - started < 1000, `${JSON.stringify(unit)} ${Date.now() - started}ms`);
@@ -186,6 +232,20 @@ async function main() {
     run(['--out', second, '--names', checked]); run(['--out', third, '--names', checked]);
     assert.deepEqual(column(second, 'rules.csv', '구분(이름 확인 후)').slice(0, 3), [CLASSES[0], CLASSES[2], CLASSES[0]]);
     for (const name of fs.readdirSync(second)) assert.equal(fs.readFileSync(path.join(second, name), 'utf8'), fs.readFileSync(path.join(third, name), 'utf8'), name);
+    // 줄임 이름은 정식 이름으로 묶고, 법령이 아니라고 확인된 이름은 숫자에서 뺀다.
+    const small = path.join(root, 'small.json'), named = path.join(root, 'named.csv');
+    fs.writeFileSync(small, JSON.stringify({ version: 1, contentVersion: 4, rules: [
+      rule(1, '운영세칙', [block('제1조', '「사립학교법」 제5조')]), rule(2, '운영세칙', [block('제1조', '「사학법」 제5조, 「사립학교법」 제5조')]),
+      rule(3, '가상작문규정', [block('제1조', '「글짓기법」 제3조')]), rule(4, '가상위임규정', [block('제1조', '「운영세칙」 제3조')]),
+    ], failed: [] }));
+    fs.writeFileSync(named, '\ufeff"이름","넓혀 본 이름","나온 규정 수","나온 규정 번호","확인 결과","정식 이름"\r\n"사학법","","1","2","법령","사립학교법"\r\n"사립학교법","","2","1 2","법령",""\r\n"글짓기법","","1","3","법령 아님",""\r\n');
+    const smallOut = path.join(root, 'out4');
+    execFileSync(process.execPath, [script, '--corpus', small, '--names', named, '--out', smallOut]);
+    assert.deepEqual(column(smallOut, 'laws.csv', '법령명').filter(x => x !== '운영세칙'), ['사립학교법']);
+    assert.equal(column(smallOut, 'laws.csv', '인용 조문 수')[0], '2');
+    assert.deepEqual(column(smallOut, 'rules.csv', '인용 조문 수').slice(0, 3), ['1', '1', '0']);
+    assert.deepEqual(column(smallOut, 'rules.csv', '구분(이름 확인 후)'), [CLASSES[0], CLASSES[0], CLASSES[5], CLASSES[2]]);
+    assert(column(smallOut, 'names.csv', '정식 이름').includes('사립학교법'));
     const again = spawnSync(process.execPath, [script, '--corpus', corpus, '--out', out], { encoding: 'utf8' });
     assert.equal(again.status, 1); assert.match(again.stderr, /덮어쓰지 않습니다/);
   });

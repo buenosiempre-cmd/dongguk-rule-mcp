@@ -6,7 +6,8 @@
 //   node scripts/measure-law-citations.js --corpus <corpus-v1.json 사본> --out <폴더>
 //     --references <references.js>   셀 때 쓸 추출기 (기본: src/references.js)
 //     --before <references.js>       고치기 전 추출기. 주면 전후를 나란히 적음
-//     --names <확인한 names.csv>     '확인 결과'를 채운 표. 주면 이름 확인 후 숫자도 적음
+//     --names <확인한 names.csv>     '확인 결과'를 채운 표. 주면 이름 확인 후 숫자도 적음.
+//                                    '정식 이름'이 같으면 한 법령으로 묶고, 법령이 아닌 이름은 빼고 셈
 //
 // 결과: summary.md, rules.csv, laws.csv, names.csv, gaps.csv, samples.csv
 // 색인 원본은 읽기만 합니다. 같은 입력이면 결과 파일도 같습니다.
@@ -80,8 +81,7 @@ function lawCitations(read, normalizeName) {
   const citations = [];
   for (const { block, references } of read) for (const item of references) {
     const verified = item.scope === 'external_law' && !item.nameExtended;
-    // 교내 규정끼리 제목이 겹친 경우(ambiguous_title)는 법령 이름이 아니므로 세지 않습니다.
-    if (!verified && item.scope !== 'external_law' && !item.externalCandidate && !item.nameVerificationRequired) continue;
+    if (!verified && item.scope !== 'external_law' && !item.externalCandidate && !item.nameVerificationRequired && item.resolutionStatus !== 'ambiguous_title') continue;
     citations.push({ name: item.name, key: normalizeName(item.name), candidate: item.nameCandidate || '', article: item.article || '', ruleArticle: block.article, shaped: verified, text: item.citationText });
   }
   return citations;
@@ -105,7 +105,7 @@ function measureRules(corpus, extractor, verdicts = null) {
   const catalog = corpus.rules.map(({ lawId, historyId, title }) => ({ lawId, historyId, title }));
   const byShape = x => (x.shaped ? true : null);
   const byVerdict = x => {
-    const verdict = verdicts.get(nameKey(normalizeName, x.name, x.candidate));
+    const verdict = verdicts.get(nameKey(normalizeName, x.name, x.candidate))?.verdict;
     return NATIONAL.has(verdict) ? true : DROPPED.has(verdict) ? false : null;
   };
   const part = (read, blocks) => {
@@ -130,12 +130,12 @@ const tally = (rules, field) => Object.fromEntries(CLASSES.map(name => [name, ru
 function loadVerdicts(file, normalizeName) {
   const [header, ...rows] = parseCsv(fs.readFileSync(file, 'utf8'));
   const at = name => { const index = header.indexOf(name); if (index < 0) throw new Error(`names.csv에 '${name}' 칸이 없습니다.`); return index; };
-  const [name, candidate, verdict] = ['이름', '넓혀 본 이름', '확인 결과'].map(at);
+  const [name, candidate, verdict, official] = ['이름', '넓혀 본 이름', '확인 결과', '정식 이름'].map(at);
   const allowed = [...NATIONAL, ...DROPPED, '확인 못 함', ''];
   return new Map(rows.map(row => {
     const value = (row[verdict] || '').trim();
     if (!allowed.includes(value)) throw new Error(`'확인 결과' 값을 알 수 없습니다: ${value} (${row[name]}). 쓸 수 있는 값: ${allowed.filter(Boolean).join(', ')}`);
-    return [nameKey(normalizeName, row[name], row[candidate] || ''), value];
+    return [nameKey(normalizeName, row[name], row[candidate] || ''), { verdict: value, official: (row[official] || '').trim() }];
   }));
 }
 
@@ -145,37 +145,43 @@ function buildOutputs({ corpus, corpusHash, extractor, before = null, verdicts =
   const old = before ? measureRules(corpus, before) : null;
   const oldById = new Map((old?.rules || []).map(rule => [rule.lawId, rule]));
   const readable = after.rules.filter(rule => !rule.unreadable);
-  const verdictOf = x => verdicts?.get(nameKey(normalizeName, x.name, x.candidate)) || '';
+  const checkedName = x => verdicts?.get(nameKey(normalizeName, x.name, x.candidate)) || { verdict: '', official: '' };
+  const lawKey = x => normalizeName(checkedName(x).official || x.name);
+  const lawPair = x => `${x.ruleArticle}|${lawKey(x)}|${x.article}`;
+  // 국가 법령이 아니라고 확인된 이름은 법령별 숫자에서 뺍니다.
+  const countable = rule => rule.body.citations.filter(x => !DROPPED.has(checkedName(x).verdict));
 
   const rulesCsv = toCsv(['규정 번호', '규정명', '개정일', '구분(고치기 전)', '구분(고친 뒤)', '구분(이름 확인 후)', '부칙 구분(고친 뒤)', '인용 법령 수', '인용 조문 수', '못 읽은 인용 수', '부칙 못 나눔'],
     after.rules.map(rule => {
       const head = [rule.lawId, rule.title, rule.revisedAt, old ? classOf(oldById.get(rule.lawId), 'body', 'class') : '', classOf(rule, 'body', 'class'), verdicts ? classOf(rule, 'body', 'checkedClass') : ''];
       if (rule.unreadable) return [...head, UNREADABLE, '', '', '', ''];
-      const { citations, gaps } = rule.body;
-      return [...head, rule.addenda.class, new Set(citations.map(x => x.key)).size, new Set(citations.filter(x => x.article).map(pairKey)).size, gaps.length, rule.unsplit ? '예' : ''];
+      const citations = countable(rule);
+      return [...head, rule.addenda.class, new Set(citations.map(lawKey)).size, new Set(citations.filter(x => x.article).map(lawPair)).size, rule.body.gaps.length, rule.unsplit ? '예' : ''];
     }));
 
   const laws = new Map(), names = new Map();
   for (const rule of readable) {
-    for (const x of rule.body.citations) {
-      const law = laws.get(x.key) || { spellings: new Set(), rules: new Set(), articleRules: new Set(), pairs: new Set(), verdicts: new Set() };
-      law.spellings.add(x.name); law.rules.add(rule.lawId); law.verdicts.add(verdictOf(x) || (x.shaped ? '' : '확인 필요'));
-      if (x.article) { law.articleRules.add(rule.lawId); law.pairs.add(`${rule.lawId}|${pairKey(x)}`); }
-      laws.set(x.key, law);
+    for (const x of countable(rule)) {
+      const { verdict, official } = checkedName(x);
+      const law = laws.get(lawKey(x)) || { official: new Set(), spellings: new Set(), rules: new Set(), articleRules: new Set(), pairs: new Set(), verdicts: new Set() };
+      law.spellings.add(x.name); law.rules.add(rule.lawId); law.verdicts.add(verdict || (x.shaped ? '' : '확인 필요'));
+      if (official) law.official.add(official);
+      if (x.article) { law.articleRules.add(rule.lawId); law.pairs.add(`${rule.lawId}|${lawPair(x)}`); }
+      laws.set(lawKey(x), law);
     }
     for (const x of [...rule.body.citations, ...rule.addenda.citations]) {
       const key = nameKey(normalizeName, x.name, x.candidate);
-      const entry = names.get(key) || { spellings: new Set(), candidate: x.candidate, rules: new Set(), verdict: verdictOf(x) };
+      const entry = names.get(key) || { spellings: new Set(), candidate: x.candidate, rules: new Set(), ...checkedName(x) };
       entry.spellings.add(x.name); entry.rules.add(rule.lawId);
       names.set(key, entry);
     }
   }
   const first = set => [...set].sort(byText)[0];
-  const lawRows = [...laws.values()].map(x => ({ name: first(x.spellings), rules: x.rules.size, articleRules: x.articleRules.size, pairs: x.pairs.size, verdict: [...x.verdicts].filter(Boolean).sort(byText).join('/') }))
+  const lawRows = [...laws.values()].map(x => ({ name: first(x.official) || first(x.spellings), rules: x.rules.size, articleRules: x.articleRules.size, pairs: x.pairs.size, verdict: [...x.verdicts].filter(Boolean).sort(byText).join('/') }))
     .sort((a, b) => b.rules - a.rules || b.pairs - a.pairs || byText(a.name, b.name));
   const lawsCsv = toCsv(['법령명', '인용 규정 수', '조문까지 적은 규정 수', '인용 조문 수', '이름 확인'], lawRows.map(x => [x.name, x.rules, x.articleRules, x.pairs, x.verdict]));
   const namesCsv = toCsv(['이름', '넓혀 본 이름', '나온 규정 수', '나온 규정 번호', '확인 결과', '정식 이름'],
-    [...names.values()].map(x => [first(x.spellings), x.candidate, x.rules.size, [...x.rules].sort((a, b) => a - b).join(' '), x.verdict, '']).sort((a, b) => byText(a[0], b[0]) || byText(a[1], b[1])));
+    [...names.values()].map(x => [first(x.spellings), x.candidate, x.rules.size, [...x.rules].sort((a, b) => a - b).join(' '), x.verdict, x.official]).sort((a, b) => byText(a[0], b[0]) || byText(a[1], b[1])));
 
   const gapRows = readable.flatMap(rule => ['body', 'addenda'].flatMap(part => rule[part].gaps.map(x => [rule.lawId, rule.title, x.ruleArticle, x.text, x.reason, x.citationText])));
   const gapsCsv = toCsv(['규정 번호', '규정명', '규정 조문', '못 읽은 표현', '이유', '원문'], gapRows);
@@ -196,7 +202,7 @@ function buildOutputs({ corpus, corpusHash, extractor, before = null, verdicts =
   const counts = { before: old ? tally(old.rules, 'class') : null, after: tally(after.rules, 'class'), checked: verdicts ? tally(after.rules, 'checkedClass') : null };
   for (const count of Object.values(counts)) if (count && Object.values(count).reduce((a, b) => a + b, 0) !== total) throw new Error('구분별 합계가 전체 규정 수와 다릅니다.');
   const head = counts.checked || counts.after;
-  const pairs = rules => rules.filter(rule => !rule.unreadable).reduce((sum, rule) => sum + new Set(rule.body.citations.filter(x => x.article && x.shaped).map(pairKey)).size, 0);
+  const pairs = (rules, counted = x => x.shaped, key = pairKey) => rules.filter(rule => !rule.unreadable).reduce((sum, rule) => sum + new Set(rule.body.citations.filter(x => x.article && counted(x) === true).map(key)).size, 0);
   const show = (count, name) => (!count ? '-' : name === GAP && count === counts.before ? '해당 없음' : count[name]);
   const finance = FINANCE_LAWS.map(name => { const row = lawRows.find(x => normalizeName(x.name) === normalizeName(name)); return `| ${name} | ${row?.rules || 0} | ${row?.articleRules || 0} | ${row?.pairs || 0} |`; });
   const unsplit = readable.filter(rule => rule.unsplit);
@@ -210,7 +216,7 @@ function buildOutputs({ corpus, corpusHash, extractor, before = null, verdicts =
 |---|---:|---:|---:|
 ${CLASSES.map(name => `| ${name} | ${show(counts.before, name)} | ${show(counts.after, name)} | ${show(counts.checked, name)} |`).join('\n')}
 
-- 규정 조문과 법령 조문의 연결: ${old ? `${pairs(old.rules)}개 → ` : ''}${pairs(after.rules)}개
+- 규정 조문과 법령 조문의 연결: ${old ? `${pairs(old.rules)}개 → ` : ''}${pairs(after.rules)}개 (이름 확인 전)${verdicts ? `, 이름 확인 후 ${pairs(after.rules, after.byVerdict, lawPair)}개` : ''}
 - 못 읽었거나 확인이 덜 된 인용: ${gapRows.length}건 (\`gaps.csv\`)
 
 ${table('많이 인용된 법령')}

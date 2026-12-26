@@ -14,25 +14,37 @@ const ARTICLE_SEPARATOR = /^\s*(?:까지)?\s*(?:,|ㆍ|·|및|또는|내지|부�
 const NEXT_PARAGRAPH = /^\s*(부터|내지|[,ㆍ·]|및|또는|와|과)\s*제\s*(\d+)\s*항(?:\s*까지)?/;
 const NEXT_ITEMS = /^(?:\s*(?:까지)?\s*(?:부터|내지|[,ㆍ·]|및|또는|와|과)?\s*제\s*\d+\s*호(?:\s*의\s*\d+)?(?:\s*[가-하]목)?)+(?:\s*까지)?/;
 const ARTICLE_RANGE = /^\s*(?:부터|내지)\s*(?=제\s*\d+\s*조)/;
+const LISTED_TITLE = /^\s*\([^()\n]{1,40}\)(?=\s*(?:까지)?\s*(?:,|ㆍ|·|및|또는|내지|부터|와|과)\s*제\s*\d+\s*조)/;
 const MAX_PARAGRAPH_SPAN = 30;
 const UNQUOTED_LAW = /([가-힣A-Za-z0-9·ㆍ]{0,30}(?:법률|법))((?:\s?시행령|\s?시행규칙)?)\s*(?=(?:\(\s*이하[^)\n]{1,60}\)\s*)?제\s*\d+\s*조)/g;
 const ANAPHORA = /(?:동\s?법|같은\s?법)((?:\s?시행령|\s?시행규칙)?)\s*(?=제\s*\d+\s*조)/g;
 // [1] "이 조에서" limits the short name to its own article. [2] the short name.
-const ABBREVIATION = /^\s*\(\s*이하\s*(이\s*조\s*에서(?:는)?\s*)?["“”'‘’]\s*([^"“”'‘’\n]{1,20}?)\s*["“”'‘’]\s*(?:이)?라\s*(?:한다|함)\.?\s*\)/;
+const ABBREVIATION = /^\s*\(\s*이하\s*(이\s*조\s*에서(?:는)?\s*)?["“”'‘’]\s*([^"“”'‘’\n]{1,20}?)\s*["“”'‘’]\s*(?:이)?라(?:고)?\s*(?:한다|함|칭한다|칭함)\.?\s*\)/;
+// Any "이하 … "X"이라 한다". One that cannot be tied to a name still ends the earlier meaning of X.
+const ANY_DEFINITION = /이하\s*([^()\n]{1,80}?)(\)|(?:이)?라(?:고)?\s*(?:한다|함|칭))/g;
+const MARKED_WORD = /["“”'‘’]\s*([^"“”'‘’\n]{1,20}?)\s*["“”'‘’]/g;
 // "사립학교법(이하 …", "동법 시행령(이하 …": a short name defined without 낫표.
 const DEFINED_UNQUOTED = /(?:(?:동|같은)\s?법\s?(시행령|시행규칙)|([가-힣A-Za-z0-9·ㆍ]{0,30}(?:법률|법))((?:\s?시행령|\s?시행규칙)?))(?=\s*\(\s*이하\s*(?:이\s*조\s*에서(?:는)?\s*)?["“”'‘’])/g;
-// Law names between “ ” or " ". Brackets never belong to a name, so text between
-// a closing mark and the next opening one is not read as quoted.
-const DOUBLE_QUOTED_LAW = /["“]\s*([가-힣A-Za-z0-9·ㆍ][가-힣A-Za-z0-9·ㆍ ]{1,59}?)\s*["”]/g;
+// A law name between “ ” or " ".
+const NAME_IN_QUOTES = /^[가-힣A-Za-z0-9·ㆍ][가-힣A-Za-z0-9·ㆍ ]{1,59}$/;
 const DECREE_AFTER_QUOTE = /^\s*(시행령|시행규칙)(?=\s*(?:\(\s*이하|제\s*\d+\s*조))/;
 const UNNUMBERED_ANAPHORA = /(?:동|같은)\s?법\s?(시행령|시행규칙)(?!\s*제\s*\d+\s*조)/g;
 const SAME_ARTICLE = /(?:동|같은)\s?조\s*제\s*(\d+)\s*항/g;
+const LAW_WORD = /[가-힣A-Za-z0-9·ㆍ]{1,30}(?:법률|법)(?![가-힣])|[가-힣A-Za-z0-9·ㆍ]{1,30}(?:법률|법)(?=(?:에|에서|에는|의|을|를|은|이|과|와|상|상의)(?![가-힣]))/g;
+// An article right after a closing mark whose opening mark could not be paired.
+const QUOTED_LEFTOVER = /([가-힣A-Za-z0-9·ㆍ]{1,30}(?:법률|법)(?:\s?(?:시행령|시행규칙))?)\s*["”’']\s*(제\s*\d+\s*조(?:\s*의\s*\d+)?)/g;
+const LAW_LIST = /(?:법|법률|시행령|시행규칙)\s*(?:및|또는|과|와|,|ㆍ|·)\s/;
 // Law words left without a law after every pass.
-const LEFTOVER = /(?<![가-힣A-Za-z0-9])((?:법률|법)(?:\s?시행령|\s?시행규칙)?|영|시행령|시행규칙)["”'’」』]?\s*(제\s*\d+\s*조(?:\s*의\s*\d+)?)/g;
+const LEFTOVER = /(?<![가-힣A-Za-z0-9])((?:동|같은|이|본)?(?:법률|법)(?:\s?시행령|\s?시행규칙)?|영|시행령|시행규칙)["”'’」』]?\s*(제\s*\d+\s*조(?:\s*의\s*\d+)?)/g;
 // A short name is linked only after one of these. Anything else ("학칙 시행규칙",
 // "근로 기준 법") may be another name, and a wrong link is worse than a reported gap.
-const LINKING_WORD = /(?:은|는|이|가|을|를|에|서|에게|로|까지|부터|와|과|도|만|및|또는|혹은|다만|경우|때|따라|하여|하고|하며|거나|면)$/;
-const LINKING_MARK = /[.,:;()[\]·ㆍ\-①-⑳>]$/;
+const LINKING_WORD = /(?:은|는|이|가|을|를|에|서|에게|로|까지|부터|와|과|도|만|및|또는|혹은|또한|다만|경우|때|따라|따른|의한|인한|의해|위해|하여|하고|하며|하되|거나|면)$/;
+// School rules are also called 시행규칙·규칙, and nouns such as 평가, 제도, 근로, 학과
+// end like a particle ("교원업적평가 시행규칙"). Only endings no noun shares count there.
+const SCHOOL_RULE_WORD = /(?:규칙|규정|세칙|지침|기준)$/;
+const PLAIN_LINKING_WORD = /(?:은|는|을|를|에|에서|에게|까지|부터|및|또는|혹은|또한|다만|경우|때|따라|따른|의한|인한|의해|위해|하여|하고|하며|하되|거나)$/;
+const NOUN_ENDING = /(?:평가|국가|인가|허가|휴가|단가|원가|도로|근로|진로|경로|제도|한도|연도|년도|용도|지도|정도|학과|교과|결과|성과|효과|문서|부서|도서|순서|질서)$/;
+const LINKING_MARK = /[.,:;()[\]·ㆍ\-①-⑳>※○●•*]$/;
 const POINTING_WORD = /^(?:이|그|본|해당|같은|동|다른|관계|관련)$/;
 const ANY_ARTICLE = /제\s*(\d+)\s*조(?:\s*의\s*(\d+))?/g;
 const LAW_SUFFIX = /(?:법|법률|시행령|시행규칙)$/;
@@ -46,6 +58,8 @@ const GENERIC_LAW_TAIL = /^(?:보장법|특별법|특례법|기본법|촉진법|
 const NAME_WORD = /^[가-힣A-Za-z0-9·ㆍ]+$/;
 const NAME_BOUNDARY = /^(?:이|그|본|및|또는|다만|또한|경우|때)$|(?:따라|따른|의하여|의한|의거|하여|하며|하고|한다|에는|에서는|으로서|로서|이나|거나)$/;
 const MAX_NAME_WORDS = 8;
+// Ordinary technique/language nouns, not aliases such as 사학법/세법.
+const ORDINARY_NOUN = /^(?:(?:한글)?맞춤법|(?:불교)?수행법|교수법|학습법|공부법|표기법|독서법|계산법|호흡법|명상법|조리법|사용법|운용법|분석법|측정법)$/;
 
 function normalizeName(value) {
   return String(value || '').replace(/[\s·ㆍ‧•・.]/g, '');
@@ -95,6 +109,25 @@ function createResolver(catalog, self = {}) {
   return { classify, titleEndingAt, ruleByKey: key => byName.get(key) };
 }
 
+// The 항 and 호 that follow a cited article. `paragraphs` appears when more than one 항 is cited.
+function readParagraphs(tail, firstParagraph) {
+  let consumed = 0;
+  const eat = pattern => {
+    const part = pattern.exec(tail.slice(consumed));
+    if (part) consumed += part[0].length;
+    return part;
+  };
+  eat(NEXT_ITEMS);
+  if (!firstParagraph) return { consumed };
+  const numbers = [Number(firstParagraph)];
+  for (let next; (next = eat(NEXT_PARAGRAPH)); eat(NEXT_ITEMS)) {
+    const last = numbers[numbers.length - 1], number = Number(next[2]);
+    if (/부터|내지/.test(next[1]) && number - last <= MAX_PARAGRAPH_SPAN) for (let k = last + 1; k < number; k++) numbers.push(k);
+    numbers.push(number);
+  }
+  return { consumed, ...(numbers.length > 1 ? { paragraphs: [...new Set(numbers)].map(number => `제${number}항`) } : {}) };
+}
+
 // Articles listed right after a name: [{ article, paragraph, paragraphs?, articleRange? }]
 // and the text length consumed. `paragraphs` appears when more than one 항 is cited.
 function readArticles(tail) {
@@ -114,16 +147,11 @@ function readArticles(tail) {
       entry.articleRange = rangeStart.entry.articleRange = { from: rangeStart.entry.article, to: entry.article };
     }
     articles.push(entry);
-    eat(NEXT_ITEMS);
-    if (item[3]) {
-      const numbers = [Number(item[3])];
-      for (let next; (next = eat(NEXT_PARAGRAPH)); eat(NEXT_ITEMS)) {
-        const last = numbers[numbers.length - 1], number = Number(next[2]);
-        if (/부터|내지/.test(next[1]) && number - last <= MAX_PARAGRAPH_SPAN) for (let k = last + 1; k < number; k++) numbers.push(k);
-        numbers.push(number);
-      }
-      if (numbers.length > 1) entry.paragraphs = [...new Set(numbers)].map(number => `제${number}항`);
-    }
+    const rest = readParagraphs(tail.slice(consumed), item[3]);
+    consumed += rest.consumed;
+    if (rest.paragraphs) entry.paragraphs = rest.paragraphs;
+    // "제55조(복무) 및 제56조": a title between two listed articles.
+    eat(LISTED_TITLE);
     rangeStart = ARTICLE_RANGE.test(tail.slice(consumed)) ? { entry, number: Number(item[1]) } : null;
     const separator = ARTICLE_SEPARATOR.exec(tail.slice(consumed));
     if (!separator) break;
@@ -162,17 +190,28 @@ function extendLawName(source, start, base, acrossAnd = false) {
 
 const isLawShaped = name => {
   const key = normalizeName(name);
-  return key.length > 2 && LAW_SUFFIX.test(key) && !/^(?:시행령|시행규칙|법시행령|법시행규칙)$/.test(key) &&
-    !LAW_STOP.test(key) && !NOT_A_LAW_TAIL.test(key.replace(/(?:시행령|시행규칙)$/, ''));
+  return key.length > 1 && LAW_SUFFIX.test(key) && !/^(?:법률|그법|(?:법|법률)?(?:시행령|시행규칙))$/.test(key) &&
+    !LAW_STOP.test(key) && !ORDINARY_NOUN.test(key) && !NOT_A_LAW_TAIL.test(key.replace(/(?:시행령|시행규칙)$/, ''));
 };
 const baseLawName = name => name.replace(/\s?(?:시행령|시행규칙)$/, '');
+// Text inside “ ” or " ", paired within one line: [start, end of the closing mark, text].
+function doubleQuoted(source) {
+  const pairs = [];
+  let open = -1;
+  for (const { 0: mark, index } of source.matchAll(/["“”\n]/g)) {
+    if (mark === '\n') open = -1;
+    else if (mark === '“' || (mark === '"' && open < 0)) open = index;
+    else if (open >= 0) { pairs.push([open, index + 1, source.slice(open + 1, index).trim()]); open = -1; }
+  }
+  return pairs;
+}
 const wordBefore = (source, at) => source.slice(Math.max(0, at - 40), at).split('\n').pop().trim().split(/\s+/).pop() || '';
 
 // What the text right before a short name says about it.
 //  part      not the short name: glued to another word, or owned by the law named before it
 //  ambiguous may be another name; reported, never linked
 //  link      reads as the defined short name
-function shortNameContext(source, at, isShortName) {
+function shortNameContext(source, at, short, isShortName) {
   const line = source.slice(Math.max(0, at - 40), at).split('\n').pop();
   if (/[가-힣A-Za-z0-9]$/.test(line)) return 'part';
   const word = wordBefore(source, at);
@@ -181,7 +220,7 @@ function shortNameContext(source, at, isShortName) {
   const joined = /([가-힣]*(?:법|법률)|[」』])\s*(?:과|와|및|의)\s*$/.exec(line);
   if (joined && !isShortName(joined[1])) return 'ambiguous';
   if (!word || LINKING_MARK.test(word)) return 'link';
-  return LINKING_WORD.test(word) && !POINTING_WORD.test(word) && word !== '가' ? 'link' : 'ambiguous';
+  return (SCHOOL_RULE_WORD.test(short) ? PLAIN_LINKING_WORD : LINKING_WORD).test(word) && !POINTING_WORD.test(word) && !NOUN_ENDING.test(word) && word !== '가' ? 'link' : 'ambiguous';
 }
 
 // One block of text. `inherited` holds short names defined earlier in the same rule.
@@ -215,10 +254,12 @@ function readReferences(text, resolver, { includeUnnumberedLaws = false, inherit
   };
   // Articles that follow position `at`, after an optional "(이하 …)" or "의".
   const articlesAfter = at => {
-    const tail = source.slice(at, at + 200);
-    const lead = ARTICLE_AFTER.exec(tail);
+    const lead = ARTICLE_AFTER.exec(source.slice(at, at + 200));
     if (!lead) return { articles: [], end: at };
-    const { articles, consumed } = readArticles(tail.slice(lead[0].length));
+    const from = at + lead[0].length;
+    let { articles, consumed } = readArticles(source.slice(from, from + 200));
+    // A list that fills the window may go on.
+    if (consumed > 150) ({ articles, consumed } = readArticles(source.slice(from, from + 2000)));
     return { articles, end: at + lead[0].length + consumed };
   };
 
@@ -238,21 +279,21 @@ function readReferences(text, resolver, { includeUnnumberedLaws = false, inherit
     if (abbreviation) define({ short: abbreviation[2].trim(), name, resolved, definedAt: after, local: Boolean(abbreviation[1]), law: resolved.scope === 'external_law' || Boolean(resolved.externalCandidate) });
   }
 
-  DOUBLE_QUOTED_LAW.lastIndex = 0;
-  while ((match = DOUBLE_QUOTED_LAW.exec(source)) !== null) {
-    // The closing mark may open the next quotation.
-    DOUBLE_QUOTED_LAW.lastIndex = match.index + match[0].length - 1;
-    const name = match[1].trim(), after = match.index + match[0].length;
-    if (/이하\s*(?:이\s*조\s*에서(?:는)?\s*)?$/.test(source.slice(Math.max(0, match.index - 12), match.index)) || /^\s*(?:이)?(?:라|란)/.test(source.slice(after, after + 4))) continue;
+  for (const [start, after, name] of doubleQuoted(source)) {
+    // The marks of a definition: (이하 "법"이라 한다), "교원"이란.
+    if (!NAME_IN_QUOTES.test(name) && !abbreviations.some(x => x.short === name)) continue;
+    if (/이하\s*(?:이\s*조\s*에서(?:는)?\s*)?$/.test(source.slice(Math.max(0, start - 12), start)) || /^\s*(?:이)?(?:라|란)/.test(source.slice(after, after + 4))) continue;
     const { articles, end } = articlesAfter(after);
-    if (overlaps(match.index, end)) continue;
-    const short = articles.length ? definitionAt(name, match.index) : null;
-    if (short?.law) { push(match.index, end, short.name, articles, false, { ...short.resolved, resolutionStatus: short.definedAt < 0 ? 'inherited_abbreviation' : 'defined_abbreviation' }); continue; }
-    if (!isLawShaped(name) || (!articles.length && !includeUnnumberedLaws)) continue;
-    const resolved = resolver.classify(name, true);
-    // Without an article number the name is only a mention until it is verified.
-    push(match.index, end, name, articles, true, articles.length || resolved.scope !== 'external_law' ? undefined
+    if (overlaps(start, end)) continue;
+    const short = articles.length ? definitionAt(name, start) : null;
+    if (short?.law) { push(start, end, short.name, articles, false, { ...short.resolved, resolutionStatus: short.definedAt < 0 ? 'inherited_abbreviation' : 'defined_abbreviation' }); continue; }
+    const abbreviation = ABBREVIATION.exec(source.slice(after, after + 60));
+    if (!isLawShaped(name) || LAW_LIST.test(name) || (!articles.length && !abbreviation && !includeUnnumberedLaws)) continue;
+    const classified = resolver.classify(name, true);
+    // Without an article number or a definition the name is only a mention until it is verified.
+    const resolved = push(start, end, name, articles, true, articles.length || abbreviation || classified.scope !== 'external_law' ? undefined
       : { scope: 'unresolved', target: { name }, resolutionStatus: 'law_name_needs_review', nameVerificationRequired: true });
+    if (abbreviation) define({ short: abbreviation[2].trim(), name, resolved, definedAt: after, local: Boolean(abbreviation[1]), law: resolved.scope === 'external_law' });
   }
 
   const nearestLaw = at => found.filter(item => item.position < at && (item.scope === 'external_law' || item.nameVerificationRequired)).sort((x, y) => x.position - y.position).pop();
@@ -264,14 +305,19 @@ function readReferences(text, resolver, { includeUnnumberedLaws = false, inherit
     if (!abbreviation || overlaps(match.index, after)) continue;
     let name, start = match.index, forced;
     if (match[1]) {
-      const antecedent = nearestLaw(match.index);
+      const quoted = nearestLaw(match.index);
+      // Names without 낫표 are read later; look for a nearer one here: "사립학교법 제5조 및 동법 시행령(이하 …".
+      const from = quoted ? quoted.end : 0;
+      const unquoted = [...source.slice(from, match.index).matchAll(LAW_WORD)].filter(x => isLawShaped(x[0]) && !/\(\s*이하[^()\n]*$/.test(source.slice(Math.max(0, from + x.index - 40), from + x.index)) && !overlaps(from + x.index, from + x.index + x[0].length)).pop();
+      const nearer = unquoted && extendLawName(source, from + unquoted.index, unquoted[0]);
+      const antecedent = nearer?.name ? { name: nearer.name, nameExtended: nearer.extended } : quoted;
       if (!antecedent) continue;
       name = `${baseLawName(antecedent.name)} ${match[1]}`;
       forced = { scope: 'external_law', target: { lawName: name }, resolutionStatus: 'anaphora', ...(antecedent.nameExtended ? { nameExtended: true } : {}) };
     } else {
       const key = normalizeName(match[2]);
       if (/^(?:법|법률)$/.test(key) && !/(?:관한|위한|대한)[ \t]+$/.test(source.slice(Math.max(0, match.index - 6), match.index))) continue;
-      if (LAW_STOP.test(key) || NOT_A_LAW_TAIL.test(key)) continue;
+      if (LAW_STOP.test(key) || NOT_A_LAW_TAIL.test(key) || ORDINARY_NOUN.test(key)) continue;
       const extended = extendLawName(source, match.index, match[2]);
       if (!extended.name || overlaps(extended.start, after)) continue;
       const suffix = match[3] ? ` ${match[3].trim()}` : '';
@@ -286,6 +332,20 @@ function readReferences(text, resolver, { includeUnnumberedLaws = false, inherit
     define({ short: abbreviation[2].trim(), name, resolved, definedAt: after, local: Boolean(abbreviation[1]), law: resolved.scope === 'external_law' });
   }
 
+  ANY_DEFINITION.lastIndex = 0;
+  while ((match = ANY_DEFINITION.exec(source)) !== null) {
+    const at = match.index, inside = match[1];
+    let shorts = [...inside.matchAll(MARKED_WORD)].map(x => x[1]);
+    // "(이하 법이라 한다)" without marks.
+    const plain = match[2] !== ')' && /^(?:이\s*(?:조|장|절|규정)\s*에서(?:는)?\s*)?([가-힣]{1,20})$/.exec(inside.trim());
+    if (!shorts.length && plain) shorts = [plain[1]];
+    const lead = source.slice(Math.max(0, at - 80), at).replace(/[\s(]+$/, '');
+    for (const short of shorts) {
+      if (definitions.some(x => x.short === short && x.definedAt <= at && /^[\s(]*$/.test(source.slice(x.definedAt, at)))) continue;
+      define({ short, definedAt: at, local: /^이\s*조/.test(inside), law: false, unbound: !resolver.titleEndingAt(lead) });
+    }
+  }
+
   // 「…법 시행령」(이하 "시행령"이라 한다) … 시행령 제30조. Read before unquoted names:
   // otherwise "담당부서는 법 제15조" becomes a law called "담당부서는 법".
   const shortNames = new Set(abbreviations.map(x => x.short));
@@ -296,8 +356,12 @@ function readReferences(text, resolver, { includeUnnumberedLaws = false, inherit
       // A short name means the law only after its definition.
       const defined = definitionAt(short, match.index);
       if (!defined || !articles.length || overlaps(match.index, end)) continue;
-      const context = shortNameContext(source, match.index, name => shortNames.has(name));
+      if (defined.unbound) continue;
+      const context = shortNameContext(source, match.index, short, name => shortNames.has(name));
       if (context === 'part') continue;
+      // "교원업적평가 시행규칙 제5조" names a current school rule, read below.
+      const title = resolver.titleEndingAt(source.slice(Math.max(0, match.index - 80), match.index + match[0].length));
+      if (title && title.length > normalizeName(match[0]).length) continue;
       if (context === 'ambiguous') {
         // "이 규칙 제5조" is the school rule itself.
         const ownRule = /(?:규칙|규정|세칙|지침)$/.test(short) && /^(?:이|본)$/.test(wordBefore(source, match.index));
@@ -344,14 +408,12 @@ function readReferences(text, resolver, { includeUnnumberedLaws = false, inherit
   // Without quotation marks or an article number, even a law-shaped name is
   // only a mention until the caller verifies it against the official listing.
   if (includeUnnumberedLaws) {
-    // Ordinary technique/language nouns, not aliases such as 사학법/세법.
     // Keep the older quoted/numbered path unchanged; never exclude all *법.
-    const ordinaryNoun = /^(?:(?:한글)?맞춤법|(?:불교)?수행법|교수법|학습법|공부법|표기법|독서법|계산법|호흡법|명상법|조리법|사용법|운용법|분석법|측정법)$/;
     const unnumbered = /([가-힣A-Za-z0-9·ㆍ]{0,30}(?:법률|법))((?:\s?시행령|\s?시행규칙)?)(?=\s*(?:에\s*(?:의한|의하여|의해|따라|따른|근거|규정)|(?:을|를)\s*(?:준용|적용|따르)|의\s*규정|에서\s*정한|및\s|또는\s|[과와]\s))/g;
     while ((match = unnumbered.exec(source)) !== null) {
       const end = match.index + match[0].length;
       const key = normalizeName(match[1]);
-      if (overlaps(match.index,end) || LAW_STOP.test(key) || NOT_A_LAW_TAIL.test(key) || ordinaryNoun.test(key)) continue;
+      if (overlaps(match.index,end) || LAW_STOP.test(key) || NOT_A_LAW_TAIL.test(key) || ORDINARY_NOUN.test(key)) continue;
       const before = source.slice(Math.max(0,match.index-12),match.index);
       if ((key === '법' || key === '법률') && !/(?:관한|위한|대한)[ \t]+$/.test(before)) continue;
       if (/^(?:관계|관련|해당|본)법률$/.test(key)) continue;
@@ -423,10 +485,12 @@ function readReferences(text, resolver, { includeUnnumberedLaws = false, inherit
     if (mention < 0) continue;
     while (reach + 1 < cited.length && cited[reach + 1].position <= mentions[mention]) reach++;
     const owner = reach >= 0 && cited[reach].end > mentions[mention] ? cited[reach] : null;
-    const end = same.index + same[0].length;
+    const after = same.index + same[0].length;
+    const { consumed, paragraphs } = readParagraphs(source.slice(after, after + 200), same[1]);
+    const end = after + consumed;
     if (!owner || overlaps(same.index, end)) continue;
     const { article, target: { article: ignored, ...target }, scope, externalCandidate, nameVerificationRequired, nameExtended, nameCandidate } = owner;
-    push(same.index, end, owner.name, [{ article, paragraph: `제${Number(same[1])}항` }], false, {
+    push(same.index, end, owner.name, [{ article, paragraph: `제${Number(same[1])}항`, paragraphs }], false, {
       scope, target, resolutionStatus: 'anaphora', ...(externalCandidate ? { externalCandidate } : {}), ...(nameVerificationRequired ? { nameVerificationRequired } : {}),
       ...(nameExtended ? { nameExtended } : {}), ...(nameCandidate ? { nameCandidate } : {}),
     });
@@ -441,8 +505,13 @@ function readReferences(text, resolver, { includeUnnumberedLaws = false, inherit
     const word = wordBefore(source, match.index);
     // "이 시행규칙 제5조" is the school rule itself.
     if (/^시행규칙$/.test(match[1]) && /^(?:이|본)$/.test(word)) continue;
-    const unclear = POINTING_WORD.test(word) || /[」』”"’']$/.test(word) || ambiguous.some(x => x.start === match.index);
+    const unclear = POINTING_WORD.test(word) || /^(?:동|같은|이|본)/.test(match[1]) || /[」』”"’']$/.test(word) || ambiguous.some(x => x.start === match.index);
     gap(match.index, end, match[2].replace(/\s+/g, ''), unclear ? 'AMBIGUOUS_REFERENCE' : 'UNDEFINED_ABBREVIATION');
+  }
+  QUOTED_LEFTOVER.lastIndex = 0;
+  while ((match = QUOTED_LEFTOVER.exec(source)) !== null) {
+    const start = match.index, end = start + match[0].length;
+    if (isLawShaped(match[1]) && !overlaps(start, end)) gap(start, end, match[2].replace(/\s+/g, ''), 'AMBIGUOUS_REFERENCE');
   }
   for (const { start, end, article } of ambiguous) {
     if (!overlaps(start, end) && !gaps.some(x => x.position === start)) gap(start, end, article, 'AMBIGUOUS_REFERENCE');
