@@ -736,16 +736,62 @@ function ambiguousArticleMessage(sections) {
     (selectors.length?` 선택 가능: ${selectors.slice(-8).join(', ')}`:'');
 }
 
+const loadOriginal=(lawId,historyId)=>cached('original-structure-v2',`${lawId}_${historyId}`,TTL.content,()=>getOriginalContent(historyId));
+// "별표 1", "별표 제2호의3", "별지 제3호 서식" → the key extractAppendices gives that heading.
+const APPENDIX_SELECTOR=/^[<\[〈]?\s*(?:별\s*표|별\s*지(?:\s*서\s*식)?|서\s*식)\s*(?:(?:제\s*)?\d+(?:\s*호)?(?:\s*(?:의|-)\s*\d+)?\s*(?:호)?(?:\s*서\s*식)?)?\s*[>\]〉]?$/;
+const APPENDIX_MAX_CHARS=30000;
+async function hAppendixContent(lawId,resolved,selector,{grep,head}) {
+  const historyId=resolved.historyId;
+  const original=await loadOriginal(lawId,historyId).catch(()=>null);
+  if(!original?.markdown) return failure('CONTENT_UNAVAILABLE',`별표·서식은 HWP 원문에서 읽는데 원문을 가져오지 못했습니다 (LAW_ID ${lawId} / HISTORY_ID ${historyId}). 별표가 없다는 뜻이 아닙니다.`);
+  const {extractAppendices,appendixHeading}=require('./appendices.js');
+  const all=extractAppendices(original.markdown),names=[...new Set(all.map(item=>item.key))];
+  const wanted=appendixHeading(selector)?.key;
+  // A form may be written "별지 제1호 서식" in one place and "별지 1" in another.
+  const same=key=>key===wanted||/^별지|^서식/.test(key)&&/^별지|^서식/.test(wanted||'')&&key.replace(/\D+/,'')===wanted.replace(/\D+/,'');
+  const found=all.filter(item=>same(item.key));
+  if(!found.length) return failure('NOT_FOUND',`HWP 원문에서 '${selector}'을(를) 찾지 못했습니다. ${names.length?`확인된 별표·서식: ${names.slice(0,40).join(', ')}`:'이 원문에서 별표·서식 제목을 확인하지 못했습니다. 별도 첨부일 수 있습니다.'}`,{details:{lawId,historyId,article:selector,appendices:names}});
+  let text=found.map(item=>item.text).join('\n\n'), narrowed=null, truncated=false;
+  const word=validStr(grep);
+  if(word){
+    const {focusAppendix}=require('./appendix-focus.js');
+    narrowed=focusAppendix(text,word.split(/\s+/),APPENDIX_MAX_CHARS);
+    if(narrowed) text=narrowed.text;
+    else {
+      const lines=text.split('\n').filter(line=>line.replace(/\s/g,'').includes(word.replace(/\s/g,'')));
+      text=lines.length?`${found[0].heading}\n\n${lines.join('\n')}`:`'${word}'을(를) 포함한 행이 없습니다.`;
+    }
+  }
+  const limit=toId(head);
+  if(limit){const lines=text.split('\n');if(lines.length>limit){text=lines.slice(0,limit).join('\n')+`\n\n...(전체 ${lines.length}줄 중 상위 ${limit}줄)`;truncated=true;}}
+  if(text.length>APPENDIX_MAX_CHARS){
+    const total=text.length;
+    text=text.slice(0,text.lastIndexOf('\n',APPENDIX_MAX_CHARS)>0?text.lastIndexOf('\n',APPENDIX_MAX_CHARS):APPENDIX_MAX_CHARS)+`\n\n...(${total.toLocaleString()}자 중 앞부분만 표시. grep에 찾을 낱말을 넣으면 그 행만 보이고, 전체는 get_rule_full_text로 받으세요.)`;
+    truncated=true;
+  }
+  const diagnostics=original.structure?.coverage?.status==='covered'?[]:['HWP 추출 범위에 확인하지 못한 부분이 있습니다. 병합 셀과 그림은 원문을 대조하세요.'];
+  return success([resolved.note,...diagnostics.map(line=>`> ${line}`),text].filter(Boolean).join('\n\n'),{
+    lawId,historyId,revisedAt:resolved.revisedAt||'',title:'',
+    filters:{article:found[0].key,chapter:null,grep:word||null,head:limit||null},
+    articles:[],appendices:found.map(item=>({appendix:item.key,heading:item.heading})),
+    ...(narrowed?{focusedAppendix:{shownRows:narrowed.shownRows,totalRows:narrowed.totalRows,omittedTables:narrowed.omittedTables,omittedMatches:narrowed.omittedMatches}}:{}),
+    truncated,contentMarkdown:text,
+    source:{url:`${FULLVIEW_URL}?SEQ=${lawId}&SEQ_HISTORY=${historyId}`,returnedAt:new Date().toISOString()},
+  });
+}
+
 async function hContent(rawLawId, hid, {article,chapter,grep,head}={}) {
   const lawId = toId(rawLawId);
   if(!lawId) return failure('INVALID_ARGUMENT', 'law_id는 양의 정수여야 합니다. search_rule 결과의 LAW_ID를 사용하세요. (예: law_id=491)');
   const hasArticle=article!==undefined && article!==null && article!=='';
-  const articleSelector=hasArticle?normalizeArticleSelector(article):null;
-  if(hasArticle && !articleSelector) return failure('INVALID_ARGUMENT', 'article은 48, "제48조", "제10조의2", "부칙 제2조", "부칙(2024.8.27.) 제1조" 형식이어야 합니다.');
+  const appendixSelector=typeof article==='string'&&APPENDIX_SELECTOR.test(article.trim())?article.trim():null;
+  const articleSelector=hasArticle&&!appendixSelector?normalizeArticleSelector(article):null;
+  if(hasArticle && !articleSelector && !appendixSelector) return failure('INVALID_ARGUMENT', 'article은 48, "제48조", "제10조의2", "부칙 제2조", "부칙(2024.8.27.) 제1조", "별표 1" 형식이어야 합니다.');
   if(grep!==undefined && grep!==null && typeof grep!=='string') return failure('INVALID_ARGUMENT', 'grep은 조문에서 찾을 낱말(문자열)이어야 합니다.');
   const chp = toId(chapter);
   if(chapter!==undefined && chapter!==null && !chp) return failure('INVALID_ARGUMENT', 'chapter는 양의 정수여야 합니다. (예: chapter=5 → 제5장)');
   const resolved=await resolve(lawId,hid);
+  if(appendixSelector) return hAppendixContent(lawId,resolved,appendixSelector,{grep,head});
   const {historyId:rid, note}=resolved;
   const c=await cached(CONTENT_CACHE,`${lawId}_${rid}`,TTL.content,()=>getContent(lawId,rid));
   if(!c.markdown) return failure('CONTENT_UNAVAILABLE', `본문을 가져올 수 없습니다 (LAW_ID ${lawId}). law_id/history_id를 확인하세요.`);
@@ -1461,7 +1507,7 @@ async function hLookup(rawKeyword, {
       enforcementDates:extractEnforcementDates(markdown).map(x=>x.iso),
       warning:warningData,
       evidenceStatus,incompleteReasons,originalCoverage,
-      excerpt:{...(excerpt.additionalArticles?{additionalArticles:excerpt.additionalArticles}:{}),...(excerpt.wholeBody?{wholeBody:true}:{}),text:excerpt.text,matchedTerms:excerpt.matchedTerms,blockCount:excerpt.blockCount,truncated:excerpt.truncated,omittedBlockCount:excerpt.omittedBlockCount,blocksTruncated:excerpt.blocksTruncated,charactersTruncated:excerpt.charactersTruncated,missingAppendices:excerpt.missingAppendices},
+      excerpt:{...(excerpt.additionalArticles?{additionalArticles:excerpt.additionalArticles}:{}),...(excerpt.wholeBody?{wholeBody:true}:{}),...(excerpt.focusedAppendices?{focusedAppendices:excerpt.focusedAppendices}:{}),text:excerpt.text,matchedTerms:excerpt.matchedTerms,blockCount:excerpt.blockCount,truncated:excerpt.truncated,omittedBlockCount:excerpt.omittedBlockCount,blocksTruncated:excerpt.blocksTruncated,charactersTruncated:excerpt.charactersTruncated,missingAppendices:excerpt.missingAppendices},
     });
   }
   if(!asOf&&asOfBasis?.unmarked) out+=`\n\n> 질문에 날짜가 있지만(${asOfBasis.basis}) 그때 규정을 묻는 말이 없어 현행판으로 답했습니다. 그 시점에 적용되던 판이 필요하면 as_of(YYYY-MM-DD)를 넣거나 '○○년 기준'처럼 물어 주세요.`;
@@ -1532,6 +1578,7 @@ async function hVerifyCitations(rawText,{campus='all'}={}) {
   if(!text) return failure('INVALID_ARGUMENT', '검증할 텍스트(text)를 입력해주세요. 예: 기안문·품의서 본문 전체');
   if(text.length>20000) return failure('INVALID_ARGUMENT', 'text는 20,000자 이하여야 합니다. 문단 단위로 나눠 호출하세요.');
   const lg=cmap(campus);
+  const callBudget=createLegalCallBudget(LAW_NAME_LIMITS.requestMaxCalls);
   const deps={
     searchRule: async q=>{
       const ck=hk(q,false,1,10,lg);
@@ -1544,6 +1591,12 @@ async function hVerifyCitations(rawText,{campus='all'}={}) {
     resolveLatest: async lawId=>await resolve(lawId),
     describeFutureEdition,
     listRuleTitles: async()=>(await loadCatalog()).map(rule=>rule.title),
+    listAppendices: async(lawId,historyId)=>{
+      const original=await loadOriginal(lawId,historyId);
+      return original?.markdown?require('./appendices.js').extractAppendices(original.markdown):null;
+    },
+    ...(lawLinkConfigured(currentProfile())?{inspectLaw:async({name,articles})=>
+      (await inspectLaws([{name,articles}],{timeoutMs:8000,totalTimeoutMs:12000,maxLaws:1,maxArticles:8,maxTextChars:20000,callBudget})).laws[0]}:{}),
   };
   const r=await verifyRuleCitations(text,deps,{maxCitations:40,maxRules:8});
   if(!r.citations.length && !r.floating.length){
@@ -1556,6 +1609,33 @@ async function hVerifyCitations(rawText,{campus='all'}={}) {
     basis:'각 규정의 최신 개정본 기준',
     source:{name:'동국대학교 통합규정관리시스템',url:BASE_URL,returnedAt:new Date().toISOString()},
   });
+}
+
+function summarizeAppendixChanges(before,after,maxChanges){
+  const unavailable={text:'두 개정본의 HWP 원문을 모두 읽지 못해 별표가 바뀌었는지 확인하지 못했습니다. 바뀌지 않았다는 뜻이 아닙니다.',data:{status:'unavailable',changes:[]}};
+  if(!before?.structure||!after?.structure) return unavailable;
+  const {compareOriginalEvidence}=require('./hwp-evidence.js'),{combineAppendices}=require('./comparison-evidence.js');
+  let structure,compared;
+  try{structure=compareOriginalEvidence(before,after,{maxChanges:50});compared=combineAppendices(before,after,structure,50);}catch{return unavailable;}
+  const kind={added:'추가',removed:'삭제',changed:'변경'};
+  const cells=(structure.tables?.changes||[]).filter(change=>change.appendix&&change.cellChanges);
+  const short=value=>String(value||'').replace(/\s+/g,' ').trim();
+  const clip=value=>value.length>80?`${value.slice(0,80)}…`:value||'(빈칸)';
+  const changes=compared.changes.slice(0,maxChanges).map(change=>({appendix:change.appendix,type:change.type,
+    cells:cells.filter(table=>table.appendix===change.appendix).flatMap(table=>table.cellChanges)
+      .filter(cell=>cell.textChanged||cell.type!=='changed').map(cell=>({row:cell.after?.row??cell.before.row,column:cell.after?.col??cell.before.col,before:short(cell.before?.text),after:short(cell.after?.text)}))
+      .filter(cell=>cell.before!==cell.after)}));
+  // A table whose rows were added or removed shifts every later cell; listing those is noise.
+  const lines=changes.map(change=>{
+    const listed=change.cells.length<=12?change.cells:[];
+    return `- ${change.appendix}: ${kind[change.type]||change.type}`+listed.map(cell=>`\n  - ${cell.row}행 ${cell.column}열: ${clip(cell.before)} → ${clip(cell.after)}`).join('')+
+      (change.cells.length>12?` (셀 ${change.cells.length}곳 이상. 자세한 내용은 compare_rule_versions)`:'');
+  });
+  const partial=compared.status==='partial';
+  const text=(lines.length?lines.join('\n'):compared.status==='not_identified'?'두 원문에서 별표·서식 제목을 확인하지 못했습니다. 별도 첨부일 수 있습니다.':'확인한 별표·서식의 글자와 표에는 바뀐 곳이 없습니다.')+
+    (compared.changes.length>maxChanges?`\n- 그 밖에 ${compared.changes.length-maxChanges}건 생략`:'')+
+    (partial?'\n\n> 원문 일부를 확인하지 못해 빠진 변경이 있을 수 있습니다. 표시되지 않은 별표가 같다는 뜻은 아닙니다.':'');
+  return {text,data:{status:compared.status,counts:compared.counts,changes:changes.map(change=>({...change,cells:change.cells.slice(0,12),cellsTruncated:change.cells.length>12}))}};
 }
 
 async function hApplicableRule({law_id,rule_keyword,date,article,compare_with_current=true,max_changes=10}={}) {
@@ -1581,7 +1661,13 @@ async function hApplicableRule({law_id,rule_keyword,date,article,compare_with_cu
     const selection=selectRuleCandidate([...candidates.values()],keyword);
     if(selection.status==='unique')matched=selection.hit;
     if(!matched&&candidates.size)return failure('AMBIGUOUS_RULE','정확한 규정명이 확인되지 않았습니다. 제목과 적용범위를 확인하고 law_id로 선택하세요.',{details:{candidates:[...candidates.values()]}});
-    if(!matched) return failure('NOT_FOUND', `규정 '${rule_keyword}'을 찾지 못했습니다. 더 짧은 규정명으로 시도하세요.`, {details:{rule_keyword}});
+    if(!matched){
+      // "출장비" is in no title; the local index knows which rules deal with it.
+      const similar=(candidatesFromIndex(keyword,{top:3})?.hits||[]).slice(0,3).map(hit=>({lawId:hit.lawId,title:hit.title}));
+      return failure('NOT_FOUND', `제목에 '${rule_keyword}'이(가) 든 규정을 찾지 못했습니다. ${similar.length
+        ?`내용이 가까운 규정: ${similar.map(hit=>`${hit.title}(law_id ${hit.lawId})`).join(', ')}. 맞는 규정의 law_id로 다시 조회하세요.`
+        :'규정명으로 다시 시도하세요.'}`, {details:{rule_keyword,similar}});
+    }
     lawId=matched.lawId;
   }
 
@@ -1646,6 +1732,14 @@ async function hApplicableRule({law_id,rule_keyword,date,article,compare_with_cu
       }
     }
   }
+  // Amounts live in 별표, which the HTML body does not carry. Say what changed there, or that it was not checked.
+  let appendixChanges=null;
+  if(compare_with_current && !res.isLatest && !hasArticle){
+    const [before,after]=await Promise.all([picked,res.latest].map(entry=>loadOriginal(lawId,entry.historyId).catch(()=>null)));
+    appendixChanges=summarizeAppendixChanges(before,after,max_changes);
+    out+=`\n\n## 별표·서식 변경 (${picked.historyId} → ${res.latest.historyId})\n\n${appendixChanges.text}`;
+  }
+  if(!hasArticle) out+=`\n\n> 위 본문에는 별표가 없습니다. ${res.targetIso}에 적용되던 별표 금액은 lookup_dongguk_rule에 as_of="${res.targetIso}"를 넣거나 get_rule_content에 history_id=${picked.historyId}, article="별표 1"처럼 넣어 확인하세요.`;
 
   return success(out,{
     lawId,title,targetDate:res.targetIso,
@@ -1659,6 +1753,7 @@ async function hApplicableRule({law_id,rule_keyword,date,article,compare_with_cu
     filters:{article:hasArticle?normalizeArticleSelector(article).canonical:null},
     articles:selectedArticles,
     comparison:comparison&&!comparison.error?{counts:comparison.counts,changes:comparison.changes.slice(0,max_changes)}:null,
+    ...(appendixChanges?{appendixComparison:appendixChanges.data}:{}),
     source:{url:`${FULLVIEW_URL}?SEQ=${lawId}&SEQ_HISTORY=${picked.historyId}`,returnedAt:new Date().toISOString()},
   });
 }
@@ -1805,9 +1900,9 @@ const listedTools=()=>[
     inputSchema:{ type:'object', properties:{
       law_id:{type:'integer',minimum:1,description:'LAW_ID'},
       history_id:{type:'integer',minimum:1,description:'HISTORY_ID (생략=최신)'},
-      article:{oneOf:[{type:'number'},{type:'string'}],description:'특정 조문. 예: 48, 제48조, 제10조의2, 부칙 제2조, 부칙(2024.8.27.) 제1조(여러 부칙의 같은 번호는 개정일로 선택)'},
+      article:{oneOf:[{type:'number'},{type:'string'}],description:'특정 조문 또는 별표. 예: 48, 제48조, 제10조의2, 부칙 제2조, 부칙(2024.8.27.) 제1조(여러 부칙의 같은 번호는 개정일로 선택), 별표 1(HWP 원문에서 읽음)'},
       chapter:{type:'number',description:'특정 장만'},
-      grep:{type:'string',description:'키워드 포함 조문'},
+      grep:{type:'string',description:'이 낱말이 든 조문만. article이 별표이면 그 낱말이 든 행만'},
       head:{type:'integer',minimum:1,maximum:10000,description:'상위 N줄'},
     }, required:['law_id']},
     outputSchema:TOOL_OUTPUT_SCHEMA,
@@ -1844,14 +1939,14 @@ const listedTools=()=>[
     }, required:['law_id','from_history_id']},
     outputSchema:TOOL_OUTPUT_SCHEMA,
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
-  { name:'verify_rule_citations', title:'규정 인용 검증', description:'기안문·품의서의 결재 전 인용 점검에 사용합니다. 문장의 규정명·조문·제목·항을 대조하고 날짜 부칙은 개정일로 구분합니다. 날짜가 불명확하거나 별표·서식·호·목·지원 범위 밖 번호는 확인필요로 표시합니다. 연결어·별칭 괄호가 있는 외부 법령 인용도 앞 규정에 붙이지 않습니다. 국가 법령 후보와 교내 명칭·법 조응의 불명확성을 구분해 확인필요로 표시합니다. 나열된 항은 앞 조문을 이어 확인합니다. 조문 범위 사이의 생략된 조문은 확인하지 않습니다. 확인필요가 있으면 통과가 아닙니다. 규정 내용 질문에는 lookup_dongguk_rule을 사용하세요.',
+  { name:'verify_rule_citations', title:'규정 인용 검증', description:'기안문·품의서의 결재 전 인용 점검에 사용합니다. 문장의 규정명·조문·제목·항을 대조하고 날짜 부칙은 개정일로 구분합니다. 별표는 HWP 원문에 있는지, 국가 법령 조문은 법령 서버가 연결돼 있으면 현행 법령에 있는지 확인합니다. 날짜가 불명확하거나 서식·호·목·지원 범위 밖 번호는 확인필요로 표시합니다. 연결어·별칭 괄호가 있는 외부 법령 인용도 앞 규정에 붙이지 않습니다. 국가 법령 후보와 교내 명칭·법 조응의 불명확성을 구분해 확인필요로 표시합니다. 나열된 항은 앞 조문을 이어 확인합니다. 조문 범위 사이의 생략된 조문은 확인하지 않습니다. 확인필요가 있으면 통과가 아닙니다. 규정 내용 질문에는 lookup_dongguk_rule을 사용하세요.',
     inputSchema:{ type:'object', properties:{
       text:{type:'string',description:'검증할 전체 텍스트 (20,000자 이하). 예: 품의서 본문'},
       campus:{type:'string',description:'업무 캠퍼스 맥락 all/seoul/wise. 공식 목록에는 캠퍼스 필터가 없어 전체 검색 후 적용범위를 확인합니다.',default:'all'},
     }, required:['text']},
     outputSchema:TOOL_OUTPUT_SCHEMA,
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
-  { name:'applicable_rule', title:'기준일 규정 조회', description:'기준일(date) 이전에 개정된 동국대학교 규정 후보를 찾아, 해당 시점 본문과 현행 대비 변경 요약을 반환합니다. 소급 업무·감사 대응·과거 지급기준 확인용. HISTORY_ID를 몰라도 날짜만으로 조회됩니다. 개정일과 실제 시행일이 다를 수 있음을 항상 안내합니다. 최신 규정 질문에는 lookup_dongguk_rule을 사용하세요.',
+  { name:'applicable_rule', title:'기준일 규정 조회', description:'기준일(date) 이전에 개정된 동국대학교 규정 후보를 찾아, 해당 시점 본문과 현행 대비 조문·별표 변경 요약을 반환합니다. 소급 업무·감사 대응·과거 지급기준 확인용. HISTORY_ID를 몰라도 날짜만으로 조회됩니다. 개정일과 실제 시행일이 다를 수 있음을 항상 안내합니다. 최신 규정 질문에는 lookup_dongguk_rule을 사용하세요.',
     inputSchema:{ type:'object', properties:{
       date:{type:'string',description:'기준일. YYYY-MM-DD / YYYY.MM.DD / YYYYMMDD. 예: 2024-03-15'},
       rule_keyword:{type:'string',description:'규정명. law_id가 있으면 생략 가능. 예: 여비규정'},
@@ -1873,7 +1968,7 @@ const listedTools=()=>[
     description:'동국대와 타대학의 같은 사안 조문을 나란히 발췌합니다. 법적 동등성을 판정하지 않습니다. 기본으로 켜져 있으며 서버 운영자가 DONGGUK_UNIVERSITY_COMPARISON_ENABLED=0으로 끌 수 있습니다. 등록된 사안(겸직·여비·연구비·등록금 반환·퇴직급여·근로장학·장학금)은 사안 프레임으로 조문을 고릅니다: 주체·행위·규율 요소(허가권자·기간·보수 등)의 문자열 대조로 같은 단어가 다른 뜻인 조문(교내 겸무의 "겸직" 등)을 제외하고, 대학별 주규정·보조규정을 가르고, 규율 요소 × 대학 표(slotMatrix)와 조문이 인용한 근거 법령 대조를 돌려줍니다. 미등록 주제는 주제어 일치 발췌를 제공합니다. 법인카드·수의계약·구매·회의비·예산 전용·증빙은 질문의 행위·제약 검색어를 함께 평가하고 조문 제목/본문 핵심어 일치를 topicMatch로 표시합니다. 주제명만 든 제목을 무조건 우선하지 않으며 약한 후보는 뒤에 둡니다. 증빙 단독은 재무·학사 등 용도 확인을 안내합니다. 본문 일치는 단순 언급일 수 있으며 여러 재무 주제가 섞이면 보조 평가를 생략합니다. 서울시립·국민·숭실·경희·숙명여대는 규정 제목 검색(대표어·제목 단서)으로 전담 규정을 먼저 찾은 뒤 전문검색(대표어·동의어)을 더하고, 건국·광운·명지는 공개 규정 트리의 제목 대조, 고려는 로그인 없이 공개된 규정(약 55개)의 분류 목록에서 제목을 대조하며 비공개 규정은 조회할 수 없습니다. 주제어는 「교내근로장학금」→「근로장학」처럼 접두어를 떼고 동의어로 넓힙니다. 대학별 최대 5개 규정, 전체 60초 제한입니다. 시행일은 목록 시행일자 또는 마지막 부칙 명시 시행일만 표시합니다. 미지원 대학·접속 실패·미발견을 구분합니다. 중앙대는 PDF 텍스트 레이어의 조문만 비교하며 표·별표·부록·서식·그림은 원문에서 확인해야 합니다. HTML 별표 누락 및 조문별 시행일·경과조치 미확인에 유의하세요.',
     inputSchema:{type:'object',properties:{
       topic:{type:'string',minLength:1,maxLength:100,description:'예: 여비, 겸직, 연구비, 등록금 반환, 퇴직급여, 근로장학, 장학금(사안 프레임 등록 주제). 그 밖의 주제는 주제어 일치만.'},
-      universities:{type:'array',minItems:1,maxItems:5,items:{type:'string'},description:'타대학 키: korea(고려) uos(서울시립) konkuk(건국) kookmin(국민) ssu(숭실) khu(경희) sookmyung(숙명여대) kw(광운) mju(명지) sogang(서강) ewha(이화) snu(서울대·OC키 필요) yonsei(연세) cau(중앙·PDF 조문만) hongik(홍익) hanyang(한양) skku(성균관·PDF 조문만) sejong(세종·PDF 조문만) gachon(가천·문서 조문만). dongguk은 자동 포함. 다른 키는 unsupported로 표시.'},
+      universities:{type:'array',minItems:1,maxItems:5,items:{type:'string'},description:'타대학 이름(예: 연세대)이나 키: korea(고려) uos(서울시립) konkuk(건국) kookmin(국민) ssu(숭실) khu(경희) sookmyung(숙명여대) kw(광운) mju(명지) sogang(서강) ewha(이화) snu(서울대·OC키 필요) yonsei(연세) cau(중앙·PDF 조문만) hongik(홍익) hanyang(한양) skku(성균관·PDF 조문만) sejong(세종·PDF 조문만) gachon(가천·문서 조문만). dongguk은 자동 포함. 다른 키는 unsupported로 표시.'},
       max_articles:{type:'integer',minimum:1,maximum:5,default:3,description:'대학별로 보여 줄 최대 조문 수'}
     },required:['topic','universities']}, outputSchema:TOOL_OUTPUT_SCHEMA,
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
@@ -1881,7 +1976,7 @@ const listedTools=()=>[
     description:'한 주제를 등록된 타대학 전체(최대 19곳)와 동국대에서 한 번에 비교합니다. 위임전결·전결 금액, 결재권한, 계약 금액처럼 자주 비교하는 주제는 저장된 원문 인용으로 바로 답하고, 그 밖은 대학을 병렬로 조회합니다. 응답은 대학·규정명·조문·원문에 적힌 금액 문장·개정일·시행일·원문 링크만 담습니다. 금액은 저장하거나 이번에 읽은 원문 문장을 그대로 인용하며 환산하거나 추정하지 않습니다. 조회 범위에서 규정을 찾지 못한 대학은 자료 없음이고, 접속 실패는 자료 없음으로 바꾸지 않습니다. 법적 동등성을 판정하지 않습니다. 조문을 나란히 보려면 compare_university_rules를 사용하세요.',
     inputSchema:{type:'object',properties:{
       topic:{type:'string',minLength:1,maxLength:100,description:'예: 위임전결, 위임전결 금액, 결재권한, 계약 금액, 여비'},
-      universities:{type:'array',minItems:1,maxItems:19,items:{type:'string'},description:'생략하면 등록된 19개 대학 전체. 키는 compare_university_rules와 같습니다. dongguk은 자동 포함됩니다.'},
+      universities:{type:'array',minItems:1,maxItems:19,items:{type:'string'},description:'생략하면 등록된 19개 대학 전체. 이름과 키는 compare_university_rules와 같습니다. dongguk은 자동 포함됩니다.'},
       refresh:{type:'boolean',description:'true이면 저장 색인과 짧은 캐시를 쓰지 않고 다시 읽습니다.',default:false}
     },required:['topic']}, outputSchema:TOOL_OUTPUT_SCHEMA,
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
