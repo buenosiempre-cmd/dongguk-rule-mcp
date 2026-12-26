@@ -10,7 +10,8 @@ function clampNumber(value, fallback, min, max) {
 }
 
 function normalizeText(value) {
-  return normalizeMiddots(value).replace(/\s+/g, '').toLowerCase();
+  // Full-width parentheses (재정시행세칙（학생자치기구）) name the same title as half-width ones.
+  return normalizeMiddots(value).replace(/\s+/g, '').replace(/（/g, '(').replace(/）/g, ')').toLowerCase();
 }
 
 const NAMED_TITLE = /(?:규정|규칙|세칙|내규|지침|요강|요령|규약|헌장|정관|회칙|학칙|수칙|준칙|강령)(?:[(（][^()（）]*[)）])?$/;

@@ -1078,17 +1078,27 @@ function plainTableText(html) {
   });
   return chunks.join('\n');
 }
+const COMPARE_CONCURRENCY = 3;
+async function mapPool(items, limit, fn) {
+  let cursor = 0;
+  const worker = async () => { for (;;) { const index = cursor++; if (index >= items.length) return; await fn(items[index], index); } };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker));
+}
 async function compareUniversityRules(a, { loadDongguk, client = publicClient, now = () => new Date(), totalTimeoutMs = TOTAL_TIMEOUT_MS, loadExternalImpl = loadExternal } = {}) {
   const invalid = validateArguments(a);
   if (invalid) throw Object.assign(new Error(invalid), { code: 'INVALID_ARGUMENT' });
-  const topic = a.topic.trim(), spec = expandTopic(topic), terms = spec.terms, columns = [];
+  const topic = a.topic.trim(), spec = expandTopic(topic), terms = spec.terms;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), totalTimeoutMs);
   try {
-  // Sequential schools bound upstream concurrency and preserve deterministic order.
-  for (const key of ['dongguk', ...new Set(a.universities)]) {
+  // Schools are read a few at a time: each school has its own host and its own request spacing, so the
+  // wait is the longest school rather than the sum. Columns keep the requested order.
+  const keys = ['dongguk', ...new Set(a.universities)];
+  const slots = new Array(keys.length);
+  await mapPool(keys, COMPARE_CONCURRENCY, async (key, position) => {
+    const columns = [];
     const source = SOURCES.find(x => x.key === key);
-    if (!source) { columns.push({ university: key, status: 'unsupported', articles: [] }); continue; }
+    if (!source) { slots[position] = { university: key, status: 'unsupported', articles: [] }; return; }
     try {
       if (controller.signal.aborted) throw error('TOTAL_TIMEOUT');
       const result = await abortable(key === 'dongguk' ? loadDongguk(topic, terms, {signal:controller.signal, searchTerms:spec.searchTerms, titleHints:spec.titleHints}) : loadExternalImpl(source, topic, terms, client, controller.signal, spec), controller.signal);
@@ -1096,7 +1106,9 @@ async function compareUniversityRules(a, { loadDongguk, client = publicClient, n
       const partial = result.coverage.complete === false || result.coverage.truncated || result.failures.length > 0 || selected.excludedRules?.length > 0 || selected.articlesTruncated || selected.articles.some(x => x.textTruncated || x.topicMatch?.basis === 'weak');
       columns.push({ university: key, name: source.name, status: result.rules.length === 0 && result.failures.length ? 'unavailable' : selected.articles.length ? (partial ? 'partial' : 'retrieved') : 'no_match_in_scope', ...selected, coverage: result.coverage, failures: result.failures });
     } catch (e) { const code = safeCode(e), guide = COLUMN_GUIDES[code]; columns.push({ university: key, name: source.name, status: 'unavailable', code, ...(guide ? { notice: guide.notice, setup: { env: guide.env, ocApplyUrl: guide.ocApplyUrl } } : {}), articles: [] }); }
-  }
+    slots[position] = columns[0];
+  });
+  const columns = slots.slice();
   const frame = spec.frame;
   const slotMatrix = frame ? buildSlotMatrix(frame, columns) : undefined;
   for (const c of columns) delete c.slotCells;
