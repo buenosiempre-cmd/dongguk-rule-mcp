@@ -67,6 +67,9 @@ const MAX_NAME_WORDS = 8;
 // Ordinary technique/language nouns, not aliases such as 사학법/세법.
 const ORDINARY_NOUN = /^(?:(?:한글)?맞춤법|(?:불교)?수행법|교수법|학습법|공부법|표기법|독서법|계산법|호흡법|명상법|조리법|사용법|운용법|분석법|측정법)$/;
 
+// Raise this when the citations read from the same text change: a stored link index is then rebuilt.
+const EXTRACTOR_VERSION = 1;
+
 function normalizeName(value) {
   return String(value || '').replace(/[\s·ㆍ‧•・.]/g, '');
 }
@@ -229,9 +232,19 @@ function shortNameContext(source, at, short, isShortName) {
   return (SCHOOL_RULE_WORD.test(short) ? PLAIN_LINKING_WORD : LINKING_WORD).test(word) && !POINTING_WORD.test(word) && !NOUN_ENDING.test(word) && word !== '가' ? 'link' : 'ambiguous';
 }
 
+// The 항 of the rule article a position falls in: "① …" at the start of a line. null when it has none.
+function paragraphAt(source, position) {
+  let found = null;
+  for (const mark of source.matchAll(/(?:^|\n)[ \t]*([①-⑳])/g)) {
+    if (mark.index + mark[0].length > position) break;
+    found = mark[1].charCodeAt(0) - 0x2460 + 1;
+  }
+  return found;
+}
+
 // One block of text. `inherited` holds short names defined earlier in the same rule.
 // `gaps` are citations that name an article but could not be tied to a law.
-function readReferences(text, resolver, { includeUnnumberedLaws = false, inherited = [] } = {}) {
+function readReferences(text, resolver, { includeUnnumberedLaws = false, inherited = [], positions = false } = {}) {
   const source = String(text || '');
   const found = [];
   const taken = [];
@@ -560,11 +573,11 @@ function readReferences(text, resolver, { includeUnnumberedLaws = false, inherit
 
   const seen = new Set();
   const references = found.sort((a, b) => a.position - b.position).filter(item => {
-    const key = [item.scope, normalizeName(item.name), normalizeName(item.nameCandidate), item.article || '', (item.paragraphs || [item.paragraph || '']).join(',')].join('|');
+    const key = [item.scope, normalizeName(item.name), normalizeName(item.nameCandidate), item.article || '', (item.paragraphs || [item.paragraph || '']).join(','), positions ? paragraphAt(source, item.position) : ''].join('|');
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
-  }).map(({ position, end, ...item }) => item);
+  }).map(({ position, end, ...item }) => (positions ? { ...item, position } : item));
   return {
     references,
     gaps: gaps.sort((a, b) => a.position - b.position).map(({ position, ...item }) => item),
@@ -579,14 +592,15 @@ function extractReferences(text, resolver, { includeUnnumberedLaws = false } = {
 // A whole rule, block by block in document order. A short name defined in one article
 // stays in force in the later articles of the body. Addenda start without them.
 // gaps[].reason: UNDEFINED_ABBREVIATION, AMBIGUOUS_REFERENCE, RANGE_NOT_EXPANDED.
-function extractRuleReferences(blocks, resolver, { includeUnnumberedLaws = false } = {}) {
+// `positions` adds each citation's place in `body` and keeps the same citation in another 항.
+function extractRuleReferences(blocks, resolver, { includeUnnumberedLaws = false, positions = false } = {}) {
   let inherited = [];
   return (blocks || []).map(block => {
     // The heading repeats the article's own number; cite only the body.
     const body = String(block.content || '').replace(/^###.*$/m, '');
-    const { references, gaps, definitions } = readReferences(body, resolver, { includeUnnumberedLaws, inherited: block.supplementary ? [] : inherited });
+    const { references, gaps, definitions } = readReferences(body, resolver, { includeUnnumberedLaws, positions, inherited: block.supplementary ? [] : inherited });
     if (!block.supplementary) inherited = [...inherited, ...definitions];
-    return { block, references, gaps };
+    return { block, references, gaps, ...(positions ? { body } : {}) };
   });
 }
 
@@ -623,4 +637,4 @@ function summarizeExternalLaws(references) {
   return [...laws.values()].map(({ nameGuessed, ...law }) => (nameGuessed ? { ...law, nameGuessed } : law));
 }
 
-module.exports = { normalizeName, createResolver, extractReferences, extractRuleReferences, formatUnresolvedCitations, MAX_UNRESOLVED_CITATIONS, summarizeExternalLaws };
+module.exports = { EXTRACTOR_VERSION, normalizeName, paragraphAt, createResolver, extractReferences, extractRuleReferences, formatUnresolvedCitations, MAX_UNRESOLVED_CITATIONS, summarizeExternalLaws };

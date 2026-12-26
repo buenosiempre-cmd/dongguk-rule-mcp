@@ -34,6 +34,19 @@ const CALL_CACHE_POLICY={
   legal_analysis:{ttl:7*86400,daily:false},
   applicable_law:{ttl:7*86400,daily:false},
 };
+// execute_tool runs one of the provider's other tools by name; each has its own lifetime.
+// A comparison and an MST's own facts belong to one promulgated version and do not change.
+const EXECUTE_CACHE_POLICY={
+  search_law_bulk:{ttl:6*3600,daily:true},
+  search_historical_law:{ttl:6*3600,daily:true},
+  compare_old_new:{ttl:30*86400,daily:false,needs:params=>Boolean(params&&params.mst)},
+  get_law_info:{ttl:7*86400,daily:false,needs:params=>Boolean(params&&params.mst)},
+};
+function cachePolicy(name,args){
+  const execute=name==='execute_tool';
+  const policy=execute?EXECUTE_CACHE_POLICY[args?.tool_name]:CALL_CACHE_POLICY[name];
+  return policy&&(!policy.needs||policy.needs(execute?args.params:args))?policy:null;
+}
 const RETRY_ATTEMPTS=2;
 const RETRY_MAX_WAIT_MS=5000;
 const FETCHED_AT=Symbol('fetchedAt');
@@ -46,8 +59,8 @@ function resetLegalCallStats(){Object.assign(stats,{upstreamCalls:0,cacheHits:0,
 const kstDay=now=>new Date(now).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'});
 const stable=value=>Array.isArray(value)?`[${value.map(stable).join(',')}]`:value&&typeof value==='object'?`{${Object.keys(value).sort().map(k=>`${JSON.stringify(k)}:${stable(value[k])}`).join(',')}}`:JSON.stringify(value);
 function callCacheKey(name,args,now=Date.now()){
-  const policy=CALL_CACHE_POLICY[name];
-  if(!policy||(policy.needs&&!policy.needs(args))) return null;
+  const policy=cachePolicy(name,args);
+  if(!policy) return null;
   return createHash('sha256').update([name,stable(args||{}),policy.daily?kstDay(now):''].join('|')).digest('hex');
 }
 // The provider and the hosted server report a quota hit as HTTP 429 or as an
@@ -109,7 +122,7 @@ function resilientCaller(raw,{cache=defaultCallCache,callBudget,deadline=()=>Inf
         if(!cacheable(response)||(validate&&!validate(response))) throw Object.assign(new Error('not cacheable'),{uncached:response});
         return {fetchedAt:new Date(now()).toISOString(),response};
       };
-      const value=await cache('legal-call',key,CALL_CACHE_POLICY[name].ttl,load);
+      const value=await cache('legal-call',key,cachePolicy(name,args).ttl,load);
       if(loaded) stats.cacheMisses++; else stats.cacheHits++;
       return Object.assign({},value.response,{[FETCHED_AT]:value.fetchedAt});
     }catch(error){
@@ -568,13 +581,22 @@ function renameNotice(text,name){
   }
   return null;
 }
-function pendingAmendments(text,name){
+// One amendment can take effect on several days ("시행 2027-01-01 · 2029-01-01");
+// effectiveAt is the next one still to come.
+function pendingEntry(kind,promulgatedAt,dates,today){
+  return {kind,promulgatedAt,effectiveAt:dates.find(date=>date>today)||dates[0],...(dates.length>1?{effectiveDates:dates}:{})};
+}
+const todayInKorea=now=>new Date(now??Date.now()).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'});
+function pendingAmendments(text,name,today=todayInKorea()){
   const found=[];
-  for(const m of text.matchAll(/「([^」\r\n]+)」 개정 시행예정 \(([^,)\r\n]+), (\d{4}-\d{2}-\d{2}) 공포[^,)\r\n]*, 시행 (\d{4}-\d{2}-\d{2})/g)){
-    if(normalize(m[1])===normalize(name)) found.push({kind:m[2].trim(),promulgatedAt:m[3],effectiveAt:m[4]});
+  for(const m of text.matchAll(/「([^」\r\n]+)」 개정 시행예정 \(([^,)\r\n]+), (\d{4}-\d{2}-\d{2}) 공포[^,)\r\n]*, 시행 (\d{4}-\d{2}-\d{2}(?:\s*·\s*\d{4}-\d{2}-\d{2})*)/g)){
+    if(normalize(m[1])===normalize(name)) found.push(pendingEntry(m[2].trim(),m[3],m[4].split('·').map(date=>date.trim()),today));
   }
   return found;
 }
+// The listing prints five coming amendments for all matched names together, so 소득세법
+// can show none of its own. The bulk lookup lists every one of a single law.
+const PENDING_CUT=/🔜 …외 \d+건 더 있음/;
 const isoOf=compact=>compact?`${compact.slice(0,4)}-${compact.slice(4,6)}-${compact.slice(6,8)}`:null;
 // Amendment marks inside an article: <개정 2019.9.17>, [전문개정 2020.1.1], 삭제<1999.1.29>.
 // These are promulgation dates, not effective dates.
@@ -610,7 +632,7 @@ function articleFacts(text,selector){
  * except `suffixMatch` names (written without 낫표, so earlier words may have
  * been swept in): the longest listed name that ends the given name is taken.
  */
-async function inspectLaws(requests,{client:injectedClient,timeoutMs=15000,totalTimeoutMs=40000,maxLaws=12,maxArticles=8,maxTextChars=3000,now=new Date(),cache,sleep,callBudget}={}){
+async function inspectLaws(requests,{client:injectedClient,timeoutMs=15000,totalTimeoutMs=40000,maxLaws=12,maxArticles=8,maxTextChars=3000,now=new Date(),cache,sleep,callBudget,completePending=false}={}){
   const limits={maxLaws,maxArticles,maxTextChars,timeoutMs,totalTimeoutMs};
   const todayCompact=compactDate(new Date(now).toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'}));
   const laws=(Array.isArray(requests)?requests:[]).map((request,i)=>({request,identity:{status:i<maxLaws?'unavailable':'not_checked',...(i<maxLaws?{}:{code:'LAW_LIMIT'})},articles:(request?.articles||[]).map(article=>({article,status:'not_checked'}))}));
@@ -678,7 +700,14 @@ async function inspectLaws(requests,{client:injectedClient,timeoutMs=15000,total
         promulgatedAt:isoOf(current.promulgatedAt),effectiveAt:isoOf(current.effectiveAt),url:current.url,retrievedAt:listedAt||new Date().toISOString(),
         ...(renamed?{renamedFrom:renamed.from}:{}),...(corrected?{matchedFromText:corrected}:{}),
         ...(current.effectiveAt&&current.effectiveAt>todayCompact?{notYetEffective:true}:{}),
-        pendingAmendments:pendingAmendments(text,current.name)};
+        pendingAmendments:pendingAmendments(text,current.name,todayInKorea(now))};
+      if(completePending&&PENDING_CUT.test(text)){
+        try{
+          const listed=require('./law-watch.js').parseBulk(textOf(await call('execute_tool',{tool_name:'search_law_bulk',params:{queries:[current.name]}})),[current.name]).byQuery.get(current.name);
+          if(!listed||listed.lawId!==current.lawId) throw failure('LEGAL_LISTING_UNVERIFIED');
+          law.identity.pendingAmendments=listed.pending.map(x=>pendingEntry(x.kind,x.promulgatedAt,x.effectiveDates,todayInKorea(now)));
+        }catch{law.identity.pendingIncomplete=true;}
+      }
     }catch(error){law.identity={status:'unavailable',code:codeOf(error)};continue;}
     for(const article of law.articles){
       const selector=articleSelector(article.article);
@@ -722,5 +751,28 @@ async function inspectLaws(requests,{client:injectedClient,timeoutMs=15000,total
   }
   return finish();
 }
+// Runs the provider's amendment tools for find_rules_by_law and the amendment watch.
+// Returns the answer text. An explicit [NOT_FOUND] is an answer; any other error is thrown.
+function legalTools({client:injectedClient,timeoutMs=DEFAULT_TIMEOUT_MS,totalTimeoutMs=DEFAULT_TOTAL_TIMEOUT_MS,cache,sleep,callBudget}={}){
+  const deadline=Date.now()+totalTimeoutMs;
+  const call=resilientCaller(async(name,args)=>{
+    const left=deadline-Date.now();
+    if(left<500) throw failure('LEGAL_TOTAL_TIMEOUT');
+    const allowed=Math.min(timeoutMs,left);
+    const client=injectedClient||await legalClient(allowed);
+    return bounded(signal=>client.callTool({name,arguments:args},undefined,{timeout:allowed,signal}),allowed);
+  },{cache:cache!==undefined?cache:injectedClient?null:defaultCallCache,callBudget,deadline:()=>deadline,...(sleep?{sleep}:{})});
+  return async(tool,params,{direct=false,validate}={})=>{
+    let response;
+    try{
+      response=await call(direct?tool:'execute_tool',direct?params:{tool_name:tool,params},
+        validate?{validationKey:`amendment-tools|${tool}`,validate:value=>validate(textOf(value))}:{});
+    }catch(error){throw /^LEGAL_/.test(error?.code||'')?error:failure(errorCode(error));}
+    const text=textOf(response);
+    if(/^\[NOT_FOUND\]/m.test(text)) return text;
+    if(responseFailed(response)||errorText(text)||!text.trim()) throw failure('LEGAL_LOOKUP_FAILED');
+    return text;
+  };
+}
 async function closeLegalClient(){const pending=connection;connection=null;if(pending){try{const client=await pending.promise;await client.close();}catch{ /* Failed connections already clean up their transport. */ }}}
-module.exports={createLegalCallBudget,setLegalCallCache,legalCallStats,resetLegalCallStats,callCacheKey,rateLimitOf,resilientCaller,CALL_CACHE_POLICY,queryLegalReferences,closeLegalClient,legalServerState,legalSetupGuide,exactCurrentLaw,inspectLaws,listedLaws,renameNotice,pendingAmendments,articleFacts,amendmentDates};
+module.exports={legalTools,createLegalCallBudget,setLegalCallCache,legalCallStats,resetLegalCallStats,callCacheKey,rateLimitOf,resilientCaller,CALL_CACHE_POLICY,queryLegalReferences,closeLegalClient,legalServerState,legalSetupGuide,exactCurrentLaw,inspectLaws,listedLaws,renameNotice,pendingAmendments,articleFacts,amendmentDates};

@@ -107,7 +107,7 @@ dongguk-rule-mcp --print-config cursor
 
 급여·출장비·위임전결·과거 감사·기안문 인용에 바로 적용할 질문과 도구 입력 예시는 [업무 활용 가이드](WORKFLOWS.md)를 참고하세요.
 
-## 공개 규정 도구 — 기본 16개
+## 공개 규정 도구 — 기본 17개
 
 | 도구 | 용도 |
 |---|---|
@@ -125,6 +125,7 @@ dongguk-rule-mcp --print-config cursor
 | `check_rule_updates` | 여러 규정의 개정 여부 일괄 점검, 기준일 이후 개정된 규정 목록 |
 | `get_rule_references` | 규정·조문이 인용한 교내 규정·국가 법령과 역방향 인용(색인 필요). `include_law_text=true`이면 인용된 법령 조문의 현행 원문까지 |
 | `get_rule_upper_laws` | 규정·조문이 인용한 국가 법령을 현행 법령 목록과 대조: 현행 여부·시행일, 인용 조문의 존재·삭제, 옛 법령명, 규정 개정 뒤 법령 개정, 시행예정 개정을 점검 신호로 표시. `include_text=true`이면 규정 조문 원문과 현행 법령 조문 원문을 2열 대조 |
+| `find_rules_by_law` | 국가 법령·조문을 인용한 규정 조문을 거꾸로 조회(전문 색인 필요). `amendment`를 주면 그 개정으로 바뀐 조문을 인용한 규정만, 전후 문구·조문별 시행일·조문 이동 여부와 함께 |
 | `compare_university_rules` | 동국대와 타대학(최대 5개) 규정에서 주제어가 든 조문을 학교별로 나란히 표시. 기본 켜짐(운영자가 `DONGGUK_UNIVERSITY_COMPARISON_ENABLED=0`으로 끌 수 있음), 자세한 범위는 아래 "타대학 규정 비교" |
 | `compare_university_topic` | 한 주제를 등록된 타대학 전체와 동국대에서 한 번에 비교. 위임전결 금액·결재권한·계약 금액은 저장된 원문 인용을 쓰고, 금액은 원문 문장만 인용하며 없으면 추정하지 않음. 규정을 찾지 못하면 `자료 없음` |
 
@@ -165,7 +166,7 @@ v0.10.1의 `lookup_dongguk_rule`은 응답과 규정별 `evidenceStatus`(`retrie
 
 `get_rule_upper_laws({"law_id": LAW_ID, "article": "제9조", "include_text": true})`로 인용이 나온 **규정 조문 원문과 인용한 현행 국가 법령 조문 원문**을 2열로 읽을 수 있습니다. `article`을 생략하면 규정 전체에서 인용을 찾고, 과거 규정은 `history_id`로 고릅니다. 과거 규정을 골라도 오른쪽 법령은 조회 시점의 현행본입니다. 과거 당시 법령의 대조나 충돌·적용 여부 판정이 아닙니다. 점검 신호·CAVEAT는 그대로 제공합니다.
 
-규정 쪽은 인용 추출에 쓴 **HTML 조문 전체**이며 짧은 `citationText`만 보여 주지 않습니다. 별표·서식·그림을 포함한 규정 전문 조회는 `get_rule_full_text`를 사용하세요. 법령 쪽은 기존 korean-law 연동으로 확보한 본문을 재사용하며 새 API나 추가 법령 조회를 만들지 않습니다. `include_text:false`(기본)에서는 양쪽 본문과 대조 쌍을 반환하지 않습니다. 도구 수는 공개 16개·finance 기본 18개이며 재무 컨텍스트 2개를 별도로 켜면 20개입니다.
+규정 쪽은 인용 추출에 쓴 **HTML 조문 전체**이며 짧은 `citationText`만 보여 주지 않습니다. 별표·서식·그림을 포함한 규정 전문 조회는 `get_rule_full_text`를 사용하세요. 법령 쪽은 기존 korean-law 연동으로 확보한 본문을 재사용하며 새 API나 추가 법령 조회를 만들지 않습니다. `include_text:false`(기본)에서는 양쪽 본문과 대조 쌍을 반환하지 않습니다. 도구 수는 공개 17개·finance 기본 19개이며 재무 컨텍스트 2개를 별도로 켜면 20개입니다.
 
 구조화 응답의 기존 `laws`, `textCoverage`, `evidenceStatus`, `incompleteReasons`에 `comparison`을 추가했습니다.
 
@@ -183,6 +184,33 @@ v0.10.1의 `lookup_dongguk_rule`은 응답과 규정별 `evidenceStatus`(`retrie
 - 법령 조문 미지정은 `LAW_ARTICLE_UNSPECIFIED`입니다. 법령 미확보·잘림은 기존 `LAW_TEXT_UNAVAILABLE`·`LAW_TEXT_TRUNCATED`이며 한국법령 MCP에서 해당 MST·조문을 확인합니다. 새 사유도 최상위 `incompleteReasons`에 전파되어 `evidenceStatus:partial`이 됩니다.
 - 기존 `textCoverage`는 **법령 본문만**의 범위를 유지합니다. 따라서 법령 본문이 `complete`여도 규정 본문이 잘리면 대조는 `partial`입니다. 현행에 없는 법령·조문은 기존 `textCoverage:not_required`일 수 있지만 양쪽 원문 대조는 `unavailable`이며 부분 상태입니다. 삭제 표지 본문을 받았다면 받은 텍스트로 표시하고 `ARTICLE_DELETED` 점검 신호를 유지합니다.
 - 주제 후보는 근거가 확인된 대조 쌍으로 만들지 않습니다. `comparison.status:complete`여도 법령명 미확정·목록 누락 등의 기존 사유가 있으면 전체 `evidenceStatus`는 `partial`일 수 있습니다.
+
+### 법령에서 규정 거꾸로 찾기 (개발 중)
+
+`find_rules_by_law`는 법령에서 출발해 그 법령을 인용한 규정 조문을 찾습니다. 규정에서 출발할 때는 `get_rule_upper_laws`를 씁니다.
+
+| 입력 | 뜻 |
+|---|---|
+| `law_name` | 법령 이름. `고등교육법`, `개인정보 보호법 시행령`. 약칭은 법령 서버가 연결돼 있을 때 알아듣습니다 |
+| `article` | 법령 조문. `제11조의2`. 생략하면 법령 전체 |
+| `amendment` | `latest`(현행 개정), `pending`(공포됐지만 시행 전), `YYYY-MM-DD`(그날 이후), 법령 일련번호(MST). 넣으면 그 개정으로 바뀐 조문을 인용한 규정만 봅니다 |
+| `include_topics` | 담당자가 확인한 주제 연결 포함 여부. 기본 `true` |
+| `limit`, `offset` | 한 번에 1~50건(기본 20). 이어 볼 때는 `nextOffset`을 넣습니다 |
+
+- **준비:** 규정 전문 색인이 있어야 합니다. `dongguk-rule-mcp --build-index`를 돌리면 법령 연결 색인 `corpus/law-links-v1.json`도 함께 만듭니다. 규정 색인만 바뀌고 이 파일이 옛것이면 서버가 규정 색인에서 다시 읽습니다. 개정 조회에는 법령 서버 연결이 필요하고, 인용 조회에는 필요하지 않습니다.
+- **바뀐 정도:** `changeLabel`은 조문 이동·삭제·신설·내용 변경·문구 변경·명칭 정리로 나뉩니다. 부처 이름만 바뀐 개정은 `명칭 정리`(참고)로 묶습니다. 이름 목록은 `config/name-changes.json`에 있습니다.
+- **시행일:** `effective`는 조문·항·호별 시행일입니다. 한 개정 안에서 날짜가 다르면 모두 적고, 받지 못한 날짜는 `null`입니다.
+- **조문 이동:** 규정이 인용한 조문의 내용이 다른 번호로 옮겨 가면 `movedTo`에 새 번호를 적습니다. 예를 들어 고등교육법의 `평가 등`은 2026-09-11에 제11조의2에서 제11조의3으로 옮겨졌습니다.
+- **한계:** 규정 본문에 적힌 인용만 찾습니다. 별표 안의 인용과, 법령 이름을 적지 않은 관계는 찾지 못합니다. 그래서 `evidenceStatus`는 늘 `partial`이고, 0건은 관련 규정이 없다는 뜻이 아닙니다. 결과는 다시 볼 후보이며 규정의 잘못이나 적용 여부를 판단하지 않습니다.
+- **주제 연결표:** `config/law-topic-links.json`에는 인용은 없지만 관련이 있어 보이는 연결을 적습니다. 상태가 `확인됨`이고 확인한 사람과 날짜가 있는 줄만 답에 나옵니다. 지금은 모두 `후보`라 나오지 않습니다.
+
+규정이 인용한 법령 전체를 한 번에 점검하려면 다음 명령을 씁니다. 결과는 화면에만 나오며 다른 곳에 보내지 않습니다.
+
+```sh
+node scripts/law-updates.js --dry-run          # 기록을 남기지 않고 보기
+node scripts/law-updates.js                    # 이전 점검 뒤 새로 생긴 개정만 보기
+node scripts/law-updates.js --law 고등교육법 --since 2026-01-01
+```
 
 ### 규정 전문 조회 (개발 중)
 
@@ -255,7 +283,7 @@ HTTP는 stateless Streamable HTTP이며 MCP 경로는 POST 요청을 사용합�
 | 경로 | 범위 |
 |---|---|
 | `/`, `/guide` | 인증정보를 포함하지 않는 구성원 안내 페이지 |
-| `/mcp/rules` | 서버 프로필과 무관하게 공개 규정 16개 도구. 공용 서버에서는 인증 없이 열고 IP별 호출 제한 적용 |
+| `/mcp/rules` | 서버 프로필과 무관하게 공개 규정 17개 도구. 공용 서버에서는 인증 없이 열고 IP별 호출 제한 적용 |
 | `/mcp` | 운영자가 지정한 프로필의 도구, 기존 연결 경로. 공용 서버에서는 토큰 필요 |
 | `/health`, `/ready` | 프로세스·요청 수용 상태; 원문 조회 성공을 의미하지 않음 |
 | `/status` | 관리용 인증이 필요한 집계 운영 상태 |

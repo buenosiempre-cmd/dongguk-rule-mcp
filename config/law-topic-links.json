@@ -1,0 +1,11 @@
+{
+  "note": "규정에 인용이 적혀 있지 않지만 내용이 이어지는 법령입니다. 담당자가 확인해 status를 '확인됨'으로 바꾼 줄만 조회와 요약에 나옵니다. 확인자는 이름 대신 역할로 적습니다.",
+  "statuses": ["후보", "확인됨", "사용 안 함"],
+  "links": [
+    { "law": "사학기관 재무ㆍ회계 규칙에 대한 특례규칙", "lawArticles": ["제34조"], "rule": "재무회계규정", "ruleArticle": "제33조", "reason": "둘 다 고정자산 감가상각을 정함", "type": "내용 대응", "status": "후보", "confirmedBy": null, "confirmedAt": null, "reviewAt": null },
+    { "law": "사학기관 재무ㆍ회계 규칙에 대한 특례규칙", "lawArticles": ["제33조"], "rule": "재무회계규정", "ruleArticle": "제32조", "reason": "둘 다 투자유가증권 평가를 정함", "type": "내용 대응", "status": "후보", "confirmedBy": null, "confirmedAt": null, "reviewAt": null },
+    { "law": "소득세법 시행령", "lawArticles": ["제12조"], "rule": "여비규정", "ruleArticle": null, "reason": "실비변상적 여비의 비과세(제3호)", "type": "세무 처리", "status": "후보", "confirmedBy": null, "confirmedAt": null, "reviewAt": null },
+    { "law": "공무원 여비 규정", "lawArticles": [], "rule": "여비규정", "ruleArticle": null, "reason": "여비 금액 기준 비교용(규정에 준용 문구는 없음)", "type": "금액·한도 대응", "status": "후보", "confirmedBy": null, "confirmedAt": null, "reviewAt": null },
+    { "law": "소득세법", "lawArticles": ["제19조", "제20조", "제21조", "제127조"], "rule": null, "ruleArticle": null, "reason": "외부 강사료의 소득 구분과 원천징수. 이을 학내 조문은 아직 정하지 않음", "type": "세무 처리", "status": "후보", "confirmedBy": null, "confirmedAt": null, "reviewAt": null }
+  ]
+}

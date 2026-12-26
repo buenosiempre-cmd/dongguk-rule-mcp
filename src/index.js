@@ -120,8 +120,10 @@ const { compareUniversityTopic, formatTopicComparison, validateTopicArguments, P
 const FINANCE_CONTEXT_TOOLS=new Set(['get_finance_context','get_finance_evidence']);
 const {financeContextEnabled}=require('./tool-options.js');
 const FINANCE_TOOLS=new Set(['get_finance_context','get_finance_evidence','search_finance_handbook','review_finance_case']);
-const { queryLegalReferences, inspectLaws, legalServerState, setLegalCallCache, legalCallStats } = require('./legal-client.js');
+const { queryLegalReferences, inspectLaws, legalTools, legalServerState, setLegalCallCache, legalCallStats } = require('./legal-client.js');
 const { buildUpperLaws, formatUpperLaws, latestAnnotatedDate, CAVEAT: UPPER_LAW_CAVEAT } = require('./upper-laws.js');
+const { buildLawLinks, saveLawLinks, readLawLinks, lawLinksFor } = require('./law-links.js');
+const { findRulesByLaw, formatRulesByLaw } = require('./find-rules-by-law.js');
 const { lawLinkConfigured, lawLinkGuide, fetchCitedLaws, formatCitedLaws } = require('./law-link.js');
 const { summarizeRuleCoverage, lawTextCoverage } = require('./evidence-status.js');
 const { formatLegalEvidence } = require('./legal-format.js');
@@ -404,8 +406,20 @@ async function buildRuleIndex({onProgress}={}) {
     });
     const filename=saveCorpus(publicCacheDir(),corpus);
     const coverage=corpusCoverage(corpus);
-    return {ok:corpus.failed.length<=corpus.catalogTotal*0.05,file:filename,...coverage,reusedRules:corpus.reused,failed:corpus.failed.slice(0,20)};
+    const lawLinks=await buildLawLinkIndex(corpus);
+    return {ok:corpus.failed.length<=corpus.catalogTotal*0.05,file:filename,...coverage,reusedRules:corpus.reused,failed:corpus.failed.slice(0,20),lawLinks};
   });
+}
+// The law → rule index (find_rules_by_law) follows the corpus. Its failure never spoils the
+// corpus: the tool can read the citations again without it.
+async function buildLawLinkIndex(corpus) {
+  try{
+    const configured=lawLinkConfigured(currentProfile());
+    const index=await buildLawLinks({corpus,previous:readLawLinks(publicCacheDir()),
+      ...(configured?{tools:legalTools({totalTimeoutMs:10*60000}),inspectLaws}:{})});
+    saveLawLinks(publicCacheDir(),index);
+    return {ok:true,...index.coverage};
+  }catch(error){return {ok:false,code:/^LEGAL_/.test(error?.code||'')?error.code:'LAW_LINKS_BUILD_FAILED'};}
 }
 // Article vectors for semantic search, made from the full-text index. The model is downloaded
 // by the build command (never while answering a question) and unchanged articles keep their vectors.
@@ -628,7 +642,7 @@ async function hUpperLaws(rawLawId,{article,historyId,includeText=false,includeC
     references,title,ruleRevisedAt:resolved.revisedAt,includeText,maxLaws:maxLaws||8,lawOffset:lawOffset||0,
     // Topic candidates describe the whole rule, not one article.
     includeCandidates:includeCandidates&&!selector&&!unverifiedLawMentions.length,
-    configured,setupGuide:lawLinkGuide(currentProfile()),cached,inspectLaws:(requests,options)=>inspectLaws(requests,{...options,callBudget}),
+    configured,setupGuide:lawLinkGuide(currentProfile()),cached,inspectLaws:(requests,options)=>inspectLaws(requests,{...options,callBudget,completePending:true}),
   });
   if(unverifiedLawMentions.length) result.lookup={...result.lookup,status:!configured?'not_configured':['retrieved','not_required'].includes(result.lookup.status)?(result.laws.length?'partial':'unavailable'):result.lookup.status,code:'LAW_NAME_UNCONFIRMED'};
   // lookup.status covers the identity/existence check; a cut law body is tracked apart.
@@ -658,6 +672,35 @@ async function hUpperLaws(rawLawId,{article,historyId,includeText=false,includeC
     coverage:{scope:selector?'selected_article':'whole_rule',catalogAvailable,citationBasis:'explicit_names_only'},
     textCoverage,evidenceStatus:complete?'retrieved':'partial',incompleteReasons,returnedAt:new Date().toISOString(),
   });
+}
+
+// The other way round: rule articles that cite a national law, optionally only the
+// articles that an amendment changed.
+async function hRulesByLaw({law_name:lawName,article,amendment,include_topics:includeTopics=true,limit,offset}={}) {
+  const name=validStr(lawName);
+  if(!name) return failure('INVALID_ARGUMENT','law_name에 법령 이름을 입력하세요. 예: "고등교육법", "개인정보 보호법 시행령"');
+  if(name.length>200||/[\r\n\0]/.test(name)) return failure('INVALID_ARGUMENT','law_name은 200자 이내의 법령 이름이어야 합니다.');
+  if(typeof includeTopics!=='boolean') return failure('INVALID_ARGUMENT','include_topics는 boolean이어야 합니다.');
+  const hasArticle=article!==undefined&&article!==null&&article!=='';
+  const selector=hasArticle?normalizeArticleSelector(article):null;
+  if(hasArticle&&(!selector||/^부칙/.test(selector.canonical))) return failure('INVALID_ARGUMENT','article은 26, "제26조", "제11조의2" 형식의 법령 조문이어야 합니다.');
+  const corpus=loadCorpus(publicCacheDir());
+  if(!corpus) return failure('INDEX_UNAVAILABLE','법령에서 규정을 거꾸로 찾으려면 전문 색인이 필요합니다. 운영자가 `dongguk-rule-mcp --build-index`를 실행해야 합니다.');
+  const index=await lawLinksFor(publicCacheDir(),corpus);
+  let catalog=null;
+  try{catalog=await loadCatalog();}catch{}
+  const configured=lawLinkConfigured(currentProfile()),today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'});
+  try{
+    const data=await findRulesByLaw({lawName:name,article:selector?.canonical||null,amendment,includeTopics,limit:clampNumber(limit,20,1,50),offset:clampNumber(offset,0,0,500)},{
+      index,catalog,today,indexStale:Date.now()-Date.parse(corpus.builtAt)>INDEX_MAX_AGE_MS,
+      tools:configured?legalTools({callBudget:createLegalCallBudget(LAW_NAME_LIMITS.requestMaxCalls)}):null,
+    });
+    return success(formatRulesByLaw(data,{today}),{...data,returnedAt:new Date().toISOString(),source:{name:'동국대학교 통합규정관리시스템',url:BASE_URL,returnedAt:new Date().toISOString()}});
+  }catch(error){
+    if(!error?.forUser) throw error;
+    const guide=error.code==='LAW_LINK_NOT_CONFIGURED'?lawLinkGuide(currentProfile()):null;
+    return failure(error.code,error.message,{...(guide?{hint:guide.message}:{}),...(error.details?{details:error.details}:{})});
+  }
 }
 
 // Candidate search over the local index. Each hit is checked against the
@@ -1905,6 +1948,17 @@ const listedTools=()=>[
     }, required:['law_id']},
     outputSchema:TOOL_OUTPUT_SCHEMA,
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
+  { name:'find_rules_by_law', title:'법령에서 규정 거꾸로 찾기', description:'국가 법령(법률·시행령·시행규칙 등)이나 그 조문을 인용한 동국대 규정 조문을 찾습니다. 모든 부서의 규정이 대상입니다. 법령이 바뀌었을 때 다시 볼 규정을 찾는 용도로, amendment를 넣으면 그 개정으로 바뀐 조문을 인용한 규정만 골라 전후 문구, 조문별 시행일, 조문 이동·삭제 여부를 함께 보여 줍니다. 예: law_name="고등교육법", article="제11조의2" / law_name="사립학교법", amendment="latest". 규정에서 출발해 상위 법령을 볼 때는 get_rule_upper_laws를 쓰세요. 규정에 적힌 인용만 찾으며 별표 안의 인용은 읽지 않습니다. 결과는 다시 볼 후보이고 규정의 잘못이나 적용 여부를 판단하지 않습니다.',
+    inputSchema:{ type:'object', properties:{
+      law_name:{type:'string',minLength:1,maxLength:200,description:'법령 이름. 예: 고등교육법, 개인정보 보호법 시행령, 산업안전보건법. 널리 쓰는 약칭은 법령 서버가 연결돼 있을 때 알아듣습니다.'},
+      article:{oneOf:[{type:'number'},{type:'string'}],description:'법령 조문. 예: 제26조, 제11조의2. 생략하면 법령 전체'},
+      amendment:{type:'string',description:'latest(현행 개정) · pending(공포됐지만 시행 전인 개정) · YYYY-MM-DD(그날 이후 공포·시행된 개정) · 법령 일련번호(MST). 넣으면 바뀐 조문을 인용한 규정만 봅니다.'},
+      include_topics:{type:'boolean',default:true,description:'담당자가 확인한 주제 연결(규정에 인용이 적혀 있지 않은 관계) 포함 여부'},
+      limit:{type:'integer',minimum:1,maximum:50,default:20,description:'표시 건수'},
+      offset:{type:'integer',minimum:0,maximum:500,default:0,description:'이어서 볼 위치. 응답의 nextOffset 값을 넣습니다.'},
+    }, required:['law_name']},
+    outputSchema:TOOL_OUTPUT_SCHEMA,
+    annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
 ].filter(t=>availableTool(t.name));
 server.setRequestHandler(ListToolsRequestSchema, async ()=>({tools:listedTools()}));
 
@@ -1920,7 +1974,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
     if(typeof a.keywords==='string'&&a.keywords.length>KEYWORDS_MAX_CHARS) return serializeOutcome(name,failure('INVALID_ARGUMENT',`keywords는 ${KEYWORDS_MAX_CHARS}자 이내로 입력하세요. 핵심 명사 2~6개면 충분합니다.`));
     for(const [key,min,max] of [['limit',1,50],['offset',0,500],['top',1,10],['per_doc',1,100],['head',1,10000]]){if(a[key]!==undefined&&(!Number.isInteger(a[key])||a[key]<min||a[key]>max))return serializeOutcome(name,failure('INVALID_ARGUMENT',`${key}는 ${min}~${max} 범위 정수여야 합니다.`));}
     // "false" is a true value in JavaScript: read true/false and 1/0 as written, treat "" and null as omitted, refuse the rest.
-    for(const key of ['full_text','include_history','compare_with_current','include_law_text','include_text','include_candidates','include_appendices']){
+    for(const key of ['full_text','include_history','compare_with_current','include_law_text','include_text','include_candidates','include_appendices','include_topics']){
       if(a[key]===null){delete a[key];continue;}
       if(a[key]===undefined||typeof a[key]==='boolean') continue;
       const word=typeof a[key]==='string'||typeof a[key]==='number'?String(a[key]).trim().toLowerCase():null;
@@ -2059,6 +2113,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
       case 'check_rule_updates': r=await hCheckUpdates(a); break;
       case 'get_rule_references': r=await hReferences(a.law_id,{article:a.article,historyId:a.history_id,direction:a.direction,limit:a.limit,includeLawText:a.include_law_text}); break;
       case 'get_rule_upper_laws': r=await hUpperLaws(a.law_id,{article:a.article,historyId:a.history_id,includeText:a.include_text,includeCandidates:a.include_candidates,maxLaws:a.max_laws,lawOffset:a.law_offset}); break;
+      case 'find_rules_by_law': r=await hRulesByLaw(a); break;
       default: r=failure('UNKNOWN_TOOL', `알 수 없는 도구: ${name}`, {isError:true});
     }
     const response=serializeOutcome(name,r);
@@ -2170,4 +2225,4 @@ if (require.main === module) {
     console.error(`dongguk-rule-mcp v${VERSION} 시작됨 (${PROFILE}, stdio, Node ${process.version})`);
   })().catch(e=>{console.error('서버 시작 실패:',e.message);process.exitCode=1;});
 }
-module.exports={createServer,buildRuleIndex,buildSemanticRuleIndex,loadDonggukTopic};
+module.exports={createServer,publicCacheDir,buildRuleIndex,buildSemanticRuleIndex,loadDonggukTopic};

@@ -102,7 +102,8 @@ function signalsFor(law, { ruleRevisedAt }) {
   }
   if (id.status === 'renamed') add('LAW_RENAMED', 'review', `규정이 옛 법령명 「${id.renamedFrom}」을 인용합니다. 현행 제명은 「${id.name}」입니다. 제명이 바뀌면서 조문 번호가 달라졌을 수 있습니다.`);
   if (id.notYetEffective) add('LAW_NOT_YET_EFFECTIVE', 'check', `목록의 현행본 시행일(${id.effectiveAt})이 오늘 이후입니다.`);
-  for (const pending of id.pendingAmendments || []) add('PENDING_AMENDMENT', 'check', `${pending.kind} 시행예정: ${pending.effectiveAt} 시행(${pending.promulgatedAt} 공포).`);
+  for (const pending of id.pendingAmendments || []) add('PENDING_AMENDMENT', 'check', `${pending.kind} 시행예정: ${(pending.effectiveDates || [pending.effectiveAt]).join(', ')} 시행(${pending.promulgatedAt} 공포).`);
+  if (id.pendingIncomplete) add('PENDING_AMENDMENT_INCOMPLETE', 'unknown', '시행예정 개정이 많아 목록 일부만 받았습니다. 위에 없는 시행예정 개정이 더 있을 수 있습니다.');
   if (law.relation === 'cited' && later(id.effectiveAt, ruleRevisedAt)) add('LAW_EFFECTIVE_AFTER_RULE', 'info', `법령 현행본 시행일(${id.effectiveAt})이 규정 개정일(${ruleRevisedAt})보다 늦습니다. 규정 개정 뒤 법령이 바뀌었습니다.`);
   for (const article of law.articles) {
     if (article.versionCheck === 'unverified') add('ARTICLE_VERSION_UNVERIFIED', 'unknown',

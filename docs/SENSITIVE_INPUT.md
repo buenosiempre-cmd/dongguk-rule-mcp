@@ -1,6 +1,6 @@
 # 개인정보 입력 관문
 
-공개 16개와 재무 전용 4개(기본 비활성 컨텍스트 도구 포함), 총 20개 도구의 호출 관문입니다. 탐지 문자열을 외부 서비스로 보내지 않습니다. 정상 입력 자체는 정규화하거나 다시 쓰지 않습니다. 탐지용 사본에만 NFKC·일부 비표시/방향 제어 문자 제거·하이픈 통일을 적용합니다. 가림 위치는 원문 위치로 되돌려 치환하므로 가림 밖의 로마 숫자·전각 문자·결합 문자는 그대로 남습니다. 질문 로거의 기존 공백 정리와 길이 제한은 별도 적용됩니다.
+공개 17개와 재무 전용 4개(기본 비활성 컨텍스트 도구 포함), 총 21개 도구의 호출 관문입니다. 탐지 문자열을 외부 서비스로 보내지 않습니다. 정상 입력 자체는 정규화하거나 다시 쓰지 않습니다. 탐지용 사본에만 NFKC·일부 비표시/방향 제어 문자 제거·하이픈 통일을 적용합니다. 가림 위치는 원문 위치로 되돌려 치환하므로 가림 밖의 로마 숫자·전각 문자·결합 문자는 그대로 남습니다. 질문 로거의 기존 공백 정리와 길이 제한은 별도 적용됩니다.
 
 ## 정책과 한계
 
@@ -54,6 +54,7 @@
 | `check_rule_updates` | `law_ids`, `previous`, `since`, `limit` | 공개·재무 |
 | `get_rule_references` | `law_id`, `article`, `history_id`, `direction`, `limit`, `include_law_text` | 공개·재무 |
 | `get_rule_upper_laws` | `law_id`, `article`, `history_id`, `include_text`, `include_candidates`, `max_laws`, `law_offset` | 공개·재무 |
+| `find_rules_by_law` | `law_name`, `article`, `amendment`, `include_topics`, `limit`, `offset` | 공개·재무 |
 | `get_finance_context` | `query`, `facts`, `workflow_id` | 재무 |
 | `get_finance_evidence` | `query`, `facts`, `workflow_id` | 재무 |
 | `search_finance_handbook` | `query`, `limit` | 재무 |
