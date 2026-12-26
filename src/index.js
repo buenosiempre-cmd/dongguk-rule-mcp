@@ -176,7 +176,7 @@ const { labelsEnabled } = require('./aliases.js');
 const { semanticScores, semanticStatus, warmSemantic, sharedEmbedder, buildSemanticIndex, loadSemanticIndex, createEmbedder } = require('./semantic.js');
 const { assistMode, collectToc, buildAssist, LIMITS: ASSIST_LIMITS } = require('./query-only-assist.js');
 const { blocksOf, buildCorpus, saveCorpus, loadCorpus, corpusCoverage, corpusLacks, matchBlocks, searchCorpus } = require('./corpus.js');
-const { normalizeName, createResolver, extractReferences, summarizeExternalLaws } = require('./references.js');
+const { normalizeName, createResolver, extractReferences, extractRuleReferences, formatUnresolvedCitations, MAX_UNRESOLVED_CITATIONS, summarizeExternalLaws } = require('./references.js');
 const { createLegalCallBudget } = require('./legal-client.js');
 const { verifyLawNameMentions, formatUnverifiedLawMentions, LIMITS:LAW_NAME_LIMITS } = require('./law-name-mentions.js');
 
@@ -464,6 +464,14 @@ async function hCheckUpdates({law_ids,previous,since,limit}={}) {
   return success(formatRuleUpdates(data),data);
 }
 
+// One article is read in the context of the whole rule: 재무회계규정 제48조 uses "시행령",
+// which 제45조 defines. Only the selected article's citations are returned.
+function citingBlocks(blocks,selected,resolver) {
+  const read=extractRuleReferences(blocks,resolver,{includeUnnumberedLaws:true});
+  if(!selected) return read;
+  return read.filter(({block})=>selected.some(section=>section.canonical===block.article&&section.supplementary===block.supplementary&&(section.supplementaryHeading||null)===block.supplementaryHeading&&section.content===block.content));
+}
+
 async function hReferences(rawLawId,{article,historyId,direction='outgoing',limit,includeLawText=false}={}) {
   const lawId=toId(rawLawId);
   if(!lawId) return failure('INVALID_ARGUMENT','law_id는 양의 정수여야 합니다. search_rule 결과의 LAW_ID를 사용하세요.');
@@ -481,20 +489,21 @@ async function hReferences(rawLawId,{article,historyId,direction='outgoing',limi
   const title=catalog.find(rule=>rule.lawId===lawId)?.title||String(c.title||'').replace(/\s+/g,'');
   let references=[];
   const totals={outgoing:0,incoming:0};
+  const unresolved=[];
   const location=(rule,block)=>({lawId:rule.lawId,historyId:rule.historyId,title:rule.title,article:block.article?(block.supplementary?`부칙 ${block.article}`:block.article):null,supplementaryHeading:block.supplementaryHeading||null});
 
   if(direction!=='incoming'){
-    let blocks=blocksOf(c.markdown);
+    let selected=null;
     if(selector){
       const extracted=extractArticleSections(c.markdown,article);
       if(extracted.error) return failure(extracted.error,ambiguousArticleMessage(extracted.sections));
       if(!extracted.sections.length) return failure('NOT_FOUND',`${selector.label}를 찾을 수 없습니다. get_rule_toc로 목차를 먼저 확인해보세요.`,{details:{lawId,historyId:rid,article:selector.canonical}});
-      blocks=extracted.sections.map(section=>({article:section.canonical,supplementary:section.supplementary,supplementaryHeading:section.supplementaryHeading,content:section.content}));
+      selected=extracted.sections;
     }
     const resolver=createResolver(catalog,{lawId,title});
-    for(const block of blocks){
-      // The heading repeats the article's own number; cite only the body.
-      for(const item of extractReferences(block.content.replace(/^###.*$/m,''),resolver,{includeUnnumberedLaws:true})){
+    for(const {block,references:cited,gaps} of citingBlocks(blocksOf(c.markdown),selected,resolver)){
+      for(const item of gaps) unresolved.push({...item,sourceLocation:location({lawId,historyId:rid,title},block)});
+      for(const item of cited){
         if(item.scope==='same_rule'&&!item.article) continue;
         totals.outgoing++;
         if(references.filter(x=>x.direction==='outgoing').length<limit) references.push({direction:'outgoing',...item,sourceLocation:location({lawId,historyId:rid,title},block)});
@@ -555,16 +564,17 @@ async function hReferences(rawLawId,{article,historyId,direction='outgoing',limi
     o+=formatCitedLaws(lawTexts);
   }
   o+=formatUnverifiedLawMentions(unverifiedLawMentions);
+  o+=formatUnresolvedCitations(unresolved);
   if(omittedCount) o+=`\n표시 한도(${limit}건)를 넘은 ${omittedCount}건은 생략했습니다. article을 지정하거나 limit를 늘리세요.\n`;
-  o+='\n이름을 적은 인용과, 같은 조문 안에서 그 이름을 받는 "동법"·"같은 법"·정의된 약칭을 찾습니다. "관계 법령"처럼 이름이 없는 인용은 빠지며, 인용이 있다는 것과 해당 근거가 적용된다는 것은 다릅니다.';
+  o+='\n이름을 적은 인용과, 같은 조문 안에서 그 이름을 받는 "동법"·"같은 법", 규정 안에서 정의한 뒤에 쓴 약칭을 찾습니다. "관계 법령"처럼 이름이 없는 인용은 빠지며, 인용이 있다는 것과 해당 근거가 적용된다는 것은 다릅니다.';
   return success(o,{
     source:{lawId,historyId:rid,revisedAt:resolved.revisedAt||'',title,article:selector?.canonical||null,sourceUrl:`${FULLVIEW_URL}?SEQ=${lawId}&SEQ_HISTORY=${rid}`},
     legalCallBudget:{maxCalls:callBudget.maxCalls,upstreamCalls:callBudget.used,nameVerificationMaxCalls:LAW_NAME_LIMITS.maxCalls},
-    direction,references,externalLaws,...(unverifiedLawMentions.length?{unverifiedLawMentions}:{}),...(lawTexts?{lawTexts}:{}),
+    direction,references,externalLaws,...(unverifiedLawMentions.length?{unverifiedLawMentions}:{}),...(unresolved.length?{unresolvedCitations:unresolved.slice(0,MAX_UNRESOLVED_CITATIONS),unresolvedCount:unresolved.length}:{}),...(lawTexts?{lawTexts}:{}),
     counts:{...totals,shown},
-    coverage:{outgoing:direction==='incoming'?null:{scope:selector?'selected_article':'whole_rule',complete:true},incoming:direction==='outgoing'?null:incoming,catalogAvailable},
+    coverage:{outgoing:direction==='incoming'?null:{scope:selector?'selected_article':'whole_rule',complete:!unresolved.length},incoming:direction==='outgoing'?null:incoming,catalogAvailable},
     truncated:omittedCount>0,omittedCount,
-    evidenceStatus:(direction==='outgoing'||(incoming.scanned&&incoming.complete&&!incoming.stale))&&catalogAvailable&&!omittedCount&&!unverifiedLawMentions.length&&(!lawTexts||['retrieved','not_required'].includes(lawTexts.status))?'retrieved':'partial',
+    evidenceStatus:(direction==='outgoing'||(incoming.scanned&&incoming.complete&&!incoming.stale))&&catalogAvailable&&!omittedCount&&!unverifiedLawMentions.length&&!unresolved.length&&(!lawTexts||['retrieved','not_required'].includes(lawTexts.status))?'retrieved':'partial',
     returnedAt:new Date().toISOString(),
   });
 }
@@ -587,22 +597,26 @@ async function hUpperLaws(rawLawId,{article,historyId,includeText=false,includeC
   let catalog=[],catalogAvailable=true;
   try{catalog=await loadCatalog();}catch{catalogAvailable=false;}
   const title=catalog.find(rule=>rule.lawId===lawId)?.title||String(c.title||'').replace(/\s+/g,'');
-  let blocks=blocksOf(c.markdown);
+  let selected=null;
   if(selector){
     const extracted=extractArticleSections(c.markdown,article);
     if(extracted.error) return failure(extracted.error,ambiguousArticleMessage(extracted.sections));
     if(!extracted.sections.length) return failure('NOT_FOUND',`${selector.label}를 찾을 수 없습니다. get_rule_toc로 목차를 먼저 확인해보세요.`,{details:{lawId,historyId:rid,article:selector.canonical}});
-    blocks=extracted.sections.map(section=>({article:section.canonical,supplementary:section.supplementary,supplementaryHeading:section.supplementaryHeading,content:section.content}));
+    selected=extracted.sections;
   }
-  blocks=blocks.map((block,index)=>({...block,id:`rule-block-${index}`}));
   const source={lawId,historyId:rid,revisedAt:resolved.revisedAt||'',title,article:selector?.canonical||null,sourceUrl:`${FULLVIEW_URL}?SEQ=${lawId}&SEQ_HISTORY=${rid}`};
   const resolver=createResolver(catalog,{lawId,title});
   let references=[];
-  for(const block of blocks){
+  const blocks=[],unresolved=[];
+  for(const {block:read,references:cited,gaps} of citingBlocks(blocksOf(c.markdown),selected,resolver)){
+    const block={...read,id:`rule-block-${blocks.length}`};
+    blocks.push(block);
     const ruleArticleAnnotatedAt=latestAnnotatedDate(block.content);
-    for(const item of extractReferences(block.content.replace(/^###.*$/m,''),resolver,{includeUnnumberedLaws:true})){
+    const sourceLocation={blockId:block.id,article:block.article?(block.supplementary?`부칙 ${block.article}`:block.article):null};
+    for(const item of gaps) unresolved.push({...item,sourceLocation});
+    for(const item of cited){
       if(item.scope!=='external_law'&&!item.externalCandidate&&!item.nameVerificationRequired) continue;
-      references.push({...item,ruleArticleAnnotatedAt,sourceLocation:{blockId:block.id,article:block.article?(block.supplementary?`부칙 ${block.article}`:block.article):null}});
+      references.push({...item,ruleArticleAnnotatedAt,sourceLocation});
     }
   }
   const configured=lawLinkConfigured(currentProfile());
@@ -622,6 +636,7 @@ async function hUpperLaws(rawLawId,{article,historyId,includeText=false,includeC
   result.comparison=require('./upper-law-comparison').buildComparison(result,{blocks,source,includeText});
   const incompleteReasons=[...new Set([
     ...(unverifiedLawMentions.length?['LAW_NAME_UNCONFIRMED']:[]),
+    ...(unresolved.length?['CITATION_UNRESOLVED']:[]),
     ...(['retrieved','not_required'].includes(result.lookup.status)?[]:['LAW_LOOKUP_INCOMPLETE']),
     ...(result.omitted.length?['LAW_LIMIT']:[]),...(catalogAvailable?[]:['CATALOG_UNAVAILABLE']),
     ...(textCoverage.truncatedArticles.length?['LAW_TEXT_TRUNCATED']:[]),
@@ -629,8 +644,9 @@ async function hUpperLaws(rawLawId,{article,historyId,includeText=false,includeC
     ...result.comparison.incompleteReasons,
   ])];
   const complete=!incompleteReasons.length;
-  let text=formatUpperLaws(result,{title,selectorLabel:selector?.label,unverifiedLawMentions});
+  let text=formatUpperLaws(result,{title,selectorLabel:selector?.label,unverifiedLawMentions,unresolvedCount:unresolved.length});
   text+=formatUnverifiedLawMentions(unverifiedLawMentions);
+  text+=formatUnresolvedCitations(unresolved);
   text+=`\n\n근거 상태: ${complete?'retrieved':'partial'}${incompleteReasons.length?` (${incompleteReasons.join(', ')})`:''}`;
   if(textCoverage.missingArticles.length) text+=`\n\n본문을 가져오지 못한 법령 조문이 있습니다(${textCoverage.missingArticles.map(x=>`${x.lawName} ${x.article}: ${x.reason}`).join(', ')}). 본문을 확인한 것이 아니므로 한국법령 MCP나 국가법령정보센터에서 직접 확인하세요.`;
   if(textCoverage.truncatedArticles.length) text+=`\n\n법령 본문 일부가 ${textCoverage.maxTextChars}자에서 잘렸습니다(${textCoverage.truncatedArticles.map(x=>`${x.lawName} ${x.article}`).join(', ')}). 전문은 한국법령 MCP의 get_law_text나 국가법령정보센터에서 확인하세요.`;
@@ -638,7 +654,7 @@ async function hUpperLaws(rawLawId,{article,historyId,includeText=false,includeC
   return success(text,{
     source,
     legalCallBudget:{maxCalls:callBudget.maxCalls,upstreamCalls:callBudget.used,nameVerificationMaxCalls:LAW_NAME_LIMITS.maxCalls},
-    ...result,...(unverifiedLawMentions.length?{unverifiedLawMentions}:{}),caveat:UPPER_LAW_CAVEAT,applicability:'requires_review',
+    ...result,...(unverifiedLawMentions.length?{unverifiedLawMentions}:{}),...(unresolved.length?{unresolvedCitations:unresolved.slice(0,MAX_UNRESOLVED_CITATIONS),unresolvedCount:unresolved.length}:{}),caveat:UPPER_LAW_CAVEAT,applicability:'requires_review',
     coverage:{scope:selector?'selected_article':'whole_rule',catalogAvailable,citationBasis:'explicit_names_only'},
     textCoverage,evidenceStatus:complete?'retrieved':'partial',incompleteReasons,returnedAt:new Date().toISOString(),
   });
