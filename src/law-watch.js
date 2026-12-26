@@ -7,6 +7,8 @@ const { normalizeName } = require('./references.js');
 
 const WATCH_VERSION = 1;
 const REMIND_DAYS = 30;
+// The law database can list an amendment some days after its promulgation.
+const LISTING_LAG_DAYS = 14;
 const BULK_SIZE = 15;
 const iso = value => { const m = /(\d{4})\D?(\d{2})\D?(\d{2})/.exec(String(value || '')); return m ? `${m[1]}-${m[2]}-${m[3]}` : null; };
 const ARTICLE = /제\d+조(?:의\d+)?/;
@@ -41,6 +43,7 @@ function parseBulk(text, queries = []) {
 // Before/after text by article. The provider prints 40 articles and only names the rest.
 function parseComparison(text) {
   if (!/^신구법 대조/m.test(text)) throw unread('LEGAL_FORMAT_CHANGED');
+  if (/^\[(?:UNCONFIRMED|UPSTREAM_NO_DATA)\]/m.test(text)) throw unread('LEGAL_COMPARISON_UNCONFIRMED');
   const head = label => new RegExp(`^${label}:\\s*(.+)$`, 'm').exec(text)?.[1].trim() || null;
   const articles = [];
   for (const m of text.matchAll(/^---\r?\n(제\d+조(?:의\d+)?)\r?\n---\r?\n([\s\S]*?)(?=^---\r?\n제\d+조(?:의\d+)?\r?\n---|^\.\.\. 외 |^전체 \d+개 조문 중|(?![\s\S]))/gm)) {
@@ -56,7 +59,9 @@ function parseComparison(text) {
   const unchanged = /^\[NOT_FOUND\] 이 개정에서 (제\d+조(?:의\d+)?)\s*는 바뀌지 않았습니다/m.exec(text)?.[1] || null;
   return {
     lawName: head('법령명'), kind: head('개정구분'), previousPromulgatedAt: iso(head('구법 공포일')), promulgatedAt: iso(head('신법 공포일')),
-    articles, omitted, total, unchanged, available: !/^\[NOT_FOUND\] 개정 이력이 없거나/m.test(text),
+    articles, omitted, total, unchanged, 
+    // An answer that prints no article says nothing about what changed.
+    available: Boolean(total || unchanged),
   };
 }
 
@@ -66,7 +71,7 @@ function parseUnit(raw) {
   if (!m) return null;
   return {
     raw: raw.trim(), article: m[1], paragraph: m[2] ? Number(m[2]) : null, item: m[3] ? m[3] + (m[4] ? `의${m[4]}` : '') : null, sub: m[5] || null,
-    proviso: /단서/.test(m[6]), rest: m[6].trim(), whole: !m[2] && !m[3] && !m[5] && !m[6].trim(),
+    leaf: /^(\d+)\)/.exec(m[6])?.[1] || null, proviso: /단서/.test(m[6]), rest: m[6].trim(), whole: !m[2] && !m[3] && !m[5] && !m[6].trim(),
   };
 }
 function parseLawInfo(text) {
@@ -145,44 +150,54 @@ async function loadAmendment(tools, { mst, lawId, lawName, wanted = () => true, 
     } catch (error) { infoCode = error.code || 'LEGAL_LOOKUP_FAILED'; }
   }
   // An older version can carry an earlier name; only the same law id proves it is this law.
-  if (info && lawId ? info.lawId !== lawId : otherName) throw unread('LAW_MISMATCH');
+  if (info && lawId ? info.lawId !== lawId : otherName) throw unread(info || !lawId ? 'LAW_MISMATCH' : infoCode);
   return { ...comparison, mst: String(mst), info, infoCode, unreadArticles };
 }
 
 // --- what is new since the stored record ---
-// state.laws[lawId] = { name, mst, seen: { mst: [effective dates] }, reminded: { "mst|date": day } }
-const emptyState = () => ({ version: WATCH_VERSION, updatedAt: null, laws: {} });
+// state.laws[lawId] = { name, mst, seen: { mst: [effective dates] }, reminded: { "mst|date": day }, checkedAt }
+// state.waiting[lawId] = day: a law not read since that day (or a --since not finished).
+const emptyState = () => ({ version: WATCH_VERSION, updatedAt: null, laws: {}, waiting: {} });
 const addDays = (day, days) => { const date = new Date(`${day}T00:00:00Z`); date.setUTCDate(date.getUTCDate() + days); return date.toISOString().slice(0, 10); };
+const earliest = (...days) => days.filter(Boolean).sort()[0] || null;
 
 /**
  * Amendments to report for `laws` ([{ lawId, name }]). The first look at a law lists
- * what is promulgated but not yet in force (status "baseline"), plus what took effect
- * or was promulgated since `since` when given. Later looks list what was not seen
- * ("new"), and an amendment again once a date comes within 30 days ("reminder").
+ * what is promulgated but not yet in force (status "baseline", `pendingOnly`). Later
+ * looks list what was not seen ("new"), and an amendment again once a date comes within
+ * 30 days ("reminder"). `since` lists everything promulgated or in force since that day,
+ * seen or not. A law without a record in a later run, because it could not be read or was
+ * not cited before, is read from the day it was left unread or from the previous run.
  * Returns the record to store per law; nothing is written here.
  */
 async function findAmendments({ laws, state = emptyState(), tools, today, since = null }) {
   const { found, failed } = await currentVersions(laws.map(law => law.name), tools);
   const amendments = [], next = {}, unconfirmed = [];
   for (const law of laws) {
-    const current = found.get(law.name), stored = state.laws[law.lawId] || null;
+    const current = found.get(law.name), stored = state.laws[law.lawId] || null, waiting = state.waiting?.[law.lawId] || null;
     if (!current || current.lawId !== law.lawId) { unconfirmed.push({ ...law, code: current ? 'LAW_MISMATCH' : failed.get(law.name) || 'LEGAL_LOOKUP_FAILED' }); continue; }
     const listed = new Map();
-    const list = (version, status) => { if (!listed.has(version.mst)) listed.set(version.mst, { ...version, status }); };
+    const list = (version, status, extra = {}) => { if (!listed.has(version.mst)) listed.set(version.mst, { ...version, status, ...extra }); };
+    const from = earliest(since, waiting) || (stored ? null : state.updatedAt);
     try {
       const moved = stored && stored.mst !== current.mst;
-      if (moved || (!stored && since)) {
+      if (moved || from) {
         const { versions } = await history(law.name, tools);
         if (!versions.some(version => version.mst === current.mst)) throw unread('HISTORY_INCOMPLETE');
+        const fresh = stored || state.updatedAt ? 'new' : 'baseline';
+        if (from) for (const version of versions) {
+          if (version.promulgatedAt >= from || version.effectiveDates.some(date => date >= from)) list(version, stored?.seen[version.mst] ? 'baseline' : fresh);
+        }
         if (moved) {
-          const last = versions.find(version => version.mst === stored.mst);
-          if (!last) throw unread('HISTORY_INCOMPLETE');
-          // Everything between the stored version and today, not only the newest.
-          for (const version of versions) if (!stored.seen[version.mst] && version.promulgatedAt >= last.promulgatedAt && version.mst !== stored.mst) list(version, 'new');
-        } else for (const version of versions) if (version.promulgatedAt >= since || version.effectiveDates.some(date => date >= since)) list(version, 'baseline');
+          // The current version can also move back to an older amendment whose second date
+          // came, so the last check decides what is new, not the stored version.
+          if (!versions.some(version => version.promulgatedAt <= stored.checkedAt)) throw unread('HISTORY_INCOMPLETE');
+          const lagged = addDays(stored.checkedAt, -LISTING_LAG_DAYS);
+          for (const version of versions) if (!stored.seen[version.mst] && (version.promulgatedAt >= lagged || version.effectiveDates[0] > stored.checkedAt)) list(version, 'new');
+        }
       }
     } catch (error) { unconfirmed.push({ ...law, code: error.code || 'LEGAL_LOOKUP_FAILED' }); continue; }
-    for (const pending of current.pending) if (!stored?.seen[pending.mst]) list(pending, stored ? 'new' : 'baseline');
+    for (const pending of current.pending) if (!stored?.seen[pending.mst]) list(pending, stored ? 'new' : 'baseline', stored ? {} : { pendingOnly: true });
     const limit = addDays(today, REMIND_DAYS), reminded = { ...(stored?.reminded || {}) };
     const near = version => version.effectiveDates.filter(date => date > today && date <= limit);
     for (const pending of current.pending) {
@@ -199,4 +214,4 @@ async function findAmendments({ laws, state = emptyState(), tools, today, since 
   return { amendments, next, unconfirmed };
 }
 
-module.exports = { WATCH_VERSION, REMIND_DAYS, parseBulk, parseComparison, parseLawInfo, parseHistory, parseUnit, currentVersions, history, loadAmendment, findAmendments, emptyState };
+module.exports = { WATCH_VERSION, REMIND_DAYS, parseBulk, parseComparison, parseLawInfo, parseHistory, parseUnit, currentVersions, history, loadAmendment, findAmendments, emptyState, earliest };

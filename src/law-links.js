@@ -14,6 +14,8 @@ const LINKS_FILE = `law-links-v${LINKS_VERSION}.json`;
 const BULK_SIZE = 15;
 const NAME_TTL_MS = { resolved: 30 * 86400000, unresolved: 7 * 86400000 };
 const MAX_NAME_INSPECTIONS = 120;
+// A law server that keeps failing is left alone; the names wait for the next build.
+const MAX_FAILURES = 3;
 
 // --- how the rule uses the cited law (link nature) ---
 const DATE_LIKE = /(?:19|20)\d{2}\s*[년.]\s*(?:\d{1,2}\s*[월.]\s*)?(?:\d{1,2}\s*[일.]?)?/g;
@@ -47,6 +49,8 @@ function collectCitations(corpus) {
       unread += gaps.length;
       for (const item of references) {
         if (item.scope !== 'external_law' && !item.externalCandidate && !item.nameVerificationRequired) continue;
+        // "제5조부터 제9조까지" is one citation; the entry for its last article adds nothing.
+        if (item.articleRange && item.articleRange.from !== item.article) continue;
         const { line, excerpt } = excerptAt(body, item.position);
         const paragraphs = item.paragraphs || (item.paragraph ? [item.paragraph] : []);
         citations.push({
@@ -56,7 +60,7 @@ function collectCitations(corpus) {
           // Written as a law with an article number, or only a name that may not be a law.
           mentionOnly: Boolean(item.nameVerificationRequired || item.externalCandidate),
           lawArticle: item.article || null, lawParagraphs: paragraphs.map(numberOf),
-          ...(item.articleRange && item.articleRange.from === item.article ? { lawArticleRange: item.articleRange } : {}),
+          ...(item.articleRange ? { lawArticleRange: item.articleRange } : {}),
           rule: { lawId: rule.lawId, historyId: rule.historyId, title: rule.title, code: rule.code || '', revisedAt: rule.revisedAt || '' },
           ruleArticle: block.article ? `${block.supplementary ? '부칙 ' : ''}${block.article}` : null,
           ruleParagraph: paragraphAt(body, item.position),
@@ -81,15 +85,17 @@ async function resolveNames(citations, { tools, inspectLaws, previous = {}, now 
     const kept = previous[key];
     const age = kept ? now - Date.parse(kept.checkedAt) : Infinity;
     if (kept && kept.status !== 'unchecked' && age < NAME_TTL_MS[kept.status]) { names[key] = kept; continue; }
-    names[key] = { name: item.name, status: 'unchecked' };
+    // A confirmed id stands until the server says otherwise; no answer does not undo it.
+    names[key] = kept?.status === 'resolved' ? kept : { name: item.name, status: 'unchecked' };
     pending.push([key, item]);
   }
   const checkedAt = new Date(now).toISOString();
-  const done = (key, law, extra = {}) => { names[key] = { name: names[key].name, status: 'resolved', lawId: law.lawId, officialName: law.name, checkedAt, ...extra }; };
+  const answered = new Set();
+  const done = (key, law, extra = {}) => { answered.add(key); names[key] = { name: names[key].name, status: 'resolved', lawId: law.lawId, officialName: law.name, checkedAt, ...extra }; };
   let failures = 0;
   if (tools) {
     const queries = [...new Set(pending.map(([, item]) => item.name))];
-    for (let i = 0; i < queries.length; i += BULK_SIZE) {
+    for (let i = 0; i < queries.length && failures < MAX_FAILURES; i += BULK_SIZE) {
       const batch = queries.slice(i, i + BULK_SIZE);
       try {
         const found = parseBulk(await tools('search_law_bulk', { queries: batch }), batch);
@@ -101,9 +107,10 @@ async function resolveNames(citations, { tools, inspectLaws, previous = {}, now 
       onProgress?.({ step: 'names', done: Math.min(i + BULK_SIZE, queries.length), total: queries.length });
     }
   }
-  if (inspectLaws) {
-    const left = pending.filter(([key]) => names[key].status !== 'resolved').slice(0, MAX_NAME_INSPECTIONS);
-    for (let i = 0; i < left.length; i += 8) {
+  if (inspectLaws && failures < MAX_FAILURES) {
+    const before = failures;
+    const left = pending.filter(([key]) => !answered.has(key)).slice(0, MAX_NAME_INSPECTIONS);
+    for (let i = 0; i < left.length && failures - before < MAX_FAILURES; i += 8) {
       const batch = left.slice(i, i + 8);
       let laws = [];
       try {
@@ -127,7 +134,7 @@ async function resolveNames(citations, { tools, inspectLaws, previous = {}, now 
 async function buildLawLinks({ corpus, previous, tools, inspectLaws, now = Date.now(), onProgress } = {}) {
   const { citations, unread } = collectCitations(corpus);
   const { names, failures } = await resolveNames(citations, { tools, inspectLaws, previous: previous?.names, now, onProgress });
-  const links = [], unresolved = [];
+  const links = [], unresolved = [], limit = now - NAME_TTL_MS.resolved;
   for (const { name, nameCandidate, nameExtended, mentionOnly, ...item } of citations) {
     const known = names[nameKey({ name, nameCandidate, nameExtended })];
     if (known.status === 'resolved') links.push({ law: { lawId: known.lawId, name: known.officialName, ...(normalizeName(name) !== normalizeName(known.officialName) ? { citedAs: name } : {}) }, ...item });
@@ -139,6 +146,7 @@ async function buildLawLinks({ corpus, previous, tools, inspectLaws, now = Date.
       rules: corpus.rules.length, totalRules: corpus.catalogTotal, failedRules: corpus.failed.map(rule => rule.lawId ?? rule),
       appendixText: false, links: links.length, unresolved: unresolved.length, unread,
       nameLookupFailures: failures, namesChecked: Boolean(tools || inspectLaws),
+      namesToRecheck: Object.values(names).filter(item => item.status === 'unchecked' || (item.status === 'resolved' && Date.parse(item.checkedAt) <= limit)).length,
     },
     names, links, unresolved,
   };

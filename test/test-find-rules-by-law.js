@@ -195,7 +195,7 @@ async function main() {
     assert.deepEqual([lost.matches[0].change, lost.matches[0].priority, lost.amendments[0].unreadArticles], ['unread', 'high', ['제65조']]);
     // Watch: a failed law keeps its old record and is found on the next run.
     const only = { index, today: TODAY, laws: [DECREE] };
-    const base = await checkLawUpdates({ ...only, tools: server({ listed: { ...LISTED, [DECREE]: ['002652', '285893', '2026-06-03', []] } }) });
+    const base = await checkLawUpdates({ ...only, today: '2026-07-01', tools: server({ listed: { ...LISTED, [DECREE]: ['002652', '285893', '2026-06-03', []] } }) });
     assert.equal(base.report.amendments.length, 0);
     const failed = await checkLawUpdates({ ...only, state: base.state, tools: server({ override: tool => { if (tool === 'compare_old_new') throw new Error('x'); } }) });
     assert.deepEqual(failed.report.unconfirmed.map(law => law.name), [DECREE]);
@@ -307,6 +307,104 @@ async function main() {
     for (const args of [{ law_name: ' ' }, { law_name: '민법', article: '부칙 제1조' }, { law_name: '민법', amendment: '어제' }, { law_name: '민법', include_topics: 'maybe' }]) assert.equal((await call(args)).error.code, 'INVALID_ARGUMENT', JSON.stringify(args));
     assert.equal(networkCalls, 0);
     await client.close();
+  });
+  // --- cases from the independent review ---
+  const own = (mst, promulgatedAt, effectiveAt, article, title) => ({
+    compare: `신구법 대조:\n\n법령명: 가상법\n개정구분: 일부개정\n구법 공포일: 20200101\n신법 공포일: ${promulgatedAt.replace(/-/g, '')}\n\n---\n신구법 대조\n---\n\n\n---\n${article}\n---\n\n[개정 전]\n${article}(${title}) 3일 이내에 신고한다.\n\n[개정 후]\n${article}(${title}) 5일 이내에 신고한다.\n`,
+    info: `법령 기본정보: 가상법 (법률, 법령ID 009999, MST ${mst})\n공포: ${promulgatedAt} 제1호 (일부개정) · 시행: ${effectiveAt}\n`,
+  });
+  const ownRule = (extra = {}) => ({ lawId: 7, historyId: 70, title: '가상규정', code: '', revisedAt: '2020.01.01', blocks: [{ article: '제3조', supplementary: false, supplementaryHeading: null, content: '### 제3조(신고)\n신고는 「가상법」 제5조에 따른다.' }], ...extra });
+  const ownLaws = {
+    1100: own('1100', '2020-01-01', '2020-01-01', '제9조', '갑'), 1200: own('1200', '2026-12-20', '2027-01-05', '제5조', '신고'),
+  };
+  const historyRow = ([mst, promulgatedAt, effectiveAt]) => `시행: ${effectiveAt.replace(/-/g, '.')} | 일부개정\n   공포: ${promulgatedAt.replace(/-/g, '.')} (제1호)\n   MST: ${mst}\n`;
+  const ownServer = ({ current, pending = [], versions = [], fail = () => false }) => async (tool, params) => {
+    if (fail(tool, params)) throw Object.assign(new Error('x'), { code: 'LEGAL_TIMEOUT' });
+    if (tool === 'search_law_bulk') return bulk(params.queries, { 가상법: ['009999', ...current, pending] });
+    if (tool === 'search_historical_law') return `가상법 연혁 (법령ID 009999)\n\n${versions.map(historyRow).join('\n')}`;
+    return ownLaws[params.mst][tool === 'compare_old_new' ? 'compare' : 'info'];
+  };
+  const ownIndex = await buildLawLinks({ corpus: corpusOf([ownRule()]), tools: ownServer({ current: ['1100', '2020-01-01'] }) });
+  const VERSIONS = [['1200', '2026-12-20', '2027-01-05'], ['1100', '2020-01-01', '2020-01-01']];
+  const later = ownServer({ current: ['1200', '2027-01-05'], versions: VERSIONS });
+
+  await check('첫 점검에서 못 본 법령은 그날부터의 개정을 다음 점검에서 찾음', async () => {
+    const down = await checkLawUpdates({ index: ownIndex, today: '2026-12-01', tools: ownServer({ current: ['1100', '2020-01-01'], fail: () => true }) });
+    assert.deepEqual(down.state.waiting, { '009999': '2026-12-01' });
+    assert.match(formatLawUpdates(down.report), /확인한 범위에서는 다시 볼 규정이 없습니다. 다만 법령 1개는/);
+    const found = await checkLawUpdates({ index: ownIndex, today: '2027-01-10', state: down.state, tools: later });
+    assert.deepEqual([found.report.amendments.map(entry => [entry.mst, entry.status]), found.report.counts.ruleArticles, found.state.waiting], [[['1200', 'new']], 1, {}]);
+    // Not cited at the first run, cited now: read from the previous run on.
+    const late = await checkLawUpdates({ index: ownIndex, today: '2027-01-10', state: { ...down.state, waiting: {}, updatedAt: '2026-12-01' }, tools: later });
+    assert.deepEqual(late.report.amendments.map(entry => entry.mst), ['1200']);
+  });
+  await check('--since는 기록이 있어도 적용되고, 끝내지 못하면 다음 점검에서 이어 봄', async () => {
+    const first = await checkLawUpdates({ index: ownIndex, today: '2027-01-10', tools: later });
+    assert.equal(first.report.amendments.length, 0);
+    const since = await checkLawUpdates({ index: ownIndex, today: '2027-01-10', since: '2026-12-01', state: first.state, tools: later });
+    assert.deepEqual(since.report.amendments.map(entry => entry.mst), ['1200']);
+    const broken = await checkLawUpdates({ index: ownIndex, today: '2027-01-10', since: '2026-12-01', state: first.state, tools: ownServer({ current: ['1200', '2027-01-05'], versions: VERSIONS, fail: tool => tool === 'compare_old_new' }) });
+    assert.match(formatLawUpdates(broken.report), /다만 법령 1개는/);
+    const resumed = await checkLawUpdates({ index: ownIndex, today: '2027-01-17', state: broken.state, tools: later });
+    assert.equal(resumed.report.counts.ruleArticles, 1);
+  });
+  await check('첫 점검 전에 시행된 개정은, 현행 표시가 옛 개정으로 되돌아가도 새 개정이 아님', async () => {
+    ownLaws[1150] = own('1150', '2026-03-10', '2026-09-11', '제9조', '갑'); ownLaws[1160] = own('1160', '2026-05-19', '2026-06-03', '제5조', '신고');
+    const versions = [['1200', '2026-12-20', '2027-01-05'], ['1160', '2026-05-19', '2026-06-03'], ['1150', '2026-03-10', '2026-09-11'], ['1100', '2020-01-01', '2020-01-01']];
+    const first = await checkLawUpdates({ index: ownIndex, today: '2026-10-01', tools: ownServer({ current: ['1150', '2026-09-11'], versions }) });
+    const second = await checkLawUpdates({ index: ownIndex, today: '2027-01-10', state: first.state, tools: ownServer({ current: ['1200', '2027-01-05'], versions }) });
+    assert.deepEqual(second.report.amendments.map(entry => entry.mst), ['1200']);
+  });
+  await check('법령 서버가 답하지 않은 재색인은 이미 확인한 법령 번호를 지우지 않음', async () => {
+    const old = { ...ownIndex, names: Object.fromEntries(Object.entries(ownIndex.names).map(([key, item]) => [key, { ...item, checkedAt: '2026-01-01T00:00:00.000Z' }])) };
+    for (const tools of [undefined, async () => { throw new Error('x'); }]) {
+      const again = await buildLawLinks({ corpus: corpusOf([ownRule()]), previous: old, tools });
+      assert.deepEqual([again.links.length, again.coverage.namesToRecheck], [1, 1]);
+    }
+  });
+  await check('조문이 하나도 없는 대조 답은 "바뀐 조문 없음"으로 보지 않음', async () => {
+    const head = ownLaws[1200].compare.split('---')[0];
+    assert.equal(watch.parseComparison(head).available, false);
+    assert.throws(() => watch.parseComparison(`${head}\n[UNCONFIRMED] 자료를 끝까지 보지 못했습니다.`));
+    ownLaws[1300] = { compare: head, info: ownLaws[1200].info.replace('1200', '1300') };
+    const result = await ask(ownIndex, { lawName: '가상법', amendment: '1300' }, later);
+    assert.deepEqual([result.amendments[0].status, result.coverage.amendmentsComplete], ['no_comparison', false]);
+  });
+  await check('조문·호·목마다 다른 시행일은 빠짐없이 적음', () => {
+    const before = '제12조(비과세)\n① 다음과 같다.\n3. 다음 소득\n머. 식사\n1) 월 10만원\n2) 월 20만원', after = before.replace('10만원', '15만원').replace('20만원', '25만원');
+    const item = impact.compareArticle({ article: '제12조', before, after });
+    const unit = (raw, date) => ({ ...watch.parseUnit(raw), date });
+    const dates = units => impact.effectiveOf(item, { effectiveAt: '2027-01-01', units }).map(row => row.date);
+    assert.deepEqual(dates([unit('제12조제1항제3호머목1)', '2028-01-01')]), ['2027-01-01', '2028-01-01']);
+    assert.deepEqual(dates([unit('제12조', '2027-06-01'), unit('제12조제1항제3호머목2)', '2028-01-01')]), ['2027-06-01', '2028-01-01']);
+    assert.deepEqual(dates([unit('제12조제1항제3호머목', '2028-01-01')]), ['2028-01-01']);
+  });
+  await check('시행 전 개정을 물으면 이미 시행된 부분은 빼고 그 수를 알림', async () => {
+    const rules = [...RULES, ownRule({ title: '가상 학칙', blocks: [{ article: '제3조', supplementary: false, supplementaryHeading: null, content: '### 제3조(평가)\n「고등교육법」 제11조의3에 따른다.' }] })];
+    const wider = await buildLawLinks({ corpus: corpusOf(rules), tools: server() });
+    const pending = await ask(wider, { lawName: '고등교육법', amendment: 'pending' });
+    assert.deepEqual([pending.counts.matches, pending.amendments.find(entry => entry.mst === '283883').alreadyInForce], [1, 1]);
+    assert.equal((await ask(wider, { lawName: '고등교육법', amendment: '283883' })).counts.matches, 2);
+  });
+  await check('개정 공포 뒤 고친 규정은 이미 반영됐는지 먼저 확인하라고 알림', async () => {
+    const revised = await buildLawLinks({ corpus: corpusOf([ownRule({ revisedAt: '2027.01.03' })]), tools: later });
+    const result = await ask(revised, { lawName: '가상법', amendment: '1200' }, later);
+    assert.equal(result.matches[0].revisedAfter, '2027-01-03');
+    assert.match(formatRulesByLaw(result, { today: TODAY }), /이미 반영됐는지 먼저 확인/);
+  });
+  await check('다른 법령의 개정 번호는 조문 인용이 없어도 거절하고, 범위 인용은 한 번만 셈', async () => {
+    const bare = await buildLawLinks({ corpus: corpusOf([ownRule({ blocks: [{ article: '제3조', supplementary: false, supplementaryHeading: null, content: '### 제3조(신고)\n「고등교육법」을 따른다.' }] })]), tools: server() });
+    await assert.rejects(ask(bare, { lawName: '고등교육법', amendment: '292829' }), { code: 'INVALID_ARGUMENT' });
+    const ranged = await buildLawLinks({ corpus: corpusOf([ownRule({ blocks: [{ article: '제3조', supplementary: false, supplementaryHeading: null, content: '### 제3조(신고)\n「가상법」 제5조부터 제9조까지에 따른다.' }] })]) });
+    for (const article of ['제5조', '제7조', '제9조']) assert.equal((await ask(ranged, { lawName: '가상법', article }, null)).counts.matches, 1);
+  });
+  await check('담당자가 확인한 주제 연결의 법령은 인용한 규정이 없어도 점검함', async () => {
+    const topics = [{ law: '가상법', lawArticles: ['제5조'], rule: '여비규정', ruleArticle: null, reason: '비과세', type: '세무', status: '확인됨', confirmedBy: '담당', confirmedAt: '2026-01-05' }];
+    const none = await buildLawLinks({ corpus: corpusOf([]) }), catalog = [{ lawId: 184, historyId: 1, title: '여비규정' }];
+    const seen = await checkLawUpdates({ index: none, topics, catalog, today: '2027-01-10', since: '2026-12-01', tools: later });
+    assert.equal(seen.report.counts.ruleArticles, 1);
+    const lost = await checkLawUpdates({ index: none, topics, catalog, today: '2027-01-10', tools: async () => { throw new Error('x'); } });
+    assert.deepEqual(lost.report.unconfirmed.map(law => law.name), ['가상법']);
   });
   await check('점검 스크립트: 법령 연결이 없으면 알리고 멈춤, 게시 기능 없음', () => {
     const run = args => spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'law-updates.js'), ...args], { encoding: 'utf8', env: { ...process.env, XDG_CACHE_HOME: root } });

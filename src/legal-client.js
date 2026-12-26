@@ -655,7 +655,7 @@ async function inspectLaws(requests,{client:injectedClient,timeoutMs=15000,total
     const allowed=Math.min(timeoutMs,left);
     return bounded(signal=>client.callTool({name,arguments:args},undefined,{timeout:allowed,signal}),allowed);
   },{cache:cache!==undefined?cache:injectedClient?null:defaultCallCache,callBudget,deadline:()=>deadline,...(sleep?{sleep}:{})});
-  let articleBudget=maxArticles;
+  let articleBudget=maxArticles;const cutListings=[];
   for(const law of laws){
     if(law.identity.status==='not_checked') continue;
     const name=typeof law.request?.name==='string'?law.request.name.trim():'';
@@ -701,13 +701,7 @@ async function inspectLaws(requests,{client:injectedClient,timeoutMs=15000,total
         ...(renamed?{renamedFrom:renamed.from}:{}),...(corrected?{matchedFromText:corrected}:{}),
         ...(current.effectiveAt&&current.effectiveAt>todayCompact?{notYetEffective:true}:{}),
         pendingAmendments:pendingAmendments(text,current.name,todayInKorea(now))};
-      if(completePending&&PENDING_CUT.test(text)){
-        try{
-          const listed=require('./law-watch.js').parseBulk(textOf(await call('execute_tool',{tool_name:'search_law_bulk',params:{queries:[current.name]}})),[current.name]).byQuery.get(current.name);
-          if(!listed||listed.lawId!==current.lawId) throw failure('LEGAL_LISTING_UNVERIFIED');
-          law.identity.pendingAmendments=listed.pending.map(x=>pendingEntry(x.kind,x.promulgatedAt,x.effectiveDates,todayInKorea(now)));
-        }catch{law.identity.pendingIncomplete=true;}
-      }
+      if(completePending&&PENDING_CUT.test(text)) cutListings.push(law);
     }catch(error){law.identity={status:'unavailable',code:codeOf(error)};continue;}
     for(const article of law.articles){
       const selector=articleSelector(article.article);
@@ -747,6 +741,17 @@ async function inspectLaws(requests,{client:injectedClient,timeoutMs=15000,total
         Object.assign(article,{status:facts.deleted?'deleted':'found',title:facts.title,amendedDates:facts.amendedDates,lastAmendedAt:facts.amendedDates.at(-1)||null,
           text:content.text,truncated:content.truncated});
       }catch(error){Object.assign(article,{status:'unavailable',code:codeOf(error)});}
+    }
+  }
+  // Last, in one call, so that it never takes time or calls from a law or an article.
+  if(cutListings.length){
+    let listed=null;
+    const names=cutListings.map(law=>law.identity.name);
+    try{listed=require('./law-watch.js').parseBulk(textOf(await call('execute_tool',{tool_name:'search_law_bulk',params:{queries:names}})),names).byQuery;}catch{ /* marked below */ }
+    for(const {identity} of cutListings){
+      const row=listed?.get(identity.name);
+      if(row&&row.lawId===identity.lawId) identity.pendingAmendments=row.pending.map(x=>pendingEntry(x.kind,x.promulgatedAt,x.effectiveDates,todayInKorea(now)));
+      else identity.pendingIncomplete=true;
     }
   }
   return finish();

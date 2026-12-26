@@ -2210,7 +2210,10 @@ if (require.main === module) {
     }
     if(ARGV.includes('--build-index')){
       let last=0;
-      const result=await buildRuleIndex({onProgress:p=>{if(p.done-last>=50||p.done===p.total){last=p.done;console.error(`색인 ${p.done}/${p.total} (재사용 ${p.reused}, 실패 ${p.failed})`);}}});
+      let result;
+      // A local (stdio) law server would keep the process alive after the build.
+      try{result=await buildRuleIndex({onProgress:p=>{if(p.done-last>=50||p.done===p.total){last=p.done;console.error(`색인 ${p.done}/${p.total} (재사용 ${p.reused}, 실패 ${p.failed})`);}}});}
+      finally{await require('./legal-client.js').closeLegalClient();}
       console.log(JSON.stringify(result,null,2));
       if(!result.ok)process.exitCode=1;return;
     }

@@ -5,8 +5,8 @@
 const { normalizeName } = require('./references.js');
 const { listedLaws, renameNotice } = require('./legal-client.js');
 const { linksOf, citesArticle, citedLaws, articleOrder, EFFECT_LABEL } = require('./law-links.js');
-const { currentVersions, history, loadAmendment } = require('./law-watch.js');
-const { matchAmendment, countArticles, countRules, CHANGE_LABEL, PRIORITY_LABEL } = require('./law-impact.js');
+const { currentVersions, history, loadAmendment, parseLawInfo } = require('./law-watch.js');
+const { matchAmendment, stillComing, countArticles, countRules, CHANGE_LABEL, PRIORITY_LABEL } = require('./law-impact.js');
 const { confirmedTopics, topicLinks } = require('./law-topics.js');
 
 const MAX_AMENDMENTS = 6;
@@ -92,11 +92,22 @@ async function findRulesByLaw({ lawName, article = null, amendment, includeTopic
     for (const version of versions.slice(0, MAX_AMENDMENTS)) {
       const entry = { mst: version.mst, kind: version.kind || null, promulgatedAt: version.promulgatedAt || null, effectiveDates: [...(version.effectiveDates || [])].sort(), status: 'read' };
       amendments.push(entry);
-      if (!cited.length) { entry.status = 'no_cited_article'; continue; }
+      const wrongLaw = () => problem('INVALID_ARGUMENT', `법령 일련번호 ${version.mst}은(는) 「${law.name}」의 것이 아닙니다.`);
+      if (!cited.length) {
+        entry.status = 'no_cited_article';
+        // Nothing to compare, but a number of another law must not pass as this law's.
+        if (asked.type === 'mst') {
+          let info = null;
+          try { info = parseLawInfo(await tools('get_law_info', { mst: version.mst })); } catch (error) { Object.assign(entry, { status: 'unread', code: error.code || 'LEGAL_LOOKUP_FAILED' }); }
+          if (info && info.lawId !== law.lawId) throw wrongLaw();
+          if (info) Object.assign(entry, { kind: info.kind, promulgatedAt: info.promulgatedAt, effectiveDates: [...new Set([info.effectiveAt, ...info.units.map(unit => unit.date)])].sort() });
+        }
+        continue;
+      }
       let read;
       try { read = await loadAmendment(tools, { mst: version.mst, lawId: law.lawId, lawName: law.name, wanted: x => cited.some(link => citesArticle(link, x)), needInfo: () => true }); }
       catch (error) {
-        if (error.code === 'LAW_MISMATCH') throw problem('INVALID_ARGUMENT', `법령 일련번호 ${version.mst}은(는) 「${law.name}」의 것이 아니거나 확인할 수 없습니다.`);
+        if (error.code === 'LAW_MISMATCH') throw wrongLaw();
         Object.assign(entry, { status: 'unread', code: error.code || 'LEGAL_LOOKUP_FAILED' });
         continue;
       }
@@ -107,8 +118,11 @@ async function findRulesByLaw({ lawName, article = null, amendment, includeTopic
         effectiveDates: [...new Set(dates.length ? dates : entry.effectiveDates)].sort(), changedArticles: read.total,
         ...(read.info ? {} : { effectiveUnconfirmed: true }), ...(read.unreadArticles.length ? { unreadArticles: read.unreadArticles } : {}),
       });
-      const found = matchAmendment(cited, read).map(match => ({ ...match, amendment: entry.mst }));
+      const all = matchAmendment(cited, read).map(match => ({ ...match, amendment: entry.mst }));
+      // "Still to come" leaves out the parts of the same amendment that are already in force.
+      const found = asked.type === 'pending' ? all.filter(match => stillComing(match, today)) : all;
       entry.matches = found.length;
+      if (found.length < all.length) entry.alreadyInForce = all.length - found.length;
       matches.push(...found);
     }
   } else {
@@ -158,7 +172,7 @@ function formatRulesByLaw(result, { today }) {
     if (!amendments.length) out += '\n조건에 맞는 개정이 없습니다.\n';
     for (const entry of amendments) {
       const state = { unread: '개정 내용을 받지 못함(개정 없음이 아님)', no_comparison: '신구 대조 자료가 없어 원문 확인 필요', no_cited_article: '조문 번호로 인용한 규정이 없음' }[entry.status];
-      out += `- 개정: ${[entry.promulgatedAt ? `${entry.promulgatedAt} 공포` : '', entry.kind, `MST ${entry.mst}`].filter(Boolean).join(' · ')}${entry.effectiveDates.length ? ` · 시행 ${entry.effectiveDates.join(', ')}` : ''} — ${state || `바뀐 조문 ${entry.changedArticles}개 중 인용 ${entry.matches}건`}${entry.unreadArticles ? `, 전후 문구를 못 받은 조문: ${entry.unreadArticles.join(', ')}` : ''}${entry.effectiveUnconfirmed ? ', 조문별 시행일 확인 못 함' : ''}\n`;
+      out += `- 개정: ${[entry.promulgatedAt ? `${entry.promulgatedAt} 공포` : '', entry.kind, `MST ${entry.mst}`].filter(Boolean).join(' · ')}${entry.effectiveDates.length ? ` · 시행 ${entry.effectiveDates.join(', ')}` : ''} — ${state || `바뀐 조문 ${entry.changedArticles}개 중 인용 ${entry.matches}건`}${entry.unreadArticles ? `, 전후 문구를 못 받은 조문: ${entry.unreadArticles.join(', ')}` : ''}${entry.effectiveUnconfirmed ? ', 조문별 시행일 확인 못 함' : ''}${entry.alreadyInForce ? `, 이미 시행된 부분을 인용한 ${entry.alreadyInForce}건은 뺌(amendment=${entry.mst}로 모두 볼 수 있음)` : ''}\n`;
     }
     if (result.omittedAmendments) out += `- 그 밖의 개정 ${result.omittedAmendments}건은 조회하지 않았습니다. 날짜를 좁히거나 MST로 하나씩 조회하세요.\n`;
   }
@@ -174,6 +188,7 @@ function formatRulesByLaw(result, { today }) {
         out += `- ${CHANGE_LABEL[match.change]} · 우선순위 ${PRIORITY_LABEL[match.priority]} · ${EFFECT_LABEL[match.effect]}${match.sameParagraph === false ? ' · **같은 조, 다른 항**' : ''} · ${basisText(match)}\n`;
         out += `- 시행: ${match.effective.map(row => dateText(row, today)).join(' / ')}\n`;
         if (match.checkPoint) out += `- 확인할 점: ${match.checkPoint}\n`;
+        if (match.revisedAfter) out += `- 이 규정은 개정 공포 뒤 ${match.revisedAfter}에 고쳐졌습니다. 이미 반영됐는지 먼저 확인하세요.\n`;
         out += `- 규정: ${cell(match.excerpt)}\n`;
         if (match.before) out += `- 개정 전: ${cell(match.before)}\n`;
         if (match.after) out += `- 개정 후: ${cell(match.after)}\n`;
@@ -181,7 +196,7 @@ function formatRulesByLaw(result, { today }) {
       }
       if (naming.length) out += `### 참고: 부처 이름만 바뀐 조문\n${naming.map(match => `${where(match)} ← ${at(match.lawArticle, match.lawParagraphs)}`).join(', ')}\n\n`;
     } else {
-      out += `| 규정 조문 | 인용한 법령 조문 | 성격 | 근거 | 원문 |\n|---|---|---|---|---|\n${matches.map(match => `| ${cell(where(match))} (LAW_ID ${match.rule.lawId}) | ${at(match.lawArticle, match.lawParagraphs)}${match.citedRange || match.lawArticleRange ? '(범위 인용)' : ''} | ${EFFECT_LABEL[match.effect]} | ${basisText(match)} | ${cell(match.excerpt)} |`).join('\n')}\n`;
+      out += `| 규정 조문 | 인용한 법령 조문 | 성격 | 근거 | 원문 |\n|---|---|---|---|---|\n${matches.map(match => `| ${cell(where(match))} (LAW_ID ${match.rule.lawId}) | ${match.lawArticleRange ? `${match.lawArticleRange.from}부터 ${match.lawArticleRange.to}까지` : at(match.lawArticle, match.lawParagraphs)} | ${EFFECT_LABEL[match.effect]} | ${basisText(match)} | ${cell(match.excerpt)} |`).join('\n')}\n`;
     }
   }
   if (result.nextOffset !== null) out += `\n다음: offset=${result.nextOffset}\n`;

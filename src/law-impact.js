@@ -129,6 +129,7 @@ function unitHolds(unit, pair) {
   if (unit.paragraph && unit.paragraph !== line.paragraph) return false;
   if (unit.item && unit.item !== line.item) return false;
   if (unit.sub && unit.sub !== line.sub) return false;
+  if (unit.leaf && unit.leaf !== line.leaf) return false;
   if (/각 호 외의 부분/.test(unit.rest) && line.item) return false;
   if (unit.proviso) {
     if (!pair.before || !pair.after) return false;
@@ -150,16 +151,25 @@ function effectiveOf(item, info) {
     return [{ unit: `${item.movedTo}(으)로 옮김`, date: moved }, ...(own && own.date !== moved ? [{ unit: `새 ${item.article}`, date: own.date }] : [])];
   }
   const units = info.units.filter(unit => inUnit(unit, item.article));
-  const whole = units.find(unit => unit.whole);
-  if (whole) return [{ unit: null, date: whole.date }];
-  const rows = units.map(unit => ({ unit: unit.raw.replace(unit.article || '', '').trim() || null, date: unit.date }));
-  if (!units.length) return [{ unit: null, date: info.effectiveAt }];
+  // The article's own date, or the amendment's; dated parts of it come beside.
+  const base = units.find(unit => unit.whole)?.date || info.effectiveAt;
+  const parts = units.filter(unit => !unit.whole && unit.date !== base);
+  const rows = parts.map(unit => ({ unit: unit.raw.replace(unit.article || '', '').trim() || null, date: unit.date }));
+  if (!parts.length) return [{ unit: null, date: base }];
   // The base date holds for the rest, unless every change sits in a dated unit.
-  const all = item.pairs?.length && item.pairs.every(pair => units.some(unit => !unit.unclear && unitHolds(unit, pair)));
-  return all ? rows : [{ unit: '그 밖의 개정 부분', date: info.effectiveAt }, ...rows];
+  const all = item.pairs?.length && item.pairs.every(pair => parts.some(unit => !unit.unclear && unitHolds(unit, pair)));
+  return all ? rows : [{ unit: '그 밖의 개정 부분', date: base }, ...rows];
 }
 
 const clip = (text, max = 400) => (text.length > max ? `${text.slice(0, max)}…` : text);
+// Some part of this match still waits for its date (or its date is not known).
+const stillComing = (match, today) => match.effective.some(row => !row.date || row.date > today);
+// The rule itself was revised after the promulgation: it may already follow the new text.
+function revisedAfter(rule, promulgatedAt) {
+  const m = /(\d{4})\D(\d{1,2})\D(\d{1,2})/.exec(rule.revisedAt || '');
+  const day = m && `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  return day && promulgatedAt && day >= promulgatedAt ? day : null;
+}
 // Changed lines only, the cited 항 first.
 function snippets(item, cited) {
   const at = pair => (pair.after || pair.before).paragraph;
@@ -217,7 +227,7 @@ function matchAmendment(links, amendment) {
         effective: effectiveOf(item, amendment.info),
         excerpt: link.excerpt, ...snippets(item, cited), basis: link.basis, ...(link.topic ? { topic: link.topic } : {}), effect: link.effect,
         change: item.change, ...(item.movedTo ? { movedTo: item.movedTo } : {}), priority: PRIORITY[item.change],
-        checkPoint: checkPoint(item, cited),
+        checkPoint: checkPoint(item, cited), ...(revisedAfter(link.rule, amendment.promulgatedAt) ? { revisedAfter: revisedAfter(link.rule, amendment.promulgatedAt) } : {}),
       });
     }
   }
@@ -229,4 +239,4 @@ function matchAmendment(links, amendment) {
 const countArticles = matches => new Set(matches.map(match => `${match.rule.lawId}|${match.ruleArticle}`)).size;
 const countRules = matches => new Set(matches.map(match => match.rule.lawId)).size;
 
-module.exports = { CHANGE_LABEL, PRIORITY_LABEL, EFFECT_LABEL, compareArticle, markMoves, onlyNames, effectiveOf, matchAmendment, countArticles, countRules };
+module.exports = { CHANGE_LABEL, PRIORITY_LABEL, EFFECT_LABEL, compareArticle, markMoves, onlyNames, effectiveOf, matchAmendment, stillComing, countArticles, countRules };
