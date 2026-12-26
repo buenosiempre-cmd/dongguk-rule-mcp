@@ -141,6 +141,9 @@ async function main() {
       const result = read([text]);
       assert.deepEqual([laws(result), gaps(result).length], [[], 1], text);
     }
+    // WISE캠퍼스 LMO 규정 제2조, 기록물관리에 관한 규정 제2조, 산학협력단 정관 제4조.
+    const defined = read(['「가나법」(이하 "법"이라 한다)', '“유전자변형생물체”란 법 제2조', '"전문요원"(이하 "전문요원"이라 한다)이란 법 제41조', '대학과 법 제37조, 국문학과 법 제38조']);
+    assert.deepEqual([laws(defined).slice(1), gaps(defined).length], [['2|가나법|제2조|', '3|가나법|제41조|', '4|가나법|제37조|'], 1]);
     const nouns = read(['「가나법」(이하 "법"이라 한다)', '도로 법 제5조, 평가 법 제7조. 총장이 법 제8조']);
     assert.deepEqual([laws(nouns).slice(1), gaps(nouns).length], [['2|가나법|제8조|'], 2]);
   });

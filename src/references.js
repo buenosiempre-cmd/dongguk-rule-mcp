@@ -38,12 +38,12 @@ const LAW_LIST = /(?:법|법률|시행령|시행규칙)\s*(?:및|또는|과|와|
 const LEFTOVER = /(?<![가-힣A-Za-z0-9])((?:동|같은|이|본)?(?:법률|법)(?:\s?시행령|\s?시행규칙)?|영|시행령|시행규칙)["”'’」』]?\s*(제\s*\d+\s*조(?:\s*의\s*\d+)?)/g;
 // A short name is linked only after one of these. Anything else ("학칙 시행규칙",
 // "근로 기준 법") may be another name, and a wrong link is worse than a reported gap.
-const LINKING_WORD = /(?:은|는|이|가|을|를|에|서|에게|로|까지|부터|와|과|도|만|및|또는|혹은|또한|다만|경우|때|따라|따른|의한|인한|의해|위해|하여|하고|하며|하되|거나|면)$/;
+const LINKING_WORD = /(?:["”’)]란|이란|은|는|이|가|을|를|에|서|에게|로|까지|부터|와|과|도|만|및|또는|혹은|또한|다만|경우|때|따라|따른|의한|인한|의해|위해|하여|하고|하며|하되|거나|면)$/;
 // School rules are also called 시행규칙·규칙, and nouns such as 평가, 제도, 근로, 학과
 // end like a particle ("교원업적평가 시행규칙"). Only endings no noun shares count there.
 const SCHOOL_RULE_WORD = /(?:규칙|규정|세칙|지침|기준)$/;
 const PLAIN_LINKING_WORD = /(?:은|는|을|를|에|에서|에게|까지|부터|및|또는|혹은|또한|다만|경우|때|따라|따른|의한|인한|의해|위해|하여|하고|하며|하되|거나)$/;
-const NOUN_ENDING = /(?:평가|국가|인가|허가|휴가|단가|원가|도로|근로|진로|경로|제도|한도|연도|년도|용도|지도|정도|학과|교과|결과|성과|효과|문서|부서|도서|순서|질서)$/;
+const NOUN_ENDING = /(?:평가|국가|인가|허가|휴가|단가|원가|도로|근로|진로|경로|제도|한도|연도|년도|용도|지도|정도|(?<!대)학과|교과|결과|성과|효과|문서|부서|도서|순서|질서)$/;
 const LINKING_MARK = /[.,:;()[\]·ㆍ\-①-⑳>※○●•*]$/;
 const POINTING_WORD = /^(?:이|그|본|해당|같은|동|다른|관계|관련)$/;
 const ANY_ARTICLE = /제\s*(\d+)\s*조(?:\s*의\s*(\d+))?/g;
