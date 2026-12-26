@@ -51,8 +51,9 @@ function placedEditions(members, place) {
     : members.some(member => agreement.get(member) === 0) ? members.filter(member => agreement.get(member) === 0) : members;
   return selected.map(member => ({
     ...member,
-    // true: written for the asked place. false: written for another. null: no place asked, or a university-wide rule.
-    scopeMatch: !place.specified || agreement.get(member) === 0 ? null : agreement.get(member) > 0,
+    // true: written for the asked place. false: written for another, or for one the question
+    // leaves out. null: no place asked, or a university-wide rule.
+    scopeMatch: agreement.get(member) === 0 ? null : agreement.get(member) > 0,
     scopeAmbiguous: place.ambiguous || selected.length > 1,
     editions: members.filter(other => other !== member).map(other => ({ lawId: other.lawId, title: other.title, edition: other.edition, topArticle: other.topArticle })),
   }));

@@ -292,20 +292,29 @@ function grepArticleSections(markdown, query) {
   return listArticleBlocks(markdown).filter(block => tokens.every(token => block.content.includes(token)));
 }
 
-// Articles containing the most query words; used when no article has them all.
+function articleHeading(content) {
+  return /^(?:#{1,6}[ \t]*)?(?:\*\*)?제[ \t]*\d+[ \t]*조(?:[ \t]*의[ \t]*\d+)?[ \t]*[(（]([^)）\n]+)[)）]/.exec(content)?.[1] || null;
+}
+
+// Fallback when no article has all the query words. Among equal coverage,
+// prefer an article whose heading names more of those words.
 function rankArticlesByTokens(markdown, tokens) {
-  const words = (tokens || []).filter(Boolean);
+  const words = [...new Set((tokens || []).filter(Boolean))];
   if (!words.length) return [];
   const scored = listArticleBlocks(markdown).map(block => ({
     block, matched: words.filter(token => block.content.includes(token)),
   }));
   const best = Math.max(0, ...scored.map(item => item.matched.length));
   if (!best) return [];
-  return scored.filter(item => item.matched.length === best).map(item => ({ ...item.block, matchedTerms: item.matched }));
+  return scored.filter(item => item.matched.length === best)
+    .map(item => ({ ...item, headingMatches: item.matched.filter(word => articleHeading(item.block.heading)?.includes(word)).length }))
+    .sort((a, b) => b.headingMatches - a.headingMatches)
+    .map(item => ({ ...item.block, matchedTerms: item.matched }));
 }
 
 module.exports = {
   CONTENT_PARSER_VERSION,
+  articleHeading,
   rankArticlesByTokens,
   parseSearch,
   parseContent,

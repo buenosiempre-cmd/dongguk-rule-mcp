@@ -362,15 +362,21 @@ async function main() {
   const byId = found => new Map(found.hits.map(hit => [hit.lawId, hit]));
   check('의미 점수가 없으면 점수·순위·필드가 이전과 같음', words.semantic === false && words.hits.every(hit => hit.score === hit.wordScore && hit.semanticArticle === null && hit.semanticRuleRank === null)
     && JSON.stringify(searchCorpus(loaded, question, { top: 3, perDoc: 3, semantic: new Map() }).hits) === JSON.stringify(words.hits));
-  check('낱말 점수는 그대로 두고 뜻이 가장 가까운 규정의 점수만 올림(가장 가까운 규정 2배, 순위에 따라 감소)', merged.semantic === true
+  const lifted = id => byId(merged).get(id).score / byId(merged).get(id).wordScore;
+  // The purpose article (제1조, 0.99) says what rule 1 is about, so it counts for the rule.
+  check('낱말 점수는 그대로 두고 뜻이 가까운 규정의 점수만 올림(가장 가까운 규정 2배, 유사도 거리만큼 감소)', merged.semantic === true
     && [1, 2, 3].every(id => byId(merged).get(id).wordScore === byId(words).get(id).score)
-    && Math.abs(byId(merged).get(2).score / byId(merged).get(2).wordScore - 2) < 1e-9
-    && Math.abs(byId(merged).get(1).score / byId(merged).get(1).wordScore - 1.9) < 1e-9
-    && Math.abs(byId(merged).get(3).score / byId(merged).get(3).wordScore - 1.8) < 1e-9);
-  check('목적·정의 조문은 뜻이 가까워도 대표 조문으로 삼지 않음', byId(merged).get(1).semanticArticle === '제9조' && byId(merged).get(1).semanticRuleRank === 2);
-  check('규정 안 조문 순서는 낱말 순위 그대로, 뜻이 가까운 조문은 따로 알림', [1, 2, 3].every(id =>
-    byId(merged).get(id).articles.map(item => item.article).join() === byId(words).get(id).articles.map(item => item.article).join())
-    && byId(merged).get(2).semanticArticle === '제8조' && byId(merged).get(2).articles[0].article === '제4조');
+    && Math.abs(lifted(1) - 2) < 1e-9 && Math.abs(lifted(2) - (1 + (0.9 - 0.2) / (0.99 - 0.2))) < 1e-9 && Math.abs(lifted(3) - 1) < 1e-9);
+  check('목적 조문은 뜻이 가까워도 대표 조문으로 삼지 않음', byId(merged).get(1).semanticArticle === '제9조' && byId(merged).get(1).semanticRuleRank === 1
+    && !byId(merged).get(1).articles.some(item => item.article === '제1조' && item.share > 0.5));
+  check('규정 안 조문 순서는 낱말과 뜻을 같은 비중으로 합침: 한쪽만 고른 조문끼리는 비기고 낱말 쪽이 앞', byId(words).get(2).articles.map(item => item.article).join() === '제4조'
+    && byId(merged).get(2).articles.map(item => `${item.article}:${item.share}`).join() === '제4조:1,제8조:1' && byId(merged).get(2).semanticArticle === '제8조');
+  const together = searchCorpus(loaded, question, { top: 3, perDoc: 6, semantic: new Map([[block(1, '제13조'), 0.9], [block(1, '제14조'), 0.5], [block(1, '제9조'), 0.6], [block(1, '제5조'), 0.4]]) }).hits.find(hit => hit.lawId === 1);
+  check('낱말과 뜻이 함께 고른 조문은 나머지를 뚜렷이 앞섬', together.articles[0].article === '제13조' && together.articles.slice(1).every(item => item.share < 0.65));
+  check('합친 순서의 첫 조문을 1로 한 비율을 함께 알리고, 뜻이 없으면 비율도 없음', [1, 2, 3].every(id => {
+    const shares = byId(merged).get(id).articles.map(item => item.share);
+    return shares[0] === 1 && shares.every((share, i) => !i || share <= shares[i - 1]) && byId(words).get(id).articles.every(item => !('share' in item));
+  }));
   const far = new Map(Array.from({ length: 12 }, (_, i) => [{ article: `제${i}조`, content: `제${i}조(가짜) 본문`, supplementary: false }, 1 - i * 0.01]));
   const crowded = { ...loaded, rules: [...Array.from({ length: 12 }, (_, i) => ({ lawId: 100 + i, historyId: 1, title: `다른 규정 ${i}`, code: '', revisedAt: '', blocks: [[...far.keys()][i]] })), ...loaded.rules] };
   const outside = searchCorpus(crowded, question, { top: 3, perDoc: 3, semantic: new Map([...far, [block(2, '제8조'), 0.1]]) });
