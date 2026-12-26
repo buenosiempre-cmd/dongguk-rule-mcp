@@ -7,7 +7,7 @@ const QUOTED = /[「『]([^」』\n]{2,60})[」』]/g;
 const NOT_A_RULE = /^(?:별표|별지|서식|별첨|붙임|부록)/;
 const ARTICLE_AFTER = /^\s*(?:\([^)\n]{0,60}\)\s*)?(?:에서\s*|의\s*)?(?=제\s*\d+\s*조)/;
 // One cited article: 제N조(의M)(제K항)(제L호). 항 is kept; 호·목 are consumed only.
-const ARTICLE_ITEM = /^제\s*(\d+)\s*조(?:\s*의\s*(\d+))?(?:\s*제\s*(\d+)\s*항)?(?:\s*제\s*\d+\s*호(?:\s*[가-하]목)?)?/;
+const ARTICLE_ITEM = /^제\s*(\d+)\s*조(?:\s*의\s*(\d+))?(?:\s*(?:제\s*)?(\d+)\s*항)?(?:\s*제\s*\d+\s*호(?:\s*[가-하]목)?)?/;
 // "제29조, 제31조 및 제32조의2" lists belong to the law named before them.
 const ARTICLE_SEPARATOR = /^\s*(?:까지)?\s*(?:,|ㆍ|·|및|또는|내지|부터|와|과)\s*(?=제\s*\d+\s*조)/;
 // "제1항부터 제3항까지 및 제7항", "제1호·제6호 또는 제10호": the rest of one article's detail.
@@ -17,6 +17,12 @@ const ARTICLE_RANGE = /^\s*(?:부터|내지)\s*(?=제\s*\d+\s*조)/;
 const LISTED_TITLE = /^\s*\([^()\n]{1,40}\)(?=\s*(?:까지)?\s*(?:,|ㆍ|·|및|또는|내지|부터|와|과)\s*제\s*\d+\s*조)/;
 const MAX_PARAGRAPH_SPAN = 30;
 const UNQUOTED_LAW = /([가-힣A-Za-z0-9·ㆍ]{0,30}(?:법률|법))((?:\s?시행령|\s?시행규칙)?)\s*(?=(?:\(\s*이하[^)\n]{1,60}\)\s*)?제\s*\d+\s*조)/g;
+// "지방공무원 임용령 제33조", "…에 관한 규정 제25조": national decrees not named …법·시행령.
+// A school rule or an ordinary word can look the same, so these always need confirmation.
+const UNQUOTED_DECREE = /([가-힣A-Za-z0-9·ㆍ]{1,30}령|규정|규칙)[ \t]*(?=제\s*\d+\s*조)/g;
+const NOT_A_DECREE = /(?:^영|시행령|법령|명령|훈령|발령|사령|수령|연령|요령|강령|본령|점령|전령|구령|대령|소령|중령|통령|영령|유령|부령)$/;
+// "학생군사교육실시령(대통령령 제20740호)": the promulgation number marks a national law.
+const PROMULGATED = /([가-힣A-Za-z0-9·ㆍ]{1,30})[ \t]*\([ \t]*(?:법률|대통령령|총리령|[가-힣]{2,10}부령)[ \t]*제[ \t]*\d+[ \t]*호[^)\n]{0,40}\)/g;
 const ANAPHORA = /(?:동\s?법|같은\s?법)((?:\s?시행령|\s?시행규칙)?)\s*(?=제\s*\d+\s*조)/g;
 // [1] "이 조에서" limits the short name to its own article. [2] the short name.
 const ABBREVIATION = /^\s*\(\s*이하\s*(이\s*조\s*에서(?:는)?\s*)?["“”'‘’]\s*([^"“”'‘’\n]{1,20}?)\s*["“”'‘’]\s*(?:이)?라(?:고)?\s*(?:한다|함|칭한다|칭함)\.?\s*\)/;
@@ -168,15 +174,15 @@ function extendLawName(source, start, base, acrossAnd = false) {
   // Nothing precedes on this line, or the base is glued to the previous character.
   if (!words.length || !/[ \t]$/.test(source.slice(0, start))) return { name: base, start };
   const previous = words[words.length - 1];
-  const bare = base === '법률' || base === '법';
+  const bare = base === '법률' || base === '법' || base === '규정' || base === '규칙';
   const wide = bare || /(?:관한|위한|대한)$/.test(previous);
-  if (!wide && !GENERIC_LAW_TAIL.test(base)) return { name: base, start };
+  if (!wide && !GENERIC_LAW_TAIL.test(base) && !/령$/.test(base)) return { name: base, start };
   const taken = [];
   for (let i = words.length - 1; i >= 0 && taken.length < (wide ? MAX_NAME_WORDS : 1); i--) {
     // Only a conjunction inside a bounded '…에 관한 법률' candidate may be
     // crossed. Ordinary sentence conjunctions remain boundaries, as do another
     // law's name on the left. The widened candidate still needs official matching.
-    const internalAnd = acrossAnd && words[i] === '및' && base === '법률' &&
+    const internalAnd = acrossAnd && words[i] === '및' && /^(?:법률|규정|규칙)$/.test(base) &&
       taken.some(word => /^(?:관한|위한|대한)$/.test(word)) && taken.length + 1 < MAX_NAME_WORDS &&
       i > 0 && NAME_WORD.test(words[i - 1]) && !NAME_BOUNDARY.test(words[i - 1]) && !LAW_SUFFIX.test(words[i - 1]);
     if (!NAME_WORD.test(words[i]) || (NAME_BOUNDARY.test(words[i]) && !internalAnd)) break;
@@ -426,6 +432,32 @@ function readReferences(text, resolver, { includeUnnumberedLaws = false, inherit
       const wider = extendLawName(source,match.index,match[1],true);
       const nameCandidate = wider.name && wider.name !== extended.name && !overlaps(wider.start,end) ? wider.name + suffix : null;
       push(extended.start,end,name,[],false,{scope:'unresolved',target:{name},resolutionStatus:'law_name_needs_review',nameVerificationRequired:true,nameExtended:true,...(resolved.resolutionStatus==='ambiguous_title'?{nameVerificationBlocked:'AMBIGUOUS_RULE_TITLE'}:{}),...(nameCandidate?{nameCandidate}:{})});
+    }
+  }
+
+  const pushDecree = (at, base, end, articles) => {
+    if (overlaps(at, end)) return;
+    const extended = extendLawName(source, at, base);
+    if (!extended.name || overlaps(extended.start, end)) return;
+    // A current school rule keeps its own reading below.
+    if (resolver.titleEndingAt(source.slice(Math.max(0, at - 80), at + base.length))) return;
+    const wider = extendLawName(source, at, base, true);
+    const nameCandidate = wider.name && wider.name !== extended.name && !overlaps(wider.start, end) ? wider.name : null;
+    push(extended.start, end, extended.name, articles, false, { scope: 'unresolved', target: { name: extended.name }, resolutionStatus: 'law_name_needs_review', nameVerificationRequired: true, nameExtended: true, ...(nameCandidate ? { nameCandidate } : {}) });
+  };
+  if (includeUnnumberedLaws) {
+    PROMULGATED.lastIndex = 0;
+    while ((match = PROMULGATED.exec(source)) !== null) {
+      const after = match.index + match[0].length;
+      const { articles, end } = articlesAfter(after);
+      pushDecree(match.index, match[1], articles.length ? end : after, articles);
+    }
+    UNQUOTED_DECREE.lastIndex = 0;
+    while ((match = UNQUOTED_DECREE.exec(source)) !== null) {
+      const plain = /^(?:규정|규칙)$/.test(match[1]);
+      if (plain ? !/(?:관한|위한|대한)[ \t]+$/.test(source.slice(Math.max(0, match.index - 6), match.index)) : NOT_A_DECREE.test(match[1])) continue;
+      const { articles, end } = articlesAfter(match.index + match[0].length);
+      if (articles.length) pushDecree(match.index, match[1], end, articles);
     }
   }
 

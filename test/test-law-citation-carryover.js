@@ -206,6 +206,15 @@ async function main() {
     assert.equal(networkCalls, 0);
   } finally { await client.close(); await server.close(); }
 
+  // 정관시행세칙 제21조, 직제규정 제40조, WISE캠퍼스 장비심의위원회 규정 제2조 (current public rules).
+  await check('낫표 없는 임용령·"…에 관한 규정"·공포번호를 붙인 이름은 확인이 필요한 법령으로 읽음', () => {
+    const catalog = [{ lawId: 1, title: '교직원 임용령', historyId: 1 }, { lawId: 2, title: '학생 상벌에 관한 규정', historyId: 2 }];
+    const named = text => read([text], catalog)[0].references.filter(x => x.nameVerificationRequired).map(x => [x.name, x.nameCandidate, x.article, x.paragraph].filter(Boolean).join('|'));
+    assert.deepEqual(named('최저승진소요연한은 지방공무원 임용령 제33조 규정에서 정한바에 따른다.'), ['지방공무원 임용령|제33조']);
+    assert.deepEqual(named('병역법 제57조 제2항 및 학생군사교육실시령(대통령령 제20740호)에 따라'), ['학생군사교육실시령']);
+    assert.deepEqual(named('  3. 국가연구개발사업의 관리 등에 관한 규정 제25조 9항'), ['국가연구개발사업의 관리 등에 관한 규정|제25조|제9항']);
+    for (const text of ['교직원 임용령 제3조', '학생 상벌에 관한 규정 제5조', '이 규정 제5조', '본 규칙 제2조', '동 요령 제3조', '행동강령 제5조', '취업규칙 제50조']) assert.deepEqual(named(text), [], text);
+  });
   await check('인용 비율 측정: 구분, 부칙 분리, 이름 확인, 덮어쓰기 거부', async () => {
     const block = (no, content, supplementary = false) => ({ article: no, supplementary, supplementaryHeading: supplementary ? '## 부칙' : null, content: no ? `### ${no}(제목)\n${content}` : content });
     const rule = (lawId, title, blocks, outside = '') => ({ lawId, historyId: lawId, title, code: '', revisedAt: '2026.01.01', blocks, outside });
