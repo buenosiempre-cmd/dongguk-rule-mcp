@@ -712,17 +712,27 @@ async function hSearch(kw, {fullText=false,limit=10,offset=0,campus='all'}={}) {
   if(!keyword) return failure('INVALID_ARGUMENT', '검색어(keyword)를 입력해주세요. 예: "보수규정", "퇴직금", "회계"');
   limit=clampNumber(limit,10,1,50); offset=clampNumber(offset,0,0,500);
   if(!Number.isInteger(Number(offset))) return failure('INVALID_ARGUMENT','offset은 정수여야 합니다.');
-  const lg=cmap(campus), ps=offset+limit;
-  const ck=hk(keyword,fullText,1,ps,lg), ttl=fullText?TTL.searchFull:TTL.search;
-  const r=await cached('search',ck,ttl,()=>searchRules(keyword,{fullText,page:1,pageShow:ps,lawgroup:lg}));
-  const metrics=searchResultMetrics(r);
-  const hits=r.hits.slice(offset,offset+limit);
+  const lg=cmap(campus), ttl=fullText?TTL.searchFull:TTL.search;
+  const read=ps=>cached('search',hk(keyword,fullText,1,ps,lg),ttl,()=>searchRules(keyword,{fullText,page:1,pageShow:ps,lawgroup:lg}));
+  let ps=offset+limit, r=await read(ps), metrics=searchResultMetrics(r);
+  // The site returns rows, and one rule can take several. offset counts rules, so a later
+  // page asks for more rows until it is full or the rows run out.
+  while(offset>0&&r.hits.length<offset+limit&&metrics.rawRows<r.total&&ps<CATALOG_PAGE_SIZE){
+    const rows=metrics.rawRows;
+    ps=Math.min(Math.max(ps*4,200),CATALOG_PAGE_SIZE);
+    r=await read(ps);metrics=searchResultMetrics(r);
+    if(metrics.rawRows<=rows) break;
+  }
+  const hits=r.hits.slice(offset,offset+limit), shownTo=offset+hits.length;
+  const nextOffset=hits.length&&(shownTo<r.hits.length||metrics.rawRows<r.total)?shownTo:null;
   if(!hits.length){
     const message=`## 규정 검색: '${keyword}' — 결과 없음 (원문 집계 ${r.total}건)\n\n` +
       `다음을 시도해보세요:\n- 짧은 키워드로 (예: "보수규정" → "보수")\n` +
       `- full_text=true로 전문 검색\n- 공식 목록 전체를 검색했으며 캠퍼스는 필터로 사용하지 않습니다.`;
-    return failure('NOT_FOUND', `규정 '${keyword}' 검색 결과가 없습니다.`, {
-      text:message,
+    const beyond=metrics.rawRows<r.total?`규정 사이트가 '${keyword}' 검색 결과 ${r.total}행 중 ${metrics.rawRows}행만 보내 offset ${offset}부터는 확인하지 못했습니다. 검색어를 좁혀 주세요.`
+      :`규정 '${keyword}' 검색 결과는 ${r.hits.length}건이며 offset ${offset}부터는 없습니다.`;
+    return failure('NOT_FOUND', r.hits.length?beyond:`규정 '${keyword}' 검색 결과가 없습니다.`, {
+      ...(r.hits.length?{}:{text:message}),
       details:{keyword,fullText,campus,sourceTotal:r.total,offset,limit},
     });
   }
@@ -735,13 +745,13 @@ async function hSearch(kw, {fullText=false,limit=10,offset=0,campus='all'}={}) {
     (r.partialTitle?'- 입력한 이름과 같은 제목은 없고, 그 이름이 들어간 더 긴 제목입니다.\n':'')+'\n';
   o+='| 분류 | 제목 | 개정일 | LAW_ID | HISTORY_ID |\n|------|------|--------|--------|------------|\n';
   hits.forEach(h=>{ o+=`| ${h.code} | ${h.title} | ${h.revisedAt} | ${h.lawId} | ${h.historyId} |\n`; });
-  if(offset+limit<r.total) o+=`\n다음: offset=${offset+limit}`;
+  if(nextOffset!==null) o+=`\n다음: offset=${nextOffset}`;
   o+='\n\n💡 조문·별표는 lookup_dongguk_rule로 조회하세요. get_rule_content는 HTML 본문 전용이며 별표가 빠질 수 있습니다.';
   return success(o,{
     query:{keyword,fullText,campus,limit,offset,...(r.spacingIgnored?{matchedBy:'title_ignoring_spaces',partialTitle:!!r.partialTitle}:{})},
     counts:{sourceTotal:r.total,...metrics,returned:hits.length},
     rules:hits,
-    nextOffset:offset+limit<r.total?offset+limit:null,
+    nextOffset,
     source:{name:'동국대학교 통합규정관리시스템',url:BASE_URL,returnedAt:new Date().toISOString()},
   });
 }
