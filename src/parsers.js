@@ -1,6 +1,6 @@
 'use strict';
 
-const cheerio = require('cheerio');
+const htmlDom = require('./html-dom');
 // Parsed content and corpus reuse must advance together when body extraction changes.
 const CONTENT_PARSER_VERSION = 4;
 
@@ -9,7 +9,7 @@ const TITLE_ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', 
 const decodeTitle = value => String(value).replace(/&(?:amp|lt|gt|quot|apos|#39|#x27);/g, entity => TITLE_ENTITIES[entity]);
 
 function parseSearch(html, page, pageShow) {
-  const $ = cheerio.load(html);
+  const $ = htmlDom.load(html);
   let total = 0;
   const info = $('p.infoLeft').html() || '';
   const totalMatch = info.match(/([\d,]+)\s*<\/span>\s*건/);
@@ -87,7 +87,7 @@ function parseSearch(html, page, pageShow) {
 }
 
 function parseContent(html) {
-  const $ = cheerio.load(html);
+  const $ = htmlDom.load(html);
   const fullBody = $('div.fullbody').length ? $('div.fullbody') : $('body');
   const title = decodeTitle(fullBody.find('div.lawname').text().trim());
   const lines = [];
@@ -114,7 +114,7 @@ function parseContent(html) {
 }
 
 function parseHistory(html) {
-  const $ = cheerio.load(html);
+  const $ = htmlDom.load(html);
   const select = $('#histroySeq');
   if (!select.length) return [];
   const entries = [];

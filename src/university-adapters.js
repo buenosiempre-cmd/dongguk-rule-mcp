@@ -1,7 +1,7 @@
 'use strict';
 // 타대학 비교 어댑터(4단계): 홍익·한양은 공개 HTML/JSON 조문, 성균관·세종·가천은 공개 문서
 // (PDF 텍스트 레이어, 가천은 한글 파일 포함)의 조문만 읽는다. 로그인·쿠키는 쓰지 않는다.
-const cheerio = require('cheerio');
+const htmlDom = require('./html-dom');
 const { listArticleBlocks } = require('./parsers');
 const { extractPdfText } = require('./pdf-text');
 const { articleMarkdown, isAppendixHeading } = require('./cau-pdf');
@@ -22,7 +22,7 @@ const todayKst = now => new Date(now()).toLocaleDateString('sv-SE', { timeZone: 
 // PDF 본문 → 조문 markdown. 독립 별표 표제 뒤는 조문 비교에서 빠지므로, 그 뒤에 있을 수 있는
 // 최신 부칙의 시행일을 앞쪽 날짜로 대신하지 않는다(tailExcluded면 시행일 미확인).
 function plainTableText(html) {
-  const $ = cheerio.load(`<div id="rule-tables">${html || ''}</div>`);
+  const $ = htmlDom.load(`<div id="rule-tables">${html || ''}</div>`);
   const chunks = [];
   $('#rule-tables').find('table').each((_, table) => {
     const text = $(table).text().replace(/\u00a0/g, ' ');
@@ -46,7 +46,7 @@ const appendixEntry = (appendix, url) => (appendix ? { appendixFiles: [{ status:
 // 문자열이 조문으로 읽히지 않게). 그림은 표식 줄로 남겨, 글자 없이 그림뿐인 조문을 가려낸다.
 const IMAGE_MARK = '[[그림]]';
 function htmlLines(html) {
-  const $ = cheerio.load(`<div id="rule-fragment">${html || ''}</div>`), root = $('#rule-fragment');
+  const $ = htmlDom.load(`<div id="rule-fragment">${html || ''}</div>`), root = $('#rule-fragment');
   const tables = root.find('table').length;
   root.find('table, script, style').remove();
   root.find('img').replaceWith(`<p>${IMAGE_MARK}</p>`);
@@ -93,7 +93,7 @@ const HTML_COVERAGE = { comparisonScope: 'articles_only', appendicesCompared: fa
 // ── 홍익대: 규정집 페이지의 규정 트리(전체 제목) + 규정별 페이지의 .fr-view 조문 HTML ──
 const HONGIK_PATH = '/kr/introduction/regulations-book.do';
 function parseHongikTree(html) {
-  const $ = cheerio.load(html), seen = new Set(), items = [];
+  const $ = htmlDom.load(html), seen = new Set(), items = [];
   $('ul.b-regulation-part a[data-category-id]').each((_, node) => {
     const a = $(node), id = String(a.attr('data-category-id') || '');
     // 하위 분류가 있는 항목은 편·장 제목이다. 규정은 말단 항목뿐이다.
@@ -112,7 +112,7 @@ async function loadHongik(source, topic, terms, client, signal, spec, { rankByTi
     const path = `${HONGIK_PATH}?mode=list&srCategoryId=${hit.id}&srSearchKey=&srSearchVal=`, lawId = Number(hit.id);
     try {
       if (signal?.aborted) throw error('TOTAL_TIMEOUT');
-      const fragment = cheerio.load(await client.request(source, path, undefined, 15000, signal))('.b-content-box .fr-view').html() || '';
+      const fragment = htmlDom.load(await client.request(source, path, undefined, 15000, signal))('.b-content-box .fr-view').html() || '';
       const { lines, tables } = htmlLines(fragment);
       // 독립 별표 표제 뒤는 조문 비교에서 빠진다(본문 속 "별표1에 따라" 같은 참조는 표제가 아니다).
       // HTML은 전체 줄을 알고 있으므로, 잘라낸 뒤쪽에 부칙이 있을 때만 시행일을 미확인으로 둔다.
@@ -230,7 +230,7 @@ async function loadHanyang(source, topic, terms, client, signal, spec, { rankByT
 const SKKU_PATH = '/state/current/current_rulebook.do';
 const SKKU_PAGES = 2;
 function parseSkkuRows(html) {
-  const $ = cheerio.load(html), rows = [];
+  const $ = htmlDom.load(html), rows = [];
   $('table tbody tr').each((_, tr) => {
     const cells = $(tr).children('td');
     if (cells.length < 4) return;
