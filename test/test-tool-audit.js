@@ -49,6 +49,9 @@ const longAppendix = ['[별표 1] 위임전결사항', ...['1. 총무팀', '2. �
   check('부서 표제와 머리행을 함께 보임', focus.text.includes('9. 구매팀') && /\| 1 \| 3 \| 1 \| 1 \| 팀장 \|/.test(focus.text));
   check('고른 행은 원문 줄 그대로', focus.text.split('\n').filter(line => line.startsWith('|')).every(line => longAppendix.includes(line)));
   check('생략한 행 수를 알림', /전체 \d+행 중 \d+행/.test(focus.text) && focus.shownRows < focus.totalRows);
+  const wide = `[별표 1] 전결\n\n${table([['업무명', '내용', '팀장'], ['기관 운영', '발전계획', ''], ['', '기금 관리', ''], ['', '소액구매 검수', '●'], ['', '강사 관리', '']])}`;
+  const narrow = focusAppendix(wide, ['구매'], 3000).text;
+  check('묶음 이름이 질문과 다르면 맞는 행과 묶음 이름 행만', narrow.includes('소액구매 검수') && narrow.includes('기관 운영') && !narrow.includes('강사 관리') && /3행 중 2행|4행 중 2행/.test(narrow));
   check('표에 없는 낱말이면 고르지 않음', focusAppendix(longAppendix, ['우주선'], 3000) === null);
   check('일반어만으로는 고르지 않음', focusAppendix(longAppendix, ['전결', '기준'], 3000) === null);
   const excerpt = extractRelevantBlocks(`### 제1조(목적)\n전결을 정한다.\n\n${longAppendix}`, '별표 1 물품 구매 전결 기준', { maxChars: 6000, maxBlocks: 6 });
@@ -98,6 +101,14 @@ const longAppendix = ['[별표 1] 위임전결사항', ...['1. 총무팀', '2. �
     seed('content-v4', `1_${id}`, { title: '여비규정', markdown: '# 여비규정\n\n### 제1조(목적)\n여비를 정한다.' });
     seed('original-structure-v2', `1_${id}`, original(amount));
   }
+  const reworded = original('36,000원'), plain = original('36,000원');
+  plain.markdown = plain.markdown.replace('[별표 1]', '< 별 표 1 >') + '\n\n① 실비로 지급한다.\n\n<별표 2> 등급표\n가';
+  reworded.markdown += '\n\n① 정액으로 지급한다.\n\n[별표 2] 등급표\n가';
+  seed('history', '3', [{ historyId: 31, revisedAt: '2026.01.01' }, { historyId: 30, revisedAt: '2024.01.01' }]);
+  for (const [id, doc] of [[30, plain], [31, reworded]]) {
+    seed('content-v4', `3_${id}`, { title: '글규정', markdown: '# 글규정\n\n### 제1조(목적)\n정한다.' });
+    seed('original-structure-v2', `3_${id}`, doc);
+  }
   seed('history', '2', [{ historyId: 21, revisedAt: '2026.01.01' }, { historyId: 20, revisedAt: '2024.01.01' }]);
   for (const id of [20, 21]) seed('content-v4', `2_${id}`, { title: '없는원문규정', markdown: '# 없는원문규정\n\n### 제1조(목적)\n정한다.' });
   const server = createServer({ profile: 'rules' });
@@ -117,6 +128,9 @@ const longAppendix = ['[별표 1] 위임전결사항', ...['1. 총무팀', '2. �
   check('잘못된 조문 표기는 그대로 거절', (await call('get_rule_content', { law_id: 1, article: '별표 금액' })).sc.error?.code === 'INVALID_ARGUMENT');
   const dated = await call('applicable_rule', { law_id: 1, date: '2025-03-15' });
   check('기준일 조회가 별표 금액 변경을 보임', /30,000원 → 36,000원/.test(dated.text) && dated.sc.data.appendixComparison.changes[0].appendix === '별표 1');
+  const prose = (await call('applicable_rule', { law_id: 3, date: '2025-03-15' })).text;
+  check('표 밖 글의 변경을 보임', /이전 글: ① 실비로 지급한다/.test(prose) && /이후 글: ① 정액으로 지급한다/.test(prose));
+  check('제목 표기만 다른 별표를 내용 변경으로 읽지 않게 함', /별표 2: 제목·띄어쓰기 표기만 다름/.test(prose));
   check('원문을 못 읽으면 별표 변경을 모른다고 함', /확인하지 못했습니다. 바뀌지 않았다는 뜻이 아닙니다/.test((await call('applicable_rule', { law_id: 2, date: '2025-03-15' })).text));
 
   // 4. Schools by the names people use; Seoul before WISE.

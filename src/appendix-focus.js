@@ -54,6 +54,18 @@ function groupRows(table) {
   return { header, groups };
 }
 
+// "기관 운영" may cover twenty matters of which one is asked. When its label is not what was
+// asked, only the matching rows are kept, each with the row that carries the label.
+function matchingRows(rows, wanted) {
+  const has = text => wanted.some(token => compact(text).includes(token));
+  const label = rows[0].cells.find(cell => cell.col === 1);
+  if (rows.length < 4 || has(label?.content) || rows.some(row => row.cells.some(cell => cell.rowSpan > 1))) return [rows];
+  const kept = rows.filter((row, index) => index === 0 || row.cells.some(cell => has(cell.content)));
+  const rest = rows.filter(row => !kept.includes(row));
+  if (kept.length === 1 && !kept[0].cells.some(cell => has(cell.content))) return [rows];
+  return [kept, ...(rest.length ? [rest] : [])];
+}
+
 function focusAppendix(text, tokens, budget) {
   const wanted = [...new Set((tokens || []).map(compact))].filter(token => token.length >= 2 && !GENERIC.test(token));
   if (!wanted.length) return null;
@@ -67,7 +79,7 @@ function focusAppendix(text, tokens, budget) {
     // The heading directly above a table names its department ("3. 구매팀").
     const title = compact(caption.at(-1));
     caption = [];
-    groups.forEach((rows, order) => units.push({
+    groups.flatMap(rows => matchingRows(rows, wanted)).forEach((rows, order) => units.push({
       part: index, order, rows,
       text: compact(rows.flatMap(row => row.cells.map(cell => cell.content)).join(' ')),
       title,

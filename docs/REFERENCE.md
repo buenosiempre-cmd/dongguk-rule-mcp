@@ -63,7 +63,7 @@
 | 방법 | 준비 | 연결 |
 |---|---|---|
 | 공용 서버 | 원격 MCP 지원 앱. 인증 없이 주소만 입력 | `https://dgu.kr-univ-rules.com/mcp/rules` |
-| 내 PC | Node.js 20.19 이상 20계열 또는 22.3 이상, 로컬 MCP 지원 앱 | 아래 GitHub 릴리스 설치, 공유 토큰 불필요 |
+| 내 PC | Node.js 20.19 이상 20계열 또는 22.12 이상, 로컬 MCP 지원 앱 | 아래 GitHub 릴리스 설치, 공유 토큰 불필요 |
 
 앱별 등록 방법(Claude Desktop, Claude Code, Cursor, Codex, ChatGPT)은 [README의 설치](../README.md#설치-주소-하나만-넣으면-됩니다)에 있습니다. 재무 도구가 더해진 `/mcp` 주소는 구성원 토큰이 필요하며, 토큰은 운영자(동국대 재무팀 담당자)에게 개별 요청합니다.
 
@@ -352,7 +352,7 @@ MIT. 원본 Python 구현: 서준호. Node.js MCP 포팅·운영 개선: 오승�
   - 세종대는 현행 규정 전체가 한 페이지(약 5MB)에 실려 있어 이 대학에만 응답 한도를 6 MiB로 두고, 원문은 캐시에 두지 않은 채(캐시는 UTF-8 바이트 기준 2 MiB 이하만) 파싱한 목록만 10분 동안 재사용합니다(`coverage.mode:"catalog_pdf"`). 시행일은 목록에 적힌 시행일(`effectiveSource:"list"`)이며, 목록에 제정·개정 날짜만 있는 규정은 시행일 미확인입니다.
   - 가천대는 규정집 위젯의 공개 JSON 목록과 규정별 첨부를 읽습니다(`coverage.mode:"catalog_files"`). 첨부가 PDF면 텍스트 레이어를, 한글 파일이면 기존 HWP 추출기의 본문을 씁니다(`sourceType`으로 구분). 그 밖의 형식은 `DOCUMENT_FORMAT_UNSUPPORTED`, 한글 파일 해석 실패는 `HWP_PARSE_FAILED`·`HWP_NO_ARTICLES`로 규정별 실패에 남깁니다.
 - 한국외대와 상명대는 넣지 않았습니다. 한국외대 규정집은 본문이 이미지라 OCR 없이는 읽을 수 없고, 상명대 규정집은 게스트 로그인 세션이 있어야 열립니다(로그인·쿠키를 쓰지 않는 원칙).
-- PDF는 8 MiB·200페이지·추출 텍스트 100만 코드 단위로 제한하고, 별도 worker에서 최대 10초·동시 2건까지 추출합니다. 초과·취소는 실패 사유로 반환합니다. PDF 바이너리는 공용 텍스트 캐시에 저장하지 않습니다. `pdf-parse` 2.4.5를 고정하며 지원 런타임은 Node 20.19.x 이상 20계열 또는 22.3 이상입니다(Node 21 제외). CI는 20.19·22·24에서 검증합니다. [추출기 공식 호환성 문서](https://github.com/mehmet-kozan/pdf-parse/blob/main/docs/troubleshooting.md)
+- PDF는 8 MiB·200페이지·추출 텍스트 100만 코드 단위로 제한하고, 별도 worker에서 최대 10초·동시 2건까지 추출합니다. 초과·취소는 실패 사유로 반환합니다. PDF 바이너리는 공용 텍스트 캐시에 저장하지 않습니다. `pdf-parse` 2.4.5를 고정하며 지원 런타임은 Node 20.19.x 이상 20계열 또는 22.12 이상입니다(Node 21 제외). CI는 20.19·22·24에서 검증합니다. [추출기 공식 호환성 문서](https://github.com/mehmet-kozan/pdf-parse/blob/main/docs/troubleshooting.md)
 - `retrieved`, `partial`, `no_match_in_scope`, `unsupported`, `unavailable` 구분. 조문 미발견은 규정 부존재를 뜻하지 않음. HWP 별표·시행일·법적 적용성은 미확인.
 - 참고 저장소 2026년 7월 탐지 설정 포팅으로 현재 가용성을 보장하지 않음. 차단 우회·로그인·리다이렉트 없음. 서울시립·숭실은 참고 자료의 HTTP 공개 주소.
 - 기본으로 켜져 있습니다(공개·재무 프로필 모두). 운영자가 `DONGGUK_UNIVERSITY_COMPARISON_ENABLED=0`을 넣었을 때만 꺼지고, 그때는 `NOT_CONFIGURED`와 꺼진 사유를 돌려줍니다. `get_service_info`의 `integrations.universityComparison.configured`에 켜짐 여부를 표시합니다.

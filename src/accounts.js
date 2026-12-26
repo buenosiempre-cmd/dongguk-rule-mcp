@@ -1,8 +1,8 @@
 'use strict';
-const cheerio=require('cheerio');
+const htmlDom=require('./html-dom');
 function parseAccountAppendix(text) {
   if(typeof text!=='string'||text.length>500000||!/<table[\s>]/i.test(text)) return [];
-  const $=cheerio.load(text),accounts=[];
+  const $=htmlDom.load(text),accounts=[];
   $('table').each((tableIndex,table)=>{
     if(!/계정과목|과목/.test($(table).text())) return;
     const grid=[];

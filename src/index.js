@@ -1617,11 +1617,24 @@ function summarizeAppendixChanges(before,after,maxChanges){
   const {compareOriginalEvidence}=require('./hwp-evidence.js'),{combineAppendices}=require('./comparison-evidence.js');
   let structure,compared;
   try{structure=compareOriginalEvidence(before,after,{maxChanges:50});compared=combineAppendices(before,after,structure,50);}catch{return unavailable;}
-  const kind={added:'추가',removed:'삭제',changed:'변경'};
-  const cells=(structure.tables?.changes||[]).filter(change=>change.appendix&&change.cellChanges);
   const short=value=>String(value||'').replace(/\s+/g,' ').trim();
+  const kind={added:'추가',removed:'삭제',changed:'변경',notation:'제목·띄어쓰기 표기만 다름'};
+  const {extractAppendices}=require('./appendices.js');
+  const left=extractAppendices(before.markdown),right=extractAppendices(after.markdown);
+  const bare=value=>value.replace(/[<>〈〉[\]\s]/g,'');
+  // Text outside the tables: whole lines found in only one edition.
+  const proseChange=change=>{
+    if(change.type!=='changed') return {};
+    const [a,b]=[left,right].map(list=>list.find(item=>item.key===change.appendix)?.text||'');
+    if(!change.reason&&bare(a)===bare(b)) return {type:'notation'};
+    const prose=text=>text.split('\n').filter(line=>line.trim()&&!line.startsWith('|'));
+    const known=[a,b].map(text=>new Set(prose(text).map(bare)));
+    const removed=prose(a).filter(line=>!known[1].has(bare(line))).map(short),added=prose(b).filter(line=>!known[0].has(bare(line))).map(short);
+    return removed.length||added.length?{removedLines:removed.slice(0,5),addedLines:added.slice(0,5),linesTruncated:removed.length>5||added.length>5}:{};
+  };
+  const cells=(structure.tables?.changes||[]).filter(change=>change.appendix&&change.cellChanges);
   const clip=value=>value.length>80?`${value.slice(0,80)}…`:value||'(빈칸)';
-  const changes=compared.changes.slice(0,maxChanges).map(change=>({appendix:change.appendix,type:change.type,
+  const changes=compared.changes.slice(0,maxChanges).map(change=>({appendix:change.appendix,type:change.type,...proseChange(change),
     cells:cells.filter(table=>table.appendix===change.appendix).flatMap(table=>table.cellChanges)
       .filter(cell=>cell.textChanged||cell.type!=='changed').map(cell=>({row:cell.after?.row??cell.before.row,column:cell.after?.col??cell.before.col,before:short(cell.before?.text),after:short(cell.after?.text)}))
       .filter(cell=>cell.before!==cell.after)}));
@@ -1629,7 +1642,8 @@ function summarizeAppendixChanges(before,after,maxChanges){
   const lines=changes.map(change=>{
     const listed=change.cells.length<=12?change.cells:[];
     return `- ${change.appendix}: ${kind[change.type]||change.type}`+listed.map(cell=>`\n  - ${cell.row}행 ${cell.column}열: ${clip(cell.before)} → ${clip(cell.after)}`).join('')+
-      (change.cells.length>12?` (셀 ${change.cells.length}곳 이상. 자세한 내용은 compare_rule_versions)`:'');
+      (change.cells.length>12?` (셀 ${change.cells.length}곳 이상. 자세한 내용은 compare_rule_versions)`:'')+
+      (change.removedLines||[]).map(line=>`\n  - 이전 글: ${clip(line)}`).join('')+(change.addedLines||[]).map(line=>`\n  - 이후 글: ${clip(line)}`).join('')+(change.linesTruncated?'\n  - 그 밖의 글 변경은 compare_rule_versions에서 확인하세요.':'');
   });
   const partial=compared.status==='partial';
   const text=(lines.length?lines.join('\n'):compared.status==='not_identified'?'두 원문에서 별표·서식 제목을 확인하지 못했습니다. 별도 첨부일 수 있습니다.':'확인한 별표·서식의 글자와 표에는 바뀐 곳이 없습니다.')+
