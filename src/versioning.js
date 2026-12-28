@@ -11,8 +11,19 @@ function clip(value, maxChars = 1600) {
   return text.length <= maxChars ? text : `${text.slice(0, maxChars).trimEnd()}\n...(생략)`;
 }
 
+// HWP 원문은 "### 제1조(목적) 이 규정은 …"처럼 첫 항이 제목 줄에 붙는다. 번호와 괄호 제목만 견준다.
 function articleHeading(value) {
-  return String(value || '').split('\n', 1)[0].replace(/^###\s*/, '').trim();
+  const line = String(value || '').split('\n', 1)[0].replace(/^###\s*/, '').trim();
+  const start = /^제\s*\d+\s*조(?:\s*의\s*\d+)?\s*/.exec(line)?.[0];
+  if (!start) return line;
+  const number = start.replace(/\s+/g, '');
+  if (!/[(（]/.test(line[start.length] || '')) return number;
+  let depth = 0;
+  for (let i = start.length; i < line.length; i++) {
+    if ('(（'.includes(line[i])) depth++;
+    else if (')）'.includes(line[i]) && --depth === 0) return number + line.slice(start.length, i + 1).replace(/\s+/g, '');
+  }
+  return line;
 }
 
 function indexBlocks(markdown) {

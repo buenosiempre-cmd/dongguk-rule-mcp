@@ -39,7 +39,7 @@ const rule = (title, markdown, extra = {}) => ({ title, lawId: 1, historyId: 2, 
       assert.equal(row.status, 'quoted');
       assert.ok(!JSON.stringify(row).match(/[0-9][0-9,]*\s*(?:만\s*)?원/));
     }
-    assert.match(formatTopicComparison(data), /저장 원문에 금액 문장 없음/);
+    assert.match(formatTopicComparison(data), /읽은 조문에 금액 없음/);
   });
 
   await check('규정이 없으면 자료 없음', async () => {

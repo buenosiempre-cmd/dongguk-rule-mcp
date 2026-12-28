@@ -36,7 +36,7 @@ const cases = [
   [16, 'no_such_tool', {}, '알 수 없는 도구', '존재하지 않는 도구'],
   [17, 'get_rule_content', { law_id:491, article:'x' }, '형식이어야', 'article 잘못된 형식 → 안내'],
   [18, 'lookup_dongguk_rule', { rule_keyword:'   ' }, 'rule_keyword 또는 query', '빈 rule_keyword/query → 안내'],
-  [19, 'compare_rule_versions', { law_id:127 }, 'from_history_id', '비교 시작 연혁 누락 → 안내'],
+  [19, 'compare_rule_versions', { law_id:127, from_history_id:'x' }, 'from_history_id', '비교 시작 연혁이 잘못된 값 → 안내'],
 ];
 let done = 0;
 

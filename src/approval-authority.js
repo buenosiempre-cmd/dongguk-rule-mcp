@@ -182,12 +182,22 @@ const RELATED = {
   초과근무: ['시간외'], 야근: ['시간외'], 검수: ['검사'], 공사: ['시설', '계약'], 용역: ['계약'], 물품: ['비품', '기자재'],
 };
 const STOP = new Set(['전결', '전결권자', '결재', '결재권자', '누구', '누가', '승인', '얼마', '금액', '이하', '이상', '초과', '미만', '위임전결', '규정', '기준', '경우', '우리', '업무']);
+// 어느 업무에나 붙는 말. 이 말만 맞은 줄("강의실 사용", "급여 지급")은 물은 업무가 아니다.
+const GENERIC = new Set(['사용', '지급', '처리', '관리', '신청', '진행', '운영', '변경', '발급', '등록', '작성', '제출', '요청', '결정', '확정', '실시', '시행', '필요', '절차']);
+
+// 끝 글자가 조사처럼 보이지만 낱말의 일부인 말: 지출결의, 휴가, 평가, 근로.
+const WHOLE = /^(?:동의|문의|건의|편의|논의|인가|원가|대가|물가|국가|진로|도로|경로|차이|높이)$|(?:결의|협의|(?<!중)심의|강의|(?<![조연통])합의|휴가|평가|허가|추가|증가|단가|근로)$|(?<!위원|학생|동창|협의|이사|평의원|교수)회의$/;
+const TASK_JOSA = /(?:하려면|할때|하면|하는|에서|으로|부터|까지|이야|인가요|은|는|이|가|을|를|의|에|로)$/;
+// 기관 이름은 읽을 규정을 고르는 말이지 업무가 아니다.
+const ORGANIZATION = /산학협력단|(?:WISE|와이즈|경주|서울)\s*캠퍼스|WISE|와이즈/gi;
+const ASKING = /^(?:승인|결재|전결)(?:해|하|받|권자|자|나|인|이)|^(?:어떻게|어디|언제|무엇|뭐|얼마나|알려줘?|받아|받나|해야|되나|하나)|(?:려면|나요|까요|니까|아야|어야|해야|되면|이면|으면|려고|는지|을까|할까|는데|주세요|해줘)$/;
 
 function taskWords(task) {
   const words = [];
-  for (const raw of String(task || '').split(/[\s,;|/·․ㆍ?!.()（）"'「」]+/)) {
-    const word = plain(raw).replace(/(?:하려면|할때|하면|하는|에서|으로|부터|까지|이야|인가요|은|는|이|가|을|를|의|에|로)$/, '') || plain(raw);
-    if (word.length < 2 || /^\d/.test(word) || STOP.has(word) || words.includes(word)) continue;
+  for (const raw of String(task || '').replace(ORGANIZATION, ' ').split(/[\s,;|/·․ㆍ?!.()（）"'「」]+/)) {
+    const whole = plain(raw), stem = WHOLE.test(whole) ? whole : whole.replace(TASK_JOSA, '');
+    const word = stem.length < 2 ? whole : stem;
+    if (word.length < 2 || /^\d/.test(word) || STOP.has(word) || ASKING.test(word) || words.includes(word)) continue;
     words.push(word);
   }
   return words.slice(0, 8);
@@ -212,6 +222,8 @@ function pickTier(family, won) {
 function findApprovalAuthority(markdown, { task, amount = null, department = null, limit = 10 } = {}) {
   const read = readApprovalRows(markdown);
   const words = taskWords(task);
+  const specific = words.filter(word => !GENERIC.has(word));
+  const isCommon = row => /공통/.test(row.section || '');
   let pool = read.rows, departmentMatched = null;
   if (department) {
     const wanted = plain(department);
@@ -219,8 +231,9 @@ function findApprovalAuthority(markdown, { task, amount = null, department = nul
     departmentMatched = inDepartment.length > 0;
     if (departmentMatched) pool = inDepartment;
   }
+  const scoreRows = list => {
   const scored = [];
-  for (const row of pool) {
+  for (const row of list) {
     const own = plain([row.work, ...row.path, row.detail, row.remark].join(' ')), heading = plain(row.section);
     let score = 0;
     const matched = [], related = [];
@@ -235,10 +248,18 @@ function findApprovalAuthority(markdown, { task, amount = null, department = nul
       }
     }
     // 부서 이름만 맞은 줄은 업무가 맞은 것이 아니다.
-    if (score > 1 || (words.length === 1 && score === 1)) scored.push({ ...row, score, matched, related });
+    const onTopic = !specific.length || related.length || matched.some(word => specific.includes(word));
+    if (onTopic && (score > 1 || (words.length === 1 && score === 1))) scored.push({ ...row, score, matched, related });
   }
   // 물은 낱말이 그대로 나오는 줄이 있으면 비슷한 말로만 맞은 줄은 뺀다.
-  const direct = scored.some(row => row.matched.length) ? scored.filter(row => row.matched.length) : scored;
+  const exact = row => row.matched.some(word => !specific.length || specific.includes(word));
+  const exactRows = scored.filter(exact);
+  if (!exactRows.length) return scored;
+  // 다만 그 줄들에 없는 낱말을 비슷한 말로 맞힌 줄은 남긴다: "외부 강사료"에서 '외부'만 든 줄이 '강의료' 줄을 밀어내지 않게 한다.
+  const found = new Set(exactRows.flatMap(row => row.matched));
+  return scored.filter(row => exact(row) || row.related.some(item => !GENERIC.has(item.split('→')[0]) && !found.has(item.split('→')[0])));
+  };
+  const direct = scoreRows(pool);
   const families = new Map();
   for (const row of read.rows) if (row.amount) { const key = familyKey(row); families.set(key, [...(families.get(key) || []), row]); }
   const at = row => `${row.table}:${row.row}`;
@@ -255,16 +276,28 @@ function findApprovalAuthority(markdown, { task, amount = null, department = nul
   };
   // 금액을 물었으면 금액 구간이 맞은 줄이 답이고, 구간이 없는 줄은 참고다.
   const tiered = row => Number(amount !== null && !!row.amount);
-  const hits = direct.filter(inTier).sort((a, b) => tiered(b) - tiered(a) || b.score - a.score || a.table - b.table || a.row - b.row);
+  const specificCount = row => row.matched.filter(word => specific.includes(word)).length;
+  const inAmount = direct.filter(inTier);
+  // 참고 줄은 답이 된 줄만큼은 맞아야 한다. "학생 장학금"에서 '학생'만 맞은 줄은 뺀다.
+  const needed = Math.max(0, ...inAmount.filter(tiered).map(specificCount));
+  const answered = new Set(inAmount.filter(tiered).flatMap(row => row.matched));
+  const adds = row => row.matched.some(word => specific.includes(word) && !answered.has(word));
+  const hits = inAmount.filter(row => tiered(row) || specificCount(row) >= needed || adds(row)).sort((a, b) => tiered(b) - tiered(a) || (answered.size ? adds(b) - adds(a) : 0) || b.score - a.score || a.table - b.table || a.row - b.row);
   // 금액 구간이 맞은 줄이 있으면 참고 줄은 몇 개만 붙인다.
   const answers = hits.filter(tiered).length;
   const listed = hits.slice(0, answers ? Math.min(limit, answers + 5) : limit);
   // 금액이 있으면 모든 부서에 공통인 금액 구간도 함께 보여 준다.
   const shown = new Set(hits.map(at));
-  const common = amount === null ? [] : read.rows.filter(row => /공통/.test(row.section || '') && row.amount && !shown.has(at(row)) && inTier(row));
+  const tiers = amount === null ? [] : read.rows.filter(row => isCommon(row) && row.amount && !shown.has(at(row)) && inTier(row));
+  // 부서로 좁혀도 공통사항은 그 부서에 함께 적용된다. 업무가 맞은 공통 줄을 빠뜨리지 않는다.
+  const commonMatches = departmentMatched ? scoreRows(read.rows.filter(row => isCommon(row) && !shown.has(at(row)))).filter(inTier)
+    .filter(row => !tiers.some(item => at(item) === at(row))).sort((a, b) => b.score - a.score) : [];
+  const common = [...commonMatches.slice(0, 5), ...tiers];
+  const covered = [...direct, ...commonMatches];
+  const unmatched = covered.length ? specific.filter(word => !covered.some(row => row.matched.includes(word) || row.related.some(item => item.startsWith(`${word}→`)))) : [];
   return {
     words, amount, departmentMatched, totalRows: read.rows.length, decisionTables: read.decisionTables, unreadTables: read.unreadTables,
-    matches: listed, omitted: hits.length - listed.length, common: common.slice(0, 5),
+    matches: listed, omitted: hits.length - listed.length, common: common.slice(0, 8), commonMatched: commonMatches.length, unmatchedWords: unmatched,
     uncovered: uncovered.filter(item => hits.length === 0 || direct.some(row => [row.section, row.work, ...row.path].filter(Boolean).join(' > ') === item.label)).slice(0, 5),
     sections: [...new Set(read.rows.map(row => row.section).filter(Boolean))],
   };
@@ -287,9 +320,11 @@ function formatApprovalAuthority(result, { ruleTitle, revisedAt, task, departmen
     out += `\n### 금액 구간이 맞는 줄\n\n${head}${tiered.map(line).join('\n')}\n`;
     if (others.length) out += `\n### 금액 구간이 없는 비슷한 업무\n\n${head}${others.map(line).join('\n')}\n`;
   } else if (others.length) out += `\n${head}${others.map(line).join('\n')}\n`;
+  else if (result.commonMatched) out += `\n'${department}' 구분에는 맞는 줄이 없고, 모든 부서에 적용되는 아래 공통 기준에 있습니다.\n`;
   else out += '\n업무 낱말이 맞는 줄을 별표에서 찾지 못했습니다. 별표에 쓰인 말(예: 계약체결, 예산 조정, 근태관리)로 바꾸거나 department를 넣어 다시 찾으세요. 찾지 못한 것이 전결 기준이 없다는 뜻은 아닙니다.\n';
+  if (result.unmatchedWords?.length) out += `\n'${result.unmatchedWords.join("', '")}'이(가) 든 줄은 찾지 못했습니다. 위 줄은 나머지 낱말로만 맞은 것이라 물은 업무의 기준이 아닐 수 있습니다.\n`;
   if (result.omitted) out += `\n비슷한 줄이 ${result.omitted}개 더 있습니다. department나 더 구체적인 업무명으로 좁히세요.\n`;
-  if (result.common.length) out += `\n### 모든 부서 공통 금액 구간\n\n${head}${result.common.map(line).join('\n')}\n`;
+  if (result.common.length) out += `\n### 모든 부서 공통 ${result.common.every(row => row.amount) ? '금액 구간' : '기준'}\n\n${head}${result.common.map(line).join('\n')}\n`;
   if (result.uncovered.length) out += `\n### 이 금액이 드는 구간이 표에 없는 업무\n${result.uncovered.map(item => `- ${item.label}: ${item.tiers.join(' / ')}`).join('\n')}\n`;
   const notes = [...new Set([...result.matches, ...result.common].flatMap(row => row.notes))];
   if (notes.length) out += `\n표 아래 주석:\n${notes.map(note => `- ${note}`).join('\n')}\n`;

@@ -46,6 +46,7 @@ const FRAMES = [
   },
   {
     id: 'business_travel_expenses', topic: '여비', label: '교직원 출장 여비 지급',
+    aliases: ['출장여비', '숙박비', '숙박료', '일비', '국내출장', '국외출장', '해외출장', '출장숙박비', '출장식비', '출장일비'],
     terms: ['여비', '출장', '숙박'], titleHints: ['여비', '출장'],
     subjects: ['교직원', '교원', '직원', '임원'],
     exclude: { title: ['학생', '수학여행', '현장학습'], article: [] },
@@ -91,6 +92,7 @@ const FRAMES = [
   },
   {
     id: 'tuition_refund', topic: '등록금 반환', label: '등록금 반환',
+    aliases: ['등록금 환불', '수업료 반환', '수업료 환불'],
     terms: ['등록금', '반환', '환불'], titleHints: ['등록금', '납입', '환불'],
     subjects: ['학생', '신입생', '재학생', '휴학생'],
     exclude: { title: ['장학'], article: [] },
@@ -109,6 +111,7 @@ const FRAMES = [
   },
   {
     id: 'retirement_benefit', topic: '퇴직급여', label: '교직원 퇴직급여',
+    aliases: ['퇴직금', '퇴직수당'],
     terms: ['퇴직', '퇴직금', '퇴직급여'], titleHints: ['퇴직', '급여', '보수'],
     subjects: ['교직원', '직원', '교원', '근로자'],
     exclude: { title: ['연금법'], article: [] },
@@ -166,7 +169,7 @@ const resolver = createResolver([]);
 // 주제어 변형(접두어·끝 '금' 제거 등)으로 등록된 프레임을 찾는다. 없으면 null.
 function resolveFrame(variants) {
   const keys = (Array.isArray(variants) ? variants : [variants]).map(compact).filter(Boolean);
-  return FRAMES.find(f => keys.includes(compact(f.topic))) || null;
+  return FRAMES.find(f => [f.topic, ...(f.aliases || [])].some(name => keys.includes(compact(name)))) || null;
 }
 
 // 조문이 인용한 국가 법령. 프레임의 상위 법령과 같으면 inFrame: true.

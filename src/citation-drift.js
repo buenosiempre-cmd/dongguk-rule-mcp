@@ -163,10 +163,13 @@ function selectDrift(scan, { lawId = null, direction = 'both', limit = 20, offse
   const counts = {};
   for (const item of chosen) counts[item.status] = (counts[item.status] || 0) + 1;
   const page = chosen.slice(offset, offset + limit);
-  return { checked, total: chosen.length, strong: chosen.filter(item => item.certainty === 'strong').length, counts, findings: page,
-    nextOffset: offset + page.length < chosen.length ? offset + page.length : null };
+  const end = offset + page.length;
+  return { ...(page.length && end < chosen.length && end > MAX_OFFSET ? { offsetLimitReached: true } : {}), checked, total: chosen.length, strong: chosen.filter(item => item.certainty === 'strong').length, counts, findings: page,
+    // 도구가 받는 offset의 끝을 넘는 위치는 안내하지 않는다.
+    nextOffset: offset + page.length < chosen.length && offset + page.length <= MAX_OFFSET ? offset + page.length : null };
 }
 
+const MAX_OFFSET = 500;
 const STATUS_LABEL = { ARTICLE_MISSING: '인용한 조문이 지금 없음', ARTICLE_DELETED: '인용한 조문이 삭제됨', ARTICLE_MOVED: '조문 번호가 옮겨짐', TITLE_DIFFERENT: '조문 제목이 다름', PARAGRAPH_MISSING: '인용한 항이 지금 없음' };
 const titled = (article, title) => `${article}${title ? `(${title})` : ''}`;
 function explain(item) {
@@ -187,6 +190,7 @@ function formatDrift(result, { title = null, coverage }) {
   else if (result.checked) out += '\n점검한 인용에서는 어긋난 곳을 찾지 못했습니다.\n';
   else out += '\n조문 번호까지 적은 교내 규정 인용이 없어 대조한 것이 없습니다.\n';
   if (result.nextOffset !== null) out += `\n이어서 보려면 offset=${result.nextOffset}을 넣으세요.\n`;
+  else if (result.offsetLimitReached) out += `\n뒤에 더 있지만 offset은 ${MAX_OFFSET}까지입니다. law_id로 좁히세요.\n`;
   out += `\n- 색인 기준: ${coverage.indexedAt}, ${coverage.indexedRules}/${coverage.totalRules}개 규정${coverage.stale ? ' (오래된 색인이라 최근 개정이 빠졌을 수 있습니다)' : ''}\n`;
   out += '\n조문 이동은 원문에 적힌 이동 표시와 인용한 조문의 마지막 개정일을 견주어 찾습니다. 이동 표시가 없는 개정, 규정 이름 없이 적은 인용, 별표 안의 인용, 부칙은 보지 않습니다. 규정의 잘못이나 효력을 판정한 것이 아니며, 고칠지는 소관 부서가 원문을 보고 정합니다.';
   return out;
