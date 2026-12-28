@@ -1,5 +1,5 @@
 'use strict';
-const cheerio = require('cheerio');
+const htmlDom = require('./html-dom');
 const { listArticleBlocks } = require('./parsers');
 const { extractPdfText } = require('./pdf-text');
 const error = code => Object.assign(new Error(code), { code });
@@ -52,7 +52,7 @@ function isArticleHeading(line) {
 }
 const NOTICE = '중앙대 PDF의 텍스트 레이어에서 조문만 비교합니다(A안). 별표 이후 후반을 제외한 경우 시행일도 미확인입니다. 표의 셀·병합·금액 대응과 별표·별지·부록·서식·그림은 비교하지 않습니다. 관련 금액·조건은 연결된 PDF 원문에서 확인하세요. PDF의 줄바꿈·읽기 순서가 원본 배치와 다를 수 있으며 OCR은 수행하지 않습니다.';
 function selectPdf(detail, ruleNo, maxDt) {
-  const $ = cheerio.load(detail), files = [];
+  const $ = htmlDom.load(detail), files = [];
   $('[onclick]').each((_, node) => {
     const m = /^\s*(?:javascript:\s*)?fileDown\(\s*(['"])([^'"]+)\1\s*,\s*(['"])([^'"]+)\3\s*\)\s*;?\s*$/.exec($(node).attr('onclick'));
     if (!m || !/\.pdf$/i.test(m[4])) return;

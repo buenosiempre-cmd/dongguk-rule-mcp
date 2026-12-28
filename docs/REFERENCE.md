@@ -8,7 +8,7 @@
 
 동국대학교 구성원이 AI에서 [공식 통합규정관리시스템](https://rule.dongguk.edu/)의 규정·조문·별표·개정 이력을 찾는 읽기 전용 MCP 서버입니다. **기본 `rules` 프로필은 공개 규정용**이며, 내부 재무지식 기능은 별도 `finance` 프로필로 선택합니다.
 
-[구성원 시작 페이지](https://dgu.kr-univ-rules.com/guide) · [상세 사용 가이드](COP_GUIDE.md) · [운영 가이드](OPERATIONS.md) · [CoP 평가 가이드](EVALUATION.md) · [GitHub 릴리스](https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/tag/v0.15.27)
+[구성원 시작 페이지](https://dgu.kr-univ-rules.com/guide) · [상세 사용 가이드](COP_GUIDE.md) · [운영 가이드](OPERATIONS.md) · [CoP 평가 가이드](EVALUATION.md) · [GitHub 릴리스](https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/tag/v0.15.28)
 
 **v0.12.0**은 HWP 원문을 우선해 조문을 비교하고, 표의 셀 좌표·병합 범위·값과 포함된 그림의 파일 내용을 함께 비교합니다. 문서마다 실제 추출 범위와 미지원 항목을 표시하며, HWP를 읽지 못해 HTML로 대체한 결과는 부분 비교로 남깁니다. [v0.12.0 변경 기록](RELEASE-v0.12.0.md)에서 범위를 확인하세요. 출장비·외부 강사료의 교내 규정·한국법령 공동 조회 기능은 유지합니다. [자동 법령 연계 안내](AUTO_LEGAL_INTEGRATION.md) · [v0.10.4 변경 기록](review-2026-10-27.md) · [이전 개선 기록](review-2026-10-07.md) · [빠른 사용과 운영 설정](PERFORMANCE.md)
 
@@ -63,7 +63,7 @@
 | 방법 | 준비 | 연결 |
 |---|---|---|
 | 공용 서버 | 원격 MCP 지원 앱. 인증 없이 주소만 입력 | `https://dgu.kr-univ-rules.com/mcp/rules` |
-| 내 PC | Node.js 20.19 이상 20계열 또는 22.3 이상, 로컬 MCP 지원 앱 | 아래 GitHub 릴리스 설치, 공유 토큰 불필요 |
+| 내 PC | Node.js 20.19 이상 20계열 또는 22.12 이상, 로컬 MCP 지원 앱 | 아래 GitHub 릴리스 설치, 공유 토큰 불필요 |
 
 앱별 등록 방법(Claude Desktop, Claude Code, Cursor, Codex, ChatGPT)은 [README의 설치](../README.md#설치-주소-하나만-넣으면-됩니다)에 있습니다. 재무 도구가 더해진 `/mcp` 주소는 구성원 토큰이 필요하며, 토큰은 운영자(동국대 재무팀 담당자)에게 개별 요청합니다.
 
@@ -74,12 +74,12 @@
 **npm 레지스트리는 현재 미발행**입니다. GitHub의 고정 버전 패키지로 설치합니다.
 
 ```bash
-npm install -g https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/download/v0.15.27/dongguk-rule-mcp-0.15.27.tgz
+npm install -g https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/download/v0.15.28/dongguk-rule-mcp-0.15.28.tgz
 dongguk-rule-mcp --version
 dongguk-rule-mcp --doctor --json
 ```
 
-[tgz를 내려받아](https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/download/v0.15.27/dongguk-rule-mcp-0.15.27.tgz) `npm install -g ./dongguk-rule-mcp-0.15.27.tgz`로 설치해도 됩니다. 설치 권한이 제한된 기관 PC에서는 [직접 실행 방법](COP_GUIDE.md) 또는 공용 연결을 확인하세요.
+[tgz를 내려받아](https://github.com/buenosiempre-cmd/dongguk-rule-mcp/releases/download/v0.15.28/dongguk-rule-mcp-0.15.28.tgz) `npm install -g ./dongguk-rule-mcp-0.15.28.tgz`로 설치해도 됩니다. 설치 권한이 제한된 기관 PC에서는 [직접 실행 방법](COP_GUIDE.md) 또는 공용 연결을 확인하세요.
 
 사용할 앱의 설정 예시를 출력합니다. 아래 중 하나를 선택해 기존 MCP 설정에 추가한 뒤 앱을 완전히 종료하고 다시 실행합니다.
 
@@ -107,20 +107,20 @@ dongguk-rule-mcp --print-config cursor
 
 급여·출장비·위임전결·과거 감사·기안문 인용에 바로 적용할 질문과 도구 입력 예시는 [업무 활용 가이드](WORKFLOWS.md)를 참고하세요.
 
-## 공개 규정 도구 — 기본 17개
+## 공개 규정 도구 — 기본 19개
 
 | 도구 | 용도 |
 |---|---|
 | `get_service_info` | 버전·프로필·도구 범위·이용 안내 확인 |
 | `lookup_dongguk_rule` | 기본 조회: 자연어/규정명 검색 → 개정본 → HWP 조문·별표 발췌; `law_id` 직접 선택 지원 |
 | `search_rule` | 제목·전문으로 규정 후보 목록 검색 |
-| `get_rule_content` | 선택한 규정의 본문·조문·장·키워드 조회 |
+| `get_rule_content` | 선택한 규정의 본문·조문·장·별표·키워드 조회 |
 | `get_rule_full_text` | LAW_ID(선택 HISTORY_ID)의 조문·부칙·별표·서식 텍스트 전문. HWP 우선, 긴 문서는 여러 번에 나누어 받으며 다음 부분은 `cursor` 인수로 이어받기 |
 | `get_rule_toc` | 목차 조회 |
 | `list_rule_history` | 개정 이력 조회 |
-| `applicable_rule` | 기준일 이전 개정본 후보와 부칙의 명시 시행일 대조 |
+| `applicable_rule` | 기준일 이전 개정본 후보, 부칙의 명시 시행일 대조, 현행 대비 조문·별표 변경 |
 | `compare_rule_versions` | HWP 조문 우선 비교와 별표·서식 텍스트, 표 셀·병합 범위, 그림 파일 내용 비교 |
-| `verify_rule_citations` | 비식별 문장의 규정명·조문·제목·항 인용 실존 점검 |
+| `verify_rule_citations` | 비식별 문장의 규정명·조문·제목·항·별표 인용 실존 점검, 법령 서버 연결 시 국가 법령 조문 대조 |
 | `search_rule_deep` | 여러 규정의 전문과 관련 조문 탐색. 전문 색인이 있으면 색인 사용(`mode`로 선택) |
 | `check_rule_updates` | 여러 규정의 개정 여부 일괄 점검, 기준일 이후 개정된 규정 목록 |
 | `get_rule_references` | 규정·조문이 인용한 교내 규정·국가 법령과 역방향 인용(색인 필요). `include_law_text=true`이면 인용된 법령 조문의 현행 원문까지 |
@@ -128,6 +128,8 @@ dongguk-rule-mcp --print-config cursor
 | `find_rules_by_law` | 국가 법령·조문을 인용한 규정 조문을 거꾸로 조회(전문 색인 필요). `amendment`를 주면 그 개정으로 바뀐 조문을 인용한 규정만, 전후 문구·조문별 시행일·조문 이동 여부와 함께 |
 | `compare_university_rules` | 동국대와 타대학(최대 5개) 규정에서 주제어가 든 조문을 학교별로 나란히 표시. 기본 켜짐(운영자가 `DONGGUK_UNIVERSITY_COMPARISON_ENABLED=0`으로 끌 수 있음), 자세한 범위는 아래 "타대학 규정 비교" |
 | `compare_university_topic` | 한 주제를 등록된 타대학 전체와 동국대에서 한 번에 비교. 위임전결 금액·결재권한·계약 금액은 저장된 원문 인용을 쓰고, 금액은 원문 문장만 인용하며 없으면 추정하지 않음. 규정을 찾지 못하면 `자료 없음` |
+| `find_approval_authority` | 업무와 금액에 맞는 줄을 위임전결규정 별표에서 찾아 전결권자 표시. `organization`으로 WISE캠퍼스·산학협력단 규정 선택. 금액은 가장 좁은 구간에 맞추며, 표시가 하나가 아닌 줄은 확인 필요로 알림 |
+| `check_citation_drift` | 규정끼리의 인용을 지금 조문과 대조해 없는 조문, 삭제된 조문, 번호가 옮겨진 조문, 제목이 다른 조문, 없는 항을 점검 신호로 표시(전문 색인 필요). 오류 판정이 아니라 다시 볼 지점 |
 
 제목 검색·공식 사이트 전문검색의 기본 단일 조회에서 후보가 모호하면 `AMBIGUOUS_RULE`과 후보 목록을 반환합니다. 자연어 색인 조회에서는 아래와 같이 최대 3개 규정의 미확정 미리보기를 반환합니다. 제목·적용범위를 확인한 뒤 후보의 `LAW_ID`를 `lookup_dongguk_rule`의 `law_id`로 보내 선택합니다. 관련 없는 첫 검색 결과를 업무 근거로 확정하지 않습니다.
 
@@ -140,7 +142,7 @@ dongguk-rule-mcp --print-config cursor
 - **개정 비교:** 양쪽 개정본의 HWP 조문을 우선 비교합니다. HWP를 읽을 수 없으면 HTML 조문으로 대체하고 부분 상태와 대체 사유를 표시합니다. 기본값인 `include_appendices:true`에서는 별표·서식 텍스트와 표의 셀 좌표·행/열 병합 범위·값, 포함된 그림 파일의 SHA-256 해시도 비교합니다. `include_appendices:false`는 별표·서식 비교를 생략하며 HWP 조문 우선 원칙은 유지합니다.
 - **결과 해석:** 그림 파일의 동일·변경 판정은 OCR, 그림 속 문구의 의미 해석 또는 페이지 배치 비교를 뜻하지 않습니다. 실제 추출 누락·미지원 객체·식별 모호성은 부분 상태로 남기며 “변경 없음”으로 단정하지 않습니다. 시행일과 업무 적용성은 부칙·적용범위를 별도로 확인합니다.
 - **전문 색인:** `dongguk-rule-mcp --build-index`로 만든 HTML 본문 색인은 후보를 찾는 데 사용하며, 별표 내용은 순위에 반영되지 않습니다. `search_rule_deep`은 색인 결과를 현행 목록의 최신 개정본과 대조하고, 개정된 규정은 다시 읽습니다. 색인이 없거나 8일을 넘기면 공식 사이트 검색으로 대체합니다. `lookup_dongguk_rule`은 오래된 색인도 후보 탐색에 사용하되 오래됨을 표시하고, 선택한 규정의 연혁·원문을 별도로 조회합니다(기존 캐시 정책 적용). 별표·금액표는 이 통합 조회의 원문 발췌로 확인합니다.
-- **의미검색(선택):** 운영자가 로컬 임베딩 런타임을 설치하고 `--build-semantic-index`를 실행한 서버에서만 `lookup_dongguk_rule`의 자연어 질문 조회에 조문 단위 의미검색을 함께 씁니다. 낱말 색인을 보조해 규정 순위를 조정하고 뜻이 가까운 조문 하나를 발췌에 더할 뿐, 적용 규정을 확정하지 않습니다. 별표·서식은 범위 밖이고, 설치하지 않았거나 불러오지 못하면 낱말 색인만으로 답합니다. 사용 여부는 응답의 `search.semantic`에 표시합니다.
+- **의미검색(선택):** 운영자가 로컬 임베딩 런타임을 설치하고 `--build-semantic-index`를 실행한 서버에서만 `lookup_dongguk_rule`의 자연어 질문 조회에 조문 단위 의미검색을 함께 씁니다. 낱말 색인을 보조해 규정 순위를 조정하고, 규정 안에서는 낱말과 뜻을 같은 비중으로 합쳐 조문 순서와 개수를 정합니다([설명](ranking.md#후보와-조문을-얼마나-보여-줄지)). 적용 규정을 확정하지는 않습니다. 별표·서식은 범위 밖이고, 설치하지 않았거나 불러오지 못하면 낱말 색인만으로 답합니다. 사용 여부는 응답의 `search.semantic`에 표시합니다.
 - **범위 판별(기본 켜짐):** 순위 결합과 일상어 이름 사전을 기본으로 사용합니다. `DONGGUK_MCP_RANKING=legacy`, `DONGGUK_MCP_LABELS=0`으로 각각 끄며 변수 삭제·빈 값·모르는 값은 기본 켜짐으로 돌아갑니다. 의미검색은 런타임·벡터가 있으면 자동입니다. 순위는 법적 적용 여부를 확정하지 않습니다. [설명](ranking.md)
 - **법령 원문 연계:** 법령 서버 주소(`DONGGUK_LEGAL_MCP_URL`)나 키(`LAW_OC`)가 있는 서버에서 기본으로 켜집니다. 없으면 오류 대신 `not_configured`와 설정 안내(`notice`, `setup`)를 돌려주고 규정 인용 결과는 그대로 반환합니다. 조문이 특정된 인용만, 한 번에 8개 조문까지 현행 원문을 가져옵니다. 법령 서버의 성공 응답은 캐시해 같은 법령을 여러 규정이 인용해도 다시 부르지 않습니다. 규정 제정·개정 당시의 조문과 다를 수 있습니다. 법령 서버가 응답하지 않으면 규정 인용 결과만 돌려줍니다.
 - **상위법령 관계:** `get_rule_upper_laws`의 점검 신호는 규정을 다시 볼 지점이며, 법령과 규정의 충돌이나 적용 여부의 판정이 아닙니다. 법령은 조회 시점의 현행본과 대조합니다. 조문 개정 표시는 공포일 기준이고, 인용한 규정 조문에 개정 표시일이 없으면 규정 개정일과 비교합니다. 제명이 바뀐 법령은 같은 번호의 현행 조문을 보여 주되 같은 내용이라고 보지 않습니다. 법령을 인용하지 않은 규정에 붙는 주제 후보는 규정 제목으로 고른 목록입니다. 한 번에 법령 12개·조문 8개까지 확인하고(남은 법령은 `law_offset`에 `page.nextOffset`을 넣어 이어서 확인), 법령 서버 연결 정보가 없거나 운영자가 꺼 둔 서버에서도 확인할 법령명·조문과 설정 안내를 돌려주며, `include_text=true`이면 인용 규정 조문과 법령 본문 미확보 상태를 함께 보여 줍니다.
@@ -166,7 +168,7 @@ v0.10.1의 `lookup_dongguk_rule`은 응답과 규정별 `evidenceStatus`(`retrie
 
 `get_rule_upper_laws({"law_id": LAW_ID, "article": "제9조", "include_text": true})`로 인용이 나온 **규정 조문 원문과 인용한 현행 국가 법령 조문 원문**을 2열로 읽을 수 있습니다. `article`을 생략하면 규정 전체에서 인용을 찾고, 과거 규정은 `history_id`로 고릅니다. 과거 규정을 골라도 오른쪽 법령은 조회 시점의 현행본입니다. 과거 당시 법령의 대조나 충돌·적용 여부 판정이 아닙니다. 점검 신호·CAVEAT는 그대로 제공합니다.
 
-규정 쪽은 인용 추출에 쓴 **HTML 조문 전체**이며 짧은 `citationText`만 보여 주지 않습니다. 별표·서식·그림을 포함한 규정 전문 조회는 `get_rule_full_text`를 사용하세요. 법령 쪽은 기존 korean-law 연동으로 확보한 본문을 재사용하며 새 API나 추가 법령 조회를 만들지 않습니다. `include_text:false`(기본)에서는 양쪽 본문과 대조 쌍을 반환하지 않습니다. 도구 수는 공개 17개·finance 기본 19개이며 재무 컨텍스트 2개를 별도로 켜면 20개입니다.
+규정 쪽은 인용 추출에 쓴 **HTML 조문 전체**이며 짧은 `citationText`만 보여 주지 않습니다. 별표·서식·그림을 포함한 규정 전문 조회는 `get_rule_full_text`를 사용하세요. 법령 쪽은 기존 korean-law 연동으로 확보한 본문을 재사용하며 새 API나 추가 법령 조회를 만들지 않습니다. `include_text:false`(기본)에서는 양쪽 본문과 대조 쌍을 반환하지 않습니다. 도구 수는 공개 19개·finance 기본 21개이며 재무 컨텍스트 2개를 별도로 켜면 23개입니다.
 
 구조화 응답의 기존 `laws`, `textCoverage`, `evidenceStatus`, `incompleteReasons`에 `comparison`을 추가했습니다.
 
@@ -257,11 +259,11 @@ node scripts/law-updates.js --law 고등교육법 --since 2026-01-01
 {"query": "빌린 장비 잃어버리면 물어내야 해?", "keywords": "물품, 분실, 변상"}
 ```
 
-- **쓰임:** 핵심어는 규정 고르기와 조문 고르기에 모두 쓰이며, 질문의 구어 표현보다 우선합니다. 질문의 낱말은 낮은 비중으로 함께 세어 핵심어가 빠뜨린 맥락을 채웁니다. 캠퍼스·기관 범위(WISE, 산학협력단, 대학원 등)는 핵심어가 아니라 `query`에서 읽습니다.
+- **쓰임:** 핵심어는 규정 고르기와 조문 고르기에 모두 쓰이며, 질문의 구어 표현보다 우선합니다. 질문의 낱말은 낮은 비중으로 함께 세어 핵심어가 빠뜨린 맥락을 채웁니다. 의미검색을 함께 쓰면 핵심어 검색과 질문만의 검색 결과를 같은 비중으로 합쳐 규정 순서를 정합니다. 캠퍼스·기관 범위(WISE, 산학협력단, 대학원 등)는 핵심어가 아니라 `query`에서 읽습니다.
 - **형식:** 명사 2~6개를 쉼표로 구분합니다. "계약 해지"처럼 띄어 쓴 핵심어는 한 구로 보고, 규정이 붙여 쓴 꼴(계약해지)과 조문 제목에 구 전체가 든 경우를 함께 찾습니다. 200자를 넘거나 문자열이 아니면 `INVALID_ARGUMENT`, 개인번호·계좌·인증정보가 있으면 `SENSITIVE_INPUT`으로 거절합니다. 8개를 넘는 핵심어와 "규정"·"동국대" 같은 말은 쓰지 않습니다.
 - **핵심어가 맞지 않을 때:** 어느 규정에도 없는 핵심어만 있거나 비어 있으면 질문만 넣은 조회와 같은 결과를 반환합니다. 규정에는 있지만 질문과 동떨어진 핵심어를 줘도, 질문만으로 고른 1순위 규정은 미리보기 3개 가운데 마지막 자리에 남기고(`rules[].selectedBy:"question"`), 두 검색이 함께 찾은 규정에서는 아래 한도 안에서 질문만으로 고른 조문도 보존합니다. 한 규정만 단독으로 보여 주는 것은 질문만으로도 그 규정이 뚜렷할 때로 한정합니다.
 - **질문의 2순위 후보:** 두 검색의 선두가 같고 질문만으로는 여러 규정이 필요한 경우, 범위에 맞는 2위 후보를 빈 자리에 추가할 수 있습니다. 자리가 가득 차 있으면 기존 검색과 질문 1위 보존이 정한 상위 3개 및 순서를 유지합니다. 새 질문 2위 후보가 이 구성을 교체하지 않습니다. 이때 상위 후보 둘 이상이 같고 질문의 2위가 핵심어 미리보기 바로 다음이거나, 질문과 핵심어가 함께 적은 낱말이 그 규정 본문에 있고 전체 규정의 1% 이하에서 쓰이면 `search.otherCandidates`에 남깁니다. 기관·캠퍼스 이름만으로 희소 주제 조건을 채우지 않습니다. 규정 수 상한은 그대로 3개입니다.
-- **조문 보존과 한도:** 기본 발췌(질문 경로로 되살린 규정 포함)의 우선순위를 유지한 뒤 두 검색이 따로 고른 누락 본칙 조문 중 관련성 조건을 통과한 것만 추가합니다. 질문 낱말 하나가 조문 제목에 있거나 서로 다른 질문 낱말 둘 이상이 실제 조문 본문에 있어야 합니다. 캠퍼스·기관 이름만의 일치는 쓰지 않습니다. 이미 범위 불일치로 표시된 후보, 질문과 다른 주체의 규정, 질문이 요청하지 않은 대학원 규정은 추가하지 않습니다. 텍스트에도 ‘추가 참고 조문’ 경계를 표시하며 일치만으로 적용 여부를 확정하지 않습니다. `max_sections`를 생략하고 `terms`·조문/별표 선택자·기준일이 없는 자동 조회에서만 기존 자리 외 최대 3개, 합계 최대 6개 자리까지 사용합니다(`query.maxSections`). 조문의 예외·후속 문단을 통째로 넣을 공간이 없으면 추가하지 않습니다. 기존 글자 한도(다중 미리보기 6,000)는 늘리지 않습니다. 색인 개정본과 조회 개정본이 다르면 이 추가를 하지 않습니다. 짧은 본문 전체 반환과 조문에 딸린 문단은 종전처럼 별도 문맥으로 취급하므로, 이 자리 수가 실제 Markdown 문단 수와 같지는 않습니다.
+- **조문 보존과 한도:** 기본 발췌(질문 경로로 되살린 규정 포함)의 우선순위를 유지한 뒤 두 검색이 따로 고른 누락 본칙 조문 중 관련성 조건을 통과한 것만 추가합니다. 질문 낱말 하나가 조문 제목에 있거나 서로 다른 질문 낱말 둘 이상이 실제 조문 본문에 있어야 합니다. 캠퍼스·기관 이름만의 일치는 쓰지 않습니다. 이미 범위 불일치로 표시된 후보, 질문과 다른 주체의 규정, 질문이 요청하지 않은 대학원 규정은 추가하지 않습니다. 텍스트에도 ‘추가 참고 조문’ 경계를 표시하며 일치만으로 적용 여부를 확정하지 않습니다. `max_sections`를 생략하고 `terms`·조문/별표 선택자·기준일이 없는 자동 조회에서만 기존 자리 외 최대 3개, 합계 최대 6개 자리까지 사용합니다(`query.maxSections`). 조문의 예외·후속 문단을 통째로 넣을 공간이 없으면 추가하지 않습니다. 기존 글자 한도(다중 미리보기 6,000)는 늘리지 않습니다. 의미검색을 함께 쓰면 질문만으로 고른 조문 가운데 그 규정의 첫 조문에 견주어 근거가 충분한 것만 추가합니다. 색인 개정본과 조회 개정본이 다르면 이 추가를 하지 않습니다. 짧은 본문 전체 반환과 조문에 딸린 문단은 종전처럼 별도 문맥으로 취급하므로, 이 자리 수가 실제 Markdown 문단 수와 같지는 않습니다.
 - **응답 기록:** 적용한 핵심어와 규정에 없어 쓰지 못한 핵심어는 `search.keywords`(`applied`, `used`, `missing`, `rewritten`, `questionRuleKept`)와 본문의 "핵심어(keywords)" 줄에서 확인합니다. `questionRuleKept`는 질문 경로 때문에 실제 미리보기에 보존한 규정의 ID이며 1위 또는 위 조건을 만족한 2위일 수 있습니다. `search.otherCandidates`에만 남긴 규정은 `questionRuleKept`로 표시하지 않으며 `selectedBy:"question"`으로 구분합니다. 이 후보의 본문은 아직 조회하지 않았으므로 필요하면 law_id로 다시 조회합니다. 관련성·대상 조건으로 제외한 조문은 한도 누락 목록에 넣지 않습니다. 추가 발췌가 있거나 한도로 추가하지 못한 조문이 있으면 선택 필드 `rules[].excerpt.additionalArticles`의 `included`·`omitted`에 기록합니다. 한도로 빠진 조문은 본문에도 번호로 안내하고 `incompleteReasons`에 `ADDITIONAL_ARTICLE_LIMIT`를 더합니다. `omitted`가 비었다고 질문에 필요한 모든 조문을 찾았다는 뜻은 아닙니다.
 - **`terms`와의 차이:** `terms`는 그대로 명시 발췌 조건입니다. 조문·별표 번호를 알 때만 쓰고, 주제어는 `keywords`에 넣습니다. `law_id`나 규정명으로 규정을 정한 조회에서도 `keywords`로 그 규정 안의 조문을 고릅니다.
 - **`rule_keyword`:** 규정의 정확한 이름을 알 때만 씁니다. `query`와 함께 보낸 `rule_keyword`가 현행 규정명(별칭 포함)과 일치하지 않으면 제목 검색으로 후보 목록을 돌려주는 대신 그 값을 핵심어로 쓰고 질문으로 규정을 찾습니다(`query.ruleKeywordUsedAsKeyword`). 이때 조문·별표 번호 없이 주제어만 든 `terms`는 발췌 조건으로 그대로 쓰면서 규정 고르기에도 반영하고, 색인이 고른 조문을 발췌에 함께 넣습니다. 색인이 없으면 이 처리를 하지 않습니다. `query` 없이 `rule_keyword`만 보낸 조회는 그대로입니다.
@@ -288,7 +290,7 @@ HTTP는 stateless Streamable HTTP이며 MCP 경로는 POST 요청을 사용합�
 | 경로 | 범위 |
 |---|---|
 | `/`, `/guide` | 인증정보를 포함하지 않는 구성원 안내 페이지 |
-| `/mcp/rules` | 서버 프로필과 무관하게 공개 규정 17개 도구. 공용 서버에서는 인증 없이 열고 IP별 호출 제한 적용 |
+| `/mcp/rules` | 서버 프로필과 무관하게 공개 규정 19개 도구. 공용 서버에서는 인증 없이 열고 IP별 호출 제한 적용 |
 | `/mcp` | 운영자가 지정한 프로필의 도구, 기존 연결 경로. 공용 서버에서는 토큰 필요 |
 | `/health`, `/ready` | 프로세스·요청 수용 상태; 원문 조회 성공을 의미하지 않음 |
 | `/status` | 관리용 인증이 필요한 집계 운영 상태 |
@@ -385,7 +387,7 @@ MIT. 원본 Python 구현: 서준호. Node.js MCP 포팅·운영 개선: 오승�
   - 세종대는 현행 규정 전체가 한 페이지(약 5MB)에 실려 있어 이 대학에만 응답 한도를 6 MiB로 두고, 원문은 캐시에 두지 않은 채(캐시는 UTF-8 바이트 기준 2 MiB 이하만) 파싱한 목록만 10분 동안 재사용합니다(`coverage.mode:"catalog_pdf"`). 시행일은 목록에 적힌 시행일(`effectiveSource:"list"`)이며, 목록에 제정·개정 날짜만 있는 규정은 시행일 미확인입니다.
   - 가천대는 규정집 위젯의 공개 JSON 목록과 규정별 첨부를 읽습니다(`coverage.mode:"catalog_files"`). 첨부가 PDF면 텍스트 레이어를, 한글 파일이면 기존 HWP 추출기의 본문을 씁니다(`sourceType`으로 구분). 그 밖의 형식은 `DOCUMENT_FORMAT_UNSUPPORTED`, 한글 파일 해석 실패는 `HWP_PARSE_FAILED`·`HWP_NO_ARTICLES`로 규정별 실패에 남깁니다.
 - 한국외대와 상명대는 넣지 않았습니다. 한국외대 규정집은 본문이 이미지라 OCR 없이는 읽을 수 없고, 상명대 규정집은 게스트 로그인 세션이 있어야 열립니다(로그인·쿠키를 쓰지 않는 원칙).
-- PDF는 8 MiB·200페이지·추출 텍스트 100만 코드 단위로 제한하고, 별도 worker에서 최대 10초·동시 2건까지 추출합니다. 초과·취소는 실패 사유로 반환합니다. PDF 바이너리는 공용 텍스트 캐시에 저장하지 않습니다. `pdf-parse` 2.4.5를 고정하며 지원 런타임은 Node 20.19.x 이상 20계열 또는 22.3 이상입니다(Node 21 제외). CI는 20.19·22·24에서 검증합니다. [추출기 공식 호환성 문서](https://github.com/mehmet-kozan/pdf-parse/blob/main/docs/troubleshooting.md)
+- PDF는 8 MiB·200페이지·추출 텍스트 100만 코드 단위로 제한하고, 별도 worker에서 최대 10초·동시 2건까지 추출합니다. 초과·취소는 실패 사유로 반환합니다. PDF 바이너리는 공용 텍스트 캐시에 저장하지 않습니다. `pdf-parse` 2.4.5를 고정하며 지원 런타임은 Node 20.19.x 이상 20계열 또는 22.12 이상입니다(Node 21 제외). CI는 20.19·22·24에서 검증합니다. [추출기 공식 호환성 문서](https://github.com/mehmet-kozan/pdf-parse/blob/main/docs/troubleshooting.md)
 - `retrieved`, `partial`, `no_match_in_scope`, `unsupported`, `unavailable` 구분. 조문 미발견은 규정 부존재를 뜻하지 않음. HWP 별표·시행일·법적 적용성은 미확인.
 - 참고 저장소 2026년 7월 탐지 설정 포팅으로 현재 가용성을 보장하지 않음. 차단 우회·로그인·리다이렉트 없음. 서울시립·숭실은 참고 자료의 HTTP 공개 주소.
 - 기본으로 켜져 있습니다(공개·재무 프로필 모두). 운영자가 `DONGGUK_UNIVERSITY_COMPARISON_ENABLED=0`을 넣었을 때만 꺼지고, 그때는 `NOT_CONFIGURED`와 꺼진 사유를 돌려줍니다. `get_service_info`의 `integrations.universityComparison.configured`에 켜짐 여부를 표시합니다.
@@ -451,7 +453,7 @@ npm run benchmark:natural-language -- --questions test/fixtures/natural-language
 
 범위는 0부터 시작하는 UTF-16 오프셋이고 `end`는 제외한다. `input.slice(start,end) === text`다. 결과는 동일 인용을 중복 제거하므로 모든 출현 위치를 나열하지 않는다.
 
-조 번호 1~999, 가지번호 1~99, 원문자 ①~㊿로 확인할 수 있는 항 1~50을 지원한다. 숫자를 끝까지 읽은 뒤 지원 여부를 판정한다. 별표·별지·번호 붙은 서식·호·목과 범위 밖 번호는 `UNSUPPORTED_CITATION`(⚠)이다. `다목적실`이나 일반 명사 `서식`은 상세 인용으로 취급하지 않는다.
+조 번호 1~999, 가지번호 1~99, 원문자 ①~㊿로 확인할 수 있는 항 1~50을 지원한다. 숫자를 끝까지 읽은 뒤 지원 여부를 판정한다. 별표·별지·번호 붙은 서식·호·목과 범위 밖 번호는 `UNSUPPORTED_CITATION`(⚠)이다. 다만 번호만 쓴 별표(`별표 1`)가 최신 판 HWP 원문에 하나 있으면 `APPENDIX_EXISTS`(✓)다. 별표 안의 행·호는 확인하지 않으며, 원문에 없거나 원문을 읽지 못하면 별도 첨부일 수 있어 ⚠로 남긴다. `다목적실`이나 일반 명사 `서식`은 상세 인용으로 취급하지 않는다.
 
 나열된 항은 같은 규정 멘션과 같은 문장에서 바로 앞 조문을 이어받는다. 이어받을 조문이 없으면 항 번호를 보존하고 `UNBOUND_PARAGRAPH` 사유로 확인필요 처리한다. 문장·문단·규정 멘션을 넘어 승계하지 않는다. 지원되는 항이라도 원문 항 표기가 없으면 `HANG_UNVERIFIED`, 확인된 항 목록에 없으면 `HANG_NOT_FOUND`다.
 
@@ -463,13 +465,15 @@ npm run benchmark:natural-language -- --questions test/fixtures/natural-language
 
 정확한 교내 제목이 없을 때 법·법률·시행령·시행규칙 형태의 명칭은 `EXTERNAL_LAW`(⚠) 후보로 둔다. 규칙·규정 등 교내에도 쓰는 이름이나 `계산하는 법` 같은 서술은 `CITATION_SOURCE_UNVERIFIED`(⚠)로 구분하여 교내 규정명 오기·약칭 또는 다른 출처인지 확인하도록 안내한다. 검색 실패는 `RULE_SEARCH_UNAVAILABLE`이며, 어느 경고도 국가 법령의 실존 확인을 뜻하지 않는다.
 
-`같은 법`·`동법`은 같은 문단의 직전 법령명을 이어받는다. 선행명이 없거나 직전 이름이 교내 규정 형태이면 `CITATION_SOURCE_UNVERIFIED`(⚠)로 조응을 보존한다. 이 상태와 `EXTERNAL_LAW`는 `needsReview`에만 포함하고 `verified`·`exists`에 포함하지 않는다. 국가 법령의 조문 실존·시행일·적용 여부는 한국법령 MCP로 별도 확인한다. [공개 채점 셋 초안](citation-evaluation-draft.md)에 고정 근거와 재현 방법을 적었다.
+`같은 법`·`동법`은 같은 문단의 직전 법령명을 이어받는다. 선행명이 없거나 직전 이름이 교내 규정 형태이면 `CITATION_SOURCE_UNVERIFIED`(⚠)로 조응을 보존한다. 이 상태와 `EXTERNAL_LAW`는 `needsReview`에만 포함하고 `verified`·`exists`에 포함하지 않는다.
+
+법령 서버가 연결돼 있으면 조문이 있는 `EXTERNAL_LAW` 인용을 현행 법령과 대조한다(법령 6개, 법령마다 조문 8개까지). 결과는 `EXTERNAL_LAW_EXISTS`(✓), 제목 불일치·옛 법령명·호·목·항 미확인이면 `EXTERNAL_LAW_REVIEW`(⚠), 현행 법령에 조문이 없거나 삭제됐으면 `EXTERNAL_LAW_ARTICLE_NOT_FOUND`(✗, 옛 법령명이면 ⚠), 항이 없으면 `EXTERNAL_LAW_HANG_NOT_FOUND`(✗), 같은 이름의 법령이 없으면 `EXTERNAL_LAW_NAME_UNCONFIRMED`(⚠)다. 대조한 법령은 `law`에 이름·시행일·링크로 적는다. 서버가 없거나 답하지 않으면 `EXTERNAL_LAW`로 남는다. 과거 시점의 조문과 적용 여부는 확인하지 않는다. [공개 채점 셋 초안](citation-evaluation-draft.md)에 고정 근거와 재현 방법을 적었다.
 
 | 요약 | 집계 계약 |
 |---|---|
-| `verified` | 미지원 범위가 없고 `EXISTS` 또는 `RULE_EXISTS`인 반환 인용 수 |
-| `exists` | `EXISTS`, `RULE_EXISTS`, `CONTENT_MISMATCH`, `TITLE_SIMILAR`, `TITLE_UNVERIFIED`, `HANG_UNVERIFIED` 수. 전체 검증 성공 수와 다르다. |
-| `notFound` | `NOT_FOUND`, `HANG_NOT_FOUND` 수 |
+| `verified` | 미지원 범위가 없고 `EXISTS` 또는 `RULE_EXISTS`인 반환 인용과 `APPENDIX_EXISTS`, `EXTERNAL_LAW_EXISTS` 수 |
+| `exists` | `EXISTS`, `RULE_EXISTS`, `CONTENT_MISMATCH`, `TITLE_SIMILAR`, `TITLE_UNVERIFIED`, `HANG_UNVERIFIED`, `APPENDIX_EXISTS`, `EXTERNAL_LAW_EXISTS`, `EXTERNAL_LAW_REVIEW` 수. 전체 검증 성공 수와 다르다. |
+| `notFound` | `NOT_FOUND`, `HANG_NOT_FOUND`와 ✗로 표시한 국가 법령 결과 수 |
 | `needsReview` | ⚠ 결과 수. `ARTICLE_SELECTOR_UNVERIFIED`와 `UNSUPPORTED_CITATION`을 포함한다. |
 | `total` | 이번 호출에서 반환한 중복 제거 인용 수 |
 | `floating` | 같은 문단에서 규정명을 확정하지 못한 선택자 수 |

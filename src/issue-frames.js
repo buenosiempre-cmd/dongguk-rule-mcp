@@ -50,6 +50,8 @@ const FRAMES = [
     subjects: ['교직원', '교원', '직원', '임원'],
     exclude: { title: ['학생', '수학여행', '현장학습'], article: [] },
     context: ['출장', '여비', '일비', '숙박', '식비', '교통', '운임', '항공'],
+    // "해외출장 등 부득이한 사유" or "숙박권" in another rule says nothing about travel expenses.
+    bodyEvidence: /여비|출장비|숙박비|숙박료|일비|운임|항공료|출장\s*(?:명령|신청|승인|허가|복명|보고)|출장을\s*(?:명|신청|승인|허가)/,
     upperLaws: [
       { lawName: '공무원 여비 규정', articles: [] },
       { lawName: '소득세법', articles: ['제12조'] },
@@ -198,6 +200,7 @@ function analyzeArticle(block, rule, frame) {
     const line = eligible.find(l => slot.patterns.some(p => p.test(l))) || (inHeading && (headingMatch || titleMatch) ? headLine : null);
     if (line) slots.push({ key: slot.key, label: slot.label, evidence: line.slice(0, 200), inHeading });
   }
+  if (!headingMatch && !titleMatch && frame.bodyEvidence && !frame.bodyEvidence.test(body)) return { excluded: 'mention_only' };
   if (!headingMatch && (!inContext || !slots.length)) return { excluded: 'mention_only' };
   // '교직원'이 맞으면 그 안의 '직원'은 따로 세지 않는다.
   const found = frame.subjects.filter(s => body.includes(s) || rule.title.includes(s));

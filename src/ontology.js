@@ -163,11 +163,30 @@ function bodySubject(rule) {
 const places = compiledScopes.filter(x => x.axis === 'campus' || x.edition).map(x => ({
   id:x.id, axis:x.axis, ask:x.place ? new RegExp(x.place.ask,x.flags) : x.ask, title:x.place ? new RegExp(x.place.title,x.flags) : x.title,
 }));
+// A place can be named to leave it out: "(산학협력단 제외)", "의학계열이 아닌 교원", "경주 말고".
+// Such a name is not what the question asks for. The phrase is cut from the text everything else
+// reads, and rules written for that place count as rules for another place.
+const exclusions = places.map(x => ({id:x.id, phrase:new RegExp(`(?:[(（]\\s*)?[가-힣A-Za-z]{0,12}(?:${x.ask.source})(?:\\s*(?:캠퍼스|소속|직원|교원|교수|학생))*(?:은|는|이|가|을|를)?\\s*(?:제외|빼고|말고|아닌|아니고|아니라|이외|외에)[가-힣]{0,6}(?:\\s*[)）])?`,'gi')}));
+// The same question is read once per rule; the last answer is kept.
+let lastExclusion = null;
+function withoutExcludedPlaces(query) {
+  if (lastExclusion?.query === query) return lastExclusion.result;
+  let text = typeof query === 'string' ? query : '';
+  const excluded = [];
+  for (const {id,phrase} of exclusions) {
+    const rest = text.replace(phrase,' ');
+    if (rest !== text) { excluded.push(id); text = rest; }
+  }
+  const result = freeze({text:excluded.length ? text.replace(/\s+/g,' ').trim() : text, excluded});
+  lastExclusion = {query,result};
+  return result;
+}
 function placeRequest(query, campus = 'all') {
-  const text = compact(query);
+  const affirmed = withoutExcludedPlaces(query), text = compact(affirmed.text);
   const campuses = new Set(campus === 'wise' || campus === 'seoul' ? [campus] : []), institutions = [];
   for (const place of places) if (place.ask.test(text)) place.axis === 'campus' ? campuses.add(place.id) : institutions.push(place.id);
-  return freeze({campuses:[...campuses],institutions,specified:campuses.size > 0 || institutions.length > 0,ambiguous:campuses.size > 1 || institutions.length > 1});
+  return freeze({campuses:[...campuses],institutions,specified:campuses.size > 0 || institutions.length > 0,ambiguous:campuses.size > 1 || institutions.length > 1,
+    ...(affirmed.excluded.length ? {excluded:affirmed.excluded} : {})});
 }
 const titlePlaces = new Map();
 function placeOf(title) {
@@ -192,8 +211,9 @@ function bodyCampus(rule) {
 // whatever else agrees: "WISE캠퍼스 산학협력단 취업규칙" is not a neutral rule for a question
 // about 서울캠퍼스 산학협력단.
 function placeAgreement(title, request) {
-  if (!request?.specified) return 0;
   const rule = placeOf(title);
+  if (request?.excluded && [...rule.campus,...rule.institution].some(id => request.excluded.includes(id))) return -1;
+  if (!request?.specified) return 0;
   const clash = (named, asked) => named.length > 0 && asked.length > 0 && !named.some(id => asked.includes(id));
   const clashes = Number(clash(rule.campus, request.campuses)) + Number(clash(rule.institution, request.institutions));
   if (clashes) return -clashes;
@@ -232,4 +252,4 @@ function createFacetSignal({corpus, query, keywords} = {}) {
   const covers = (wider, narrower) => !!data.subjects.find(x => x.id === wider)?.covers.includes(narrower);
   return Object.freeze({question,ruleOf,matchOf:lawId=>matchFacets(question,ruleOf(lawId)),covers,status:loaded.status});
 }
-module.exports = { data, dataStatus:loaded.status, validateData, loadOntologyData, questionFacets, ruleFacets, matchFacets, createFacetSignal, bodySubject, placeRequest, placeOf, placeAgreement, bodyCampus };
+module.exports = { data, dataStatus:loaded.status, validateData, loadOntologyData, questionFacets, ruleFacets, matchFacets, createFacetSignal, bodySubject, withoutExcludedPlaces, placeRequest, placeOf, placeAgreement, bodyCampus };

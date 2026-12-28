@@ -35,6 +35,13 @@ const RULES = [
   // Meaning condition: 8 leads by words, 9 is the closest in meaning to a question about a broken one.
   { title: '계측기 점검규정', text: '### 제2조(점검 주기)\n계측기 점검 주기는 분기로 한다. 계측기 점검 주기는 따로 정할 수 있다.' },
   { title: '계측기 수리내규', text: '### 제2조(수리)\n계측기가 망가지면 수리를 신청한다. 계측기 점검 결과에 따른다.' },
+  { title: '변경 기록 지침', text: '### 제2조(변경)\n반출증 사본을 함께 보관한다.' },
+  { title: '자료 보관 안내', text: '### 제2조(보관)\n반출증 사본을 함께 보관한다.' },
+  { title: 'WISE캠퍼스 계측창고 지침', text: '### 제2조(열쇠 대여)\n계측창고 열쇠 대여는 담당자가 승인한다.' },
+  { title: '공용 보관실 안내', text: '### 제2조(확인)\n계측창고 출입을 확인한다.' },
+  ...['항로 심사 지침', '항로 심사 세칙'].map(title => ({
+    title, text: [1, 2, 3, 4].map(i => '### 제' + i + '조(항로 심사)\n항로 심사 ' + '가'.repeat(620)).join('\n\n'),
+  })),
 ];
 const CATALOG = RULES.map((rule, i) => ({ lawId: i + 1, historyId: 10 * (i + 1), title: rule.title, code: `3-1-${i + 1}`, revisedAt: '2026.01.01' }));
 const dir = path.join(root, 'dongguk-rule-mcp', 'v2', 'public');
@@ -100,6 +107,26 @@ async function main() {
     const staleOther = await full({ query: '서울캠퍼스 표본실 열람 예약' });
     check('옛 색인: 색인에는 없던 불일치도 조회한 원문에 있을 때만 알림(색인이 고르지 않은 안내는 만들지 않음)', staleOther.data.rules.find(rule => rule.lawId === 6).historyId === 61 && !staleOther.text.includes('적용 범위 확인: 이 규정 제1조는 서울캠퍼스'));
 
+    const request = { query: '항로 심사', keywords: '항로, 심사' };
+    const automatic = await call(request);
+    const limited = await call({ ...request, max_sections: 3 });
+    const counts = data => data.rules.map(r => (r.excerpt.text.match(/### 제\d+조/g) || []).length).join();
+    check('같은 근거의 두 후보 중 첫 후보에만 네 번째 조문을 복구', counts(automatic) === '4,3');
+    check('직접 명시한 발췌 상한을 유지', counts(limited) === '3,3');
+
+    const alternate = await call({ query: '반출증 사본을 바꾸면 어떻게 하나요' });
+    check('확장어는 후보 순위에 쓰되 같은 직접 근거를 가진 후보를 제외하지 않음',
+      alternate.search.selection === 'multiple_candidates' && alternate.search.searchTerms.includes('변경') &&
+      alternate.rules.map(rule => rule.lawId).join() === '10,11');
+    const direct = await call({ query: '반출증 사본 변경' });
+    check('질문에 직접 적은 변경은 단독 미리보기 근거가 될 수 있음',
+      direct.search.selection === 'single_candidate' && direct.rules[0].lawId === 10);
+    const includedPlace = await call({ query: '계측창고 열쇠 대여 (WISE캠퍼스)' });
+    const excludedPlace = await call({ query: '계측창고 열쇠 대여 (WISE캠퍼스 제외)' });
+    check('명시한 캠퍼스의 규정은 해당 캠퍼스를 제외한 질문에서 단독 미리보기 하지 않음',
+      includedPlace.search.selection === 'single_candidate' && includedPlace.rules[0].lawId === 12 &&
+      excludedPlace.search.selection === 'multiple_candidates' && excludedPlace.rules.slice(0, 2).map(rule => rule.lawId).join() === '12,13');
+
     // Meaning condition, with a stand-in embedder. Rule 8 leads by words in every question below.
     const corpus = loadCorpus(dir);
     await semantic.buildSemanticIndex({ corpus, directory: dir, embedder: fakeEmbedder() });
@@ -115,11 +142,12 @@ async function main() {
     const reached = await view('계측기 점검 주기 망가지면');
     check('의미 조건 전제: 낱말 1위는 의미 1위가 아니고, 다른 후보의 가산 뒤 점수가 그 낱말 점수에 닿음', reached.leader.semanticRuleRank !== 1 && reached.other.semanticRuleRank === 1
       && reached.leader.wordScore >= reached.other.wordScore * 1.3 && reached.other.score >= reached.leader.wordScore);
-    check('의미 조건: 그때는 한 규정으로 확정하지 않고 두 규정을 함께 보여 줌', reached.data.search.semantic === true && reached.data.search.selection === 'multiple_candidates' && reached.data.rules.map(rule => rule.lawId).join() === '8,9');
-    check('의미 조건: 후보로 바뀌어도 낱말 1위 규정의 맞는 조문은 발췌에 남음', reached.data.rules[0].excerpt.text.includes('제2조(점검 주기)'));
+    check('의미 조건: 그때는 한 규정으로 확정하지 않고 두 규정을 함께 보여 줌', reached.data.search.semantic === true && reached.data.search.selection === 'multiple_candidates' && reached.data.rules.map(rule => rule.lawId).sort().join() === '8,9');
+    check('의미 조건: 후보로 바뀌어도 낱말 1위 규정의 맞는 조문은 발췌에 남음', reached.data.rules.find(rule => rule.lawId === 8).excerpt.text.includes('제2조(점검 주기)'));
     const above = await view('계측기 점검 주기 분기 망가지면');
     check('의미 조건 전제: 낱말 점수가 다른 후보의 가산 뒤 점수보다 높음', above.leader.semanticRuleRank !== 1 && above.other.semanticRuleRank === 1 && above.leader.wordScore > above.other.score);
-    check('의미 조건: 낱말 점수가 가산 뒤 점수보다 높으면 의미 1위가 아니어도 확정', above.data.search.selection === 'single_candidate' && above.data.rules[0].lawId === 8);
+    check('의미 조건: 낱말로 앞서도 다른 후보의 결합 점수가 1위의 40% 이상이면 둘 다 보여 줌', above.other.score >= above.leader.score * 0.4
+      && above.data.search.selection === 'multiple_candidates' && above.data.rules.map(rule => rule.lawId).join() === '8,9');
     const closest = await call({ query: '계측기 수리 신청 망가지면' });
     check('의미 조건: 낱말 1위가 의미 1위이기도 하면 확정', closest.search.semantic === true && closest.search.selection === 'single_candidate' && closest.rules[0].lawId === 9);
   } finally {

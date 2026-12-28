@@ -202,7 +202,7 @@ const rule = (title, markdown, extra = {}) => ({ title, lawId: 1, historyId: 2, 
     try {
       const tools = (await client.listTools()).tools;
       assert.ok(tools.some(tool => tool.name === 'compare_university_topic'));
-      assert.equal(tools.length, 17);
+      assert.equal(tools.length, 19);
       const invalid = (await client.callTool({ name: 'compare_university_topic', arguments: { topic: '위임전결', universities: [] } })).structuredContent;
       assert.equal(invalid.error.code, 'INVALID_ARGUMENT');
       const tooMany = (await client.callTool({ name: 'compare_university_rules', arguments: { topic: '여비', universities: ['korea', 'uos', 'konkuk', 'kookmin', 'ssu', 'khu'] } })).structuredContent;

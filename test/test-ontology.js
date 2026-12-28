@@ -10,9 +10,12 @@ function check(name, fn) { fn(); passed++; console.log(`  ✅ ${name}`); }
 check('기존 71문항·727용어의 사전/대상/범위/가중치 출력 보존', () => {
   const expected=require('./fixtures/ontology-legacy-signature.json');
   const questions=['train','dev'].flatMap(s=>require(`./fixtures/natural-language-benchmark.${s}.json`).map(r=>r.q));
-  const words=[...new Set(aliases.CONCEPT_GROUPS.flat(2))];
+  // Keep the original snapshot exact while allowing new concept groups to be appended.
+  const groups=aliases.CONCEPT_GROUPS.slice(0,204);
+  const words=[...new Set(groups.flat(2))];
   const a=aliases;
-  const snapshot={groups:a.CONCEPT_GROUPS,vocabulary:[...a.RULE_VOCABULARY],words:words.map(w=>[w,a.businessTerms(w),a.comparisonTerms(w),a.knownTerm(w)]),questions:questions.map(q=>[q,a.questionScope(q),a.questionSubject(q),expected.titles.map(t=>[a.subjectWeight(t,a.questionSubject(q)),a.generalRuleWeight(t,q,true,{code:'3-1-1',forms:words.slice(0,4)})])])};
+  const existingEveryday=new Set(groups.flatMap(([everyday])=>everyday));
+  const snapshot={groups,vocabulary:[...a.RULE_VOCABULARY].filter(([word])=>existingEveryday.has(word)),words:words.map(w=>[w,a.businessTerms(w),a.comparisonTerms(w),a.knownTerm(w)]),questions:questions.map(q=>[q,a.questionScope(q),a.questionSubject(q),expected.titles.map(t=>[a.subjectWeight(t,a.questionSubject(q)),a.generalRuleWeight(t,q,true,{code:'3-1-1',forms:words.slice(0,4)})])])};
   assert.equal(questions.length,expected.questions);assert.equal(words.length,expected.words);
   assert.equal(crypto.createHash('sha256').update(JSON.stringify(snapshot)).digest('hex'),expected.sha256);
 });

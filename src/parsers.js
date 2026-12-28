@@ -1,6 +1,6 @@
 'use strict';
 
-const cheerio = require('cheerio');
+const htmlDom = require('./html-dom');
 // Parsed content and corpus reuse must advance together when body extraction changes.
 const CONTENT_PARSER_VERSION = 4;
 
@@ -9,7 +9,7 @@ const TITLE_ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', 
 const decodeTitle = value => String(value).replace(/&(?:amp|lt|gt|quot|apos|#39|#x27);/g, entity => TITLE_ENTITIES[entity]);
 
 function parseSearch(html, page, pageShow) {
-  const $ = cheerio.load(html);
+  const $ = htmlDom.load(html);
   let total = 0;
   const info = $('p.infoLeft').html() || '';
   const totalMatch = info.match(/([\d,]+)\s*<\/span>\s*건/);
@@ -87,7 +87,7 @@ function parseSearch(html, page, pageShow) {
 }
 
 function parseContent(html) {
-  const $ = cheerio.load(html);
+  const $ = htmlDom.load(html);
   const fullBody = $('div.fullbody').length ? $('div.fullbody') : $('body');
   const title = decodeTitle(fullBody.find('div.lawname').text().trim());
   const lines = [];
@@ -114,7 +114,7 @@ function parseContent(html) {
 }
 
 function parseHistory(html) {
-  const $ = cheerio.load(html);
+  const $ = htmlDom.load(html);
   const select = $('#histroySeq');
   if (!select.length) return [];
   const entries = [];
@@ -165,7 +165,7 @@ function tidyArticleInput(value) {
 function takeNarrower(tail) {
   let rest = tail.trim();
   if (!rest) return '';
-  for (const part of [/^[(（][^()（）]*[)）]/, /^(?:[①-⑳]|(?:제 ?)?\d+ ?항)/, /^(?:제 ?)?\d+ ?호/, /^[가-하] ?목/]) rest = rest.replace(part, '').trim();
+  for (const part of [/^[(（][^()（）]*[)）]/, /^(?:[①-⑳]|(?:제 ?)?\d+ ?항)/, /^(?:제 ?)?\d+ ?호/, /^[가나다라마바사아자차카타파하] ?목/, /^(?:의 ?)?(?:제목|표제)/]) rest = rest.replace(part, '').trim();
   return rest ? '' : tail.trim();
 }
 
@@ -292,20 +292,29 @@ function grepArticleSections(markdown, query) {
   return listArticleBlocks(markdown).filter(block => tokens.every(token => block.content.includes(token)));
 }
 
-// Articles containing the most query words; used when no article has them all.
+function articleHeading(content) {
+  return /^(?:#{1,6}[ \t]*)?(?:\*\*)?제[ \t]*\d+[ \t]*조(?:[ \t]*의[ \t]*\d+)?[ \t]*[(（]([^)）\n]+)[)）]/.exec(content)?.[1] || null;
+}
+
+// Fallback when no article has all the query words. Among equal coverage,
+// prefer an article whose heading names more of those words.
 function rankArticlesByTokens(markdown, tokens) {
-  const words = (tokens || []).filter(Boolean);
+  const words = [...new Set((tokens || []).filter(Boolean))];
   if (!words.length) return [];
   const scored = listArticleBlocks(markdown).map(block => ({
     block, matched: words.filter(token => block.content.includes(token)),
   }));
   const best = Math.max(0, ...scored.map(item => item.matched.length));
   if (!best) return [];
-  return scored.filter(item => item.matched.length === best).map(item => ({ ...item.block, matchedTerms: item.matched }));
+  return scored.filter(item => item.matched.length === best)
+    .map(item => ({ ...item, headingMatches: item.matched.filter(word => articleHeading(item.block.heading)?.includes(word)).length }))
+    .sort((a, b) => b.headingMatches - a.headingMatches)
+    .map(item => ({ ...item.block, matchedTerms: item.matched }));
 }
 
 module.exports = {
   CONTENT_PARSER_VERSION,
+  articleHeading,
   rankArticlesByTokens,
   parseSearch,
   parseContent,

@@ -129,13 +129,15 @@ const { summarizeRuleCoverage, lawTextCoverage } = require('./evidence-status.js
 const { formatLegalEvidence } = require('./legal-format.js');
 const { Server } = require('@modelcontextprotocol/sdk/server/index.js');
 const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio.js');
-const { CallToolRequestSchema, ListToolsRequestSchema } = require('@modelcontextprotocol/sdk/types.js');
+const { CallToolRequestSchema, ListToolsRequestSchema, McpError, ErrorCode } = require('@modelcontextprotocol/sdk/types.js');
+const { parseWon, findApprovalAuthority, formatApprovalAuthority } = require('./approval-authority.js');
+const { scanCitationDrift, selectDrift, formatDrift } = require('./citation-drift.js');
 const fetch = require('node-fetch');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { clampNumber, normalizeText, namesMissingTitle, isQuotedName, nearTitles, compactTitle, unheadedSubArticles, titlesIgnoringSpaces, namedLikeTitle, searchVariants, rankRuleHits, selectRuleCandidate, extractRelevantBlocks, ruleNameFromQuery, titleInQuery, withoutRuleName, queryContentTokens, parseKeywords, appendixSelectors, articleSelectors, requestedRuleScope } = require('./lookup.js');
+const { clampNumber, normalizeText, namesMissingTitle, isQuotedName, nearTitles, compactTitle, unheadedSubArticles, titlesIgnoringSpaces, namedLikeTitle, searchVariants, rankRuleHits, selectRuleCandidate, extractRelevantBlocks, ruleNameFromQuery, titleInQuery, withoutRuleName, queryContentTokens, parseKeywords, appendixSelectors, articleSelectors, requestedRuleScope, ruleFamily } = require('./lookup.js');
 const { sentenceTitleFallback } = require('./title-fallback.js');
 const { sourceLines } = require('./source-line.js');
 const { delegationNotices, annotateDelegationExcerpt, delegationSummary, formatDelegationNotices } = require('./delegation-notices.js');
@@ -173,11 +175,11 @@ const {
 } = require('./protocol.js');
 const { CATALOG_PAGE_SIZE, validateCatalog, isoDate, checkRuleUpdates, formatRuleUpdates } = require('./catalog.js');
 const { rankRules, rankingMethod, meaningElsewhere } = require('./fusion.js');
-const { createFacetSignal, placeRequest, placeOf, bodyCampus } = require('./ontology.js');
-const { labelsEnabled } = require('./aliases.js');
+const { createFacetSignal, withoutExcludedPlaces, placeRequest, placeOf, bodyCampus } = require('./ontology.js');
+const { labelsEnabled, SCOPE_WORD } = require('./aliases.js');
 const { semanticScores, semanticStatus, warmSemantic, sharedEmbedder, buildSemanticIndex, loadSemanticIndex, createEmbedder } = require('./semantic.js');
 const { assistMode, collectToc, buildAssist, LIMITS: ASSIST_LIMITS } = require('./query-only-assist.js');
-const { blocksOf, buildCorpus, saveCorpus, loadCorpus, corpusCoverage, corpusLacks, matchBlocks, searchCorpus } = require('./corpus.js');
+const { blocksOf, buildCorpus, saveCorpus, loadCorpus, corpusCoverage, corpusLacks, matchBlocks, searchCorpus, articlesByMeaning } = require('./corpus.js');
 const { normalizeName, createResolver, extractReferences, extractRuleReferences, formatUnresolvedCitations, MAX_UNRESOLVED_CITATIONS, summarizeExternalLaws } = require('./references.js');
 const { createLegalCallBudget } = require('./legal-client.js');
 const { verifyLawNameMentions, formatUnverifiedLawMentions, LIMITS:LAW_NAME_LIMITS } = require('./law-name-mentions.js');
@@ -805,16 +807,62 @@ function ambiguousArticleMessage(sections) {
     (selectors.length?` 선택 가능: ${selectors.slice(-8).join(', ')}`:'');
 }
 
+const loadOriginal=(lawId,historyId)=>cached('original-structure-v2',`${lawId}_${historyId}`,TTL.content,()=>getOriginalContent(historyId));
+// "별표 1", "별표 제2호의3", "별지 제3호 서식" → the key extractAppendices gives that heading.
+const APPENDIX_SELECTOR=/^[<\[〈]?\s*(?:별\s*표|별\s*지(?:\s*서\s*식)?|서\s*식)\s*(?:(?:제\s*)?\d+(?:\s*호)?(?:\s*(?:의|-)\s*\d+)?\s*(?:호)?(?:\s*서\s*식)?)?\s*[>\]〉]?$/;
+const APPENDIX_MAX_CHARS=30000;
+async function hAppendixContent(lawId,resolved,selector,{grep,head}) {
+  const historyId=resolved.historyId;
+  const original=await loadOriginal(lawId,historyId).catch(()=>null);
+  if(!original?.markdown) return failure('CONTENT_UNAVAILABLE',`별표·서식은 HWP 원문에서 읽는데 원문을 가져오지 못했습니다 (LAW_ID ${lawId} / HISTORY_ID ${historyId}). 별표가 없다는 뜻이 아닙니다.`);
+  const {extractAppendices,appendixHeading}=require('./appendices.js');
+  const all=extractAppendices(original.markdown),names=[...new Set(all.map(item=>item.key))];
+  const wanted=appendixHeading(selector)?.key;
+  // A form may be written "별지 제1호 서식" in one place and "별지 1" in another.
+  const same=key=>key===wanted||/^별지|^서식/.test(key)&&/^별지|^서식/.test(wanted||'')&&key.replace(/\D+/,'')===wanted.replace(/\D+/,'');
+  const found=all.filter(item=>same(item.key));
+  if(!found.length) return failure('NOT_FOUND',`HWP 원문에서 '${selector}'을(를) 찾지 못했습니다. ${names.length?`확인된 별표·서식: ${names.slice(0,40).join(', ')}`:'이 원문에서 별표·서식 제목을 확인하지 못했습니다. 별도 첨부일 수 있습니다.'}`,{details:{lawId,historyId,article:selector,appendices:names}});
+  let text=found.map(item=>item.text).join('\n\n'), narrowed=null, truncated=false;
+  const word=validStr(grep);
+  if(word){
+    const {focusAppendix}=require('./appendix-focus.js');
+    narrowed=focusAppendix(text,word.split(/\s+/),APPENDIX_MAX_CHARS);
+    if(narrowed) text=narrowed.text;
+    else {
+      const lines=text.split('\n').filter(line=>line.replace(/\s/g,'').includes(word.replace(/\s/g,'')));
+      text=lines.length?`${found[0].heading}\n\n${lines.join('\n')}`:`'${word}'을(를) 포함한 행이 없습니다.`;
+    }
+  }
+  const limit=toId(head);
+  if(limit){const lines=text.split('\n');if(lines.length>limit){text=lines.slice(0,limit).join('\n')+`\n\n...(전체 ${lines.length}줄 중 상위 ${limit}줄)`;truncated=true;}}
+  if(text.length>APPENDIX_MAX_CHARS){
+    const total=text.length;
+    text=text.slice(0,text.lastIndexOf('\n',APPENDIX_MAX_CHARS)>0?text.lastIndexOf('\n',APPENDIX_MAX_CHARS):APPENDIX_MAX_CHARS)+`\n\n...(${total.toLocaleString()}자 중 앞부분만 표시. grep에 찾을 낱말을 넣으면 그 행만 보이고, 전체는 get_rule_full_text로 받으세요.)`;
+    truncated=true;
+  }
+  const diagnostics=original.structure?.coverage?.status==='covered'?[]:['HWP 추출 범위에 확인하지 못한 부분이 있습니다. 병합 셀과 그림은 원문을 대조하세요.'];
+  return success([resolved.note,...diagnostics.map(line=>`> ${line}`),text].filter(Boolean).join('\n\n'),{
+    lawId,historyId,revisedAt:resolved.revisedAt||'',title:'',
+    filters:{article:found[0].key,chapter:null,grep:word||null,head:limit||null},
+    articles:[],appendices:found.map(item=>({appendix:item.key,heading:item.heading})),
+    ...(narrowed?{focusedAppendix:{shownRows:narrowed.shownRows,totalRows:narrowed.totalRows,omittedTables:narrowed.omittedTables,omittedMatches:narrowed.omittedMatches}}:{}),
+    truncated,contentMarkdown:text,
+    source:{url:`${FULLVIEW_URL}?SEQ=${lawId}&SEQ_HISTORY=${historyId}`,returnedAt:new Date().toISOString()},
+  });
+}
+
 async function hContent(rawLawId, hid, {article,chapter,grep,head}={}) {
   const lawId = toId(rawLawId);
   if(!lawId) return failure('INVALID_ARGUMENT', 'law_id는 양의 정수여야 합니다. search_rule 결과의 LAW_ID를 사용하세요. (예: law_id=491)');
   const hasArticle=article!==undefined && article!==null && article!=='';
-  const articleSelector=hasArticle?normalizeArticleSelector(article):null;
-  if(hasArticle && !articleSelector) return failure('INVALID_ARGUMENT', 'article은 48, "제48조", "제10조의2", "부칙 제2조", "부칙(2024.8.27.) 제1조" 형식이어야 합니다.');
+  const appendixSelector=typeof article==='string'&&APPENDIX_SELECTOR.test(article.trim())?article.trim():null;
+  const articleSelector=hasArticle&&!appendixSelector?normalizeArticleSelector(article):null;
+  if(hasArticle && !articleSelector && !appendixSelector) return failure('INVALID_ARGUMENT', 'article은 48, "제48조", "제10조의2", "부칙 제2조", "부칙(2024.8.27.) 제1조", "별표 1" 형식이어야 합니다.');
   if(grep!==undefined && grep!==null && typeof grep!=='string') return failure('INVALID_ARGUMENT', 'grep은 조문에서 찾을 낱말(문자열)이어야 합니다.');
   const chp = toId(chapter);
   if(chapter!==undefined && chapter!==null && !chp) return failure('INVALID_ARGUMENT', 'chapter는 양의 정수여야 합니다. (예: chapter=5 → 제5장)');
   const resolved=await resolve(lawId,hid);
+  if(appendixSelector) return hAppendixContent(lawId,resolved,appendixSelector,{grep,head});
   const {historyId:rid, note}=resolved;
   const c=await cached(CONTENT_CACHE,`${lawId}_${rid}`,TTL.content,()=>getContent(lawId,rid));
   if(!c.markdown) return failure('CONTENT_UNAVAILABLE', `본문을 가져올 수 없습니다 (LAW_ID ${lawId}). law_id/history_id를 확인하세요.`);
@@ -898,29 +946,50 @@ async function hHistory(rawLawId){
 // hit is "dominant" when it matches at least two words and clearly outscores
 // the runner-up; callers may preview it instead of asking for a law_id.
 const INDEX_PREVIEW_RULES=3;
-// A rule whose main body (before 부칙 and 별표) is at most this long is shown whole for a question.
-// Expand only when no section count was supplied and the complete excerpt fits.
-const WHOLE_BODY_CHARS=2000;
 const CAMPUS_NAME={seoul:'서울캠퍼스',wise:'WISE캠퍼스'};
 const KEYWORDS_MAX_CHARS=200;
-// Scope words name where a rule applies, not what the question is about.
-const SCOPE_WORD=/^(?:WISE|WISE캠퍼스|경주|경주캠퍼스|서울캠퍼스|캠퍼스|산학협력단|산단|의학계열|의과대학|병원|대학원)$/i;
-// Articles to excerpt first: the one the ranking chose, then the one closest in meaning to the
-// question (when semantic search ran), then the one holding the most question words. The semantic
-// article is added beside the word choices and never replaces the first.
-function excerptPriority(first,semanticArticle,rest){
-  const base=[...new Set([...first,...rest].filter(Boolean))];
-  if(!semanticArticle||base.includes(semanticArticle)) return base;
-  return [...base.slice(0,1),semanticArticle,...base.slice(1)];
+// Articles worth showing from one rule, best first. With semantic search the index already orders
+// them by words and meaning together (`share` is the score relative to the first). Words alone put
+// the article they chose first, then the one holding the most question words, then the next ones.
+const ARTICLES_PER_RULE=6;
+const unique=values=>[...new Set(values.filter(Boolean))];
+function articleChoice(hit){
+  const items=hit.articles.filter(item=>item.article&&!item.supplementary), ranked=items.map(item=>item.article);
+  if(items.length&&items.every(item=>item.share!==undefined)){
+    return {ranked,priority:ranked,shares:Object.fromEntries(items.map(item=>[item.article,item.share]))};
+  }
+  const body=hit.articles[0]&&!hit.articles[0].supplementary, words=ranked.slice(0,3);
+  return {ranked:words,priority:unique(body?[words[0],hit.wordArticle,...words.slice(1)]:[hit.wordArticle]),shares:null};
+}
+// A rule whose title names no campus but whose first article names only a campus the question
+// did not ask for: it stays where it is, is not confirmed as the one rule, and says so.
+function noteOtherCampus(hits,asked,corpus){
+  if(asked.length&&corpus) for(const hit of hits.slice(0,INDEX_PREVIEW_RULES)){
+    if(placeOf(hit.title).campus.length) continue;
+    const named=bodyCampus(corpus.rules.find(rule=>rule.lawId===hit.lawId));
+    if(named.length&&!named.some(id=>asked.includes(id))) hit.scopeFirstArticle=named;
+  }
+}
+// The keywords and the question on its own are two searches for the same rule. Each has its misses,
+// so a rule counts by both: its share of the best score in either search, added up.
+function joinSearches(keyed,alone,{top,campus,scopeQuery,corpus}){
+  const share=view=>{const best=Math.max(...view.preview.strength.values());return id=>best>0?(view.preview.strength.get(id)||0)/best:0;};
+  const byKeywords=share(keyed), byQuestion=share(alone);
+  const entries=new Map([...alone.ranked,...keyed.ranked].map(hit=>[hit.lawId,hit]));
+  const strength=new Map([...entries.keys()].map(id=>[id,byKeywords(id)+byQuestion(id)]));
+  const ranked=[...entries.values()].sort((a,b)=>Number(a.scopeNameOnly)-Number(b.scopeNameOnly)||strength.get(b.lawId)-strength.get(a.lawId)||a.lawId-b.lawId);
+  const hits=ranked.slice(0,top), leader=[keyed,alone].find(view=>view.hits[0].lawId===hits[0].lawId);
+  noteOtherCampus(hits,placeRequest(scopeQuery,campus).campuses,corpus);
+  return {hits,ranked,preview:{strength,keep:keyed.preview.keep,settled:!!leader?.preview.settled}};
 }
 function rankIndexHits(found,{top,campus,scopeQuery}){
   const families=new Map();
   for(const hit of found.hits){
     const body=hit.articles[0]&&!hit.articles[0].supplementary;
-    const rankedArticles=hit.articles.filter(item=>item.article&&!item.supplementary).map(item=>item.article);
+    const {ranked:rankedArticles,priority:priorityArticles,shares:articleShares}=articleChoice(hit);
     const entry={lawId:hit.lawId,historyId:hit.historyId,title:hit.title,code:hit.code,revisedAt:hit.revisedAt,
       matchedTerms:hit.matchedTerms,matchedConcepts:hit.matchedConcepts,matchCount:hit.matchCount,topArticle:hit.articles[0]?.article||null,topArticleInBody:!!body,score:hit.score,edition:hit.edition,family:hit.family,
-      priorityArticles:excerptPriority(body?rankedArticles.slice(0,1):[],hit.semanticArticle,[hit.wordArticle,...(body?rankedArticles.slice(1,2):[])]),rankedArticles,
+      priorityArticles,rankedArticles,...(articleShares?{articleShares}:{}),
       // Only the institution or campus name matched; no article is about the topic.
       scopeNameOnly:hit.matchedConcepts.length>0&&hit.matchedConcepts.every(term=>SCOPE_WORD.test(term))};
     if(!families.has(hit.family)) families.set(hit.family,[]);
@@ -941,24 +1010,18 @@ function rankIndexHits(found,{top,campus,scopeQuery}){
   // Outside the legacy order, rules of other places stay in the list; a title word is rare when
   // few families of the leading rule's place carry it.
   const titleFamilies=term=>new Set(ranked.filter(x=>(method==='legacy'||x.scopeMatch===ranked[0].scopeMatch)&&x.title.includes(term)).map(x=>x.family)).size;
-  const anchored=ranked.slice(1).filter(x=>!x.scopeNameOnly&&x.scopeMatch===ranked[0].scopeMatch&&x.score>=ranked[0].score*0.4&&found.tokens.some(term=>term.length>=2&&x.title.includes(term)&&titleFamilies(term)<=2&&!ranked[0].title.includes(term)));
+  const anchored=ranked.slice(1).filter(x=>!x.scopeNameOnly&&x.scopeMatch===ranked[0].scopeMatch&&x.score>=ranked[0].score*0.4&&found.anchorTokens.some(term=>term.length>=2&&x.title.includes(term)&&titleFamilies(term)<=2&&!ranked[0].title.includes(term)));
   const leading=ranked.slice(0,INDEX_PREVIEW_RULES);
   for(const extra of anchored.slice(0,1)) if(!leading.includes(extra)) leading.splice(INDEX_PREVIEW_RULES-1,1,extra);
   const hits=[...leading,...ranked.filter(x=>!leading.includes(x))].slice(0,top);
-  // A rule whose title names no campus but whose first article names only a campus the question
-  // did not ask for: it stays where it is, is not confirmed as the one rule, and says so.
-  const asked=placeRequest(scopeQuery,campus).campuses;
-  if(asked.length&&corpus) for(const hit of hits.slice(0,INDEX_PREVIEW_RULES)){
-    if(placeOf(hit.title).campus.length) continue;
-    const named=bodyCampus(corpus.rules.find(rule=>rule.lawId===hit.lawId));
-    if(named.length&&!named.some(id=>asked.includes(id))) hit.scopeFirstArticle=named;
-  }
+  const place=placeRequest(scopeQuery,campus), asked=place.campuses;
+  noteOtherCampus(hits,asked,corpus);
   const [first,second]=hits;
   // Without semantic scores the first rule leads when it clearly outscores the second, as before.
   // With them the lift orders rules but is not evidence that one rule alone answers the question:
   // the first rule must then lead every other candidate by its word score.
-  const wordScore=new Map(found.hits.map(hit=>[hit.lawId,hit.wordScore]));
-  const searchable=found.tokens.length-found.missingTerms.length;
+  const lexicalHits=new Map(found.hits.map(hit=>[hit.lawId,hit]));
+  const leader=lexicalHits.get(first.lawId);
   // Under hybrid the order is not the score order, so the first rule is compared with every
   // other candidate whether or not semantic scores were applied (the two scores are equal without them).
   // One rule is shown alone only when nothing says another rule may be meant.
@@ -966,11 +1029,22 @@ function rankIndexHits(found,{top,campus,scopeQuery}){
   // When semantic scores were applied and the rule that leads by words is not the closest in
   // meaning, it is not confirmed once another candidate's lifted score reaches its word score:
   // the meaning lift then says as much for that candidate as the words say for the leader.
-  const semanticRank=new Map(found.hits.map(hit=>[hit.lawId,hit.semanticRuleRank]));
-  const unaskedCampus=!asked.length&&placeOf(first.title).campus.length>0;
-  const elsewhere=meaningElsewhere({applied:found.semantic,leaderRank:semanticRank.get(first.lawId),leaderWordScore:wordScore.get(first.lawId),otherScores:hits.slice(1).map(hit=>hit.score)});
-  const dominant=!unaskedCampus&&!elsewhere&&!first.scopeFirstArticle&&!first.scopeAmbiguous&&first.scopeMatch!==false&&!anchored.length&&first.matchedConcepts.length>=Math.min(2,searchable)&&first.matchedConcepts.length>=1&&(!second||(method==='legacy'&&first.scopeMatch!==second.scopeMatch)||(found.semantic||method!=='legacy'?wordScore.get(first.lawId)>=Math.max(...hits.slice(1).map(hit=>wordScore.get(hit.lawId)))*1.3:first.score>=second.score*1.3));
-  return {hits,dominant,method};
+  const firstPlace=placeOf(first.title);
+  const unaskedCampus=!asked.length&&firstPlace.campus.length>0;
+  // A leading rule written for a place the question leaves out is never confirmed on its own.
+  const excludedPlace=!!place.excluded&&[...firstPlace.campus,...firstPlace.institution].some(id=>place.excluded.includes(id));
+  const elsewhere=meaningElsewhere({applied:found.semantic,leaderRank:leader.semanticRuleRank,leaderWordScore:leader.wordScore,otherScores:hits.slice(1).map(hit=>hit.score)});
+  const directLead=leader.directCoverage>=Math.max(1,Math.min(2,found.directWordCount))
+    &&hits.slice(1).every(hit=>hit.scopeMatch===false||leader.directScore>=lexicalHits.get(hit.lawId).directScore*1.3);
+  const wordLead=!second||(method==='legacy'&&first.scopeMatch!==second.scopeMatch)
+    ||(found.semantic||method!=='legacy'?leader.wordScore>=Math.max(...hits.slice(1).map(hit=>lexicalHits.get(hit.lawId).wordScore))*1.3:first.score>=second.score*1.3);
+  const clearScope=!unaskedCampus&&!excludedPlace&&!first.scopeFirstArticle&&!first.scopeAmbiguous&&first.scopeMatch!==false;
+  const dominant=clearScope&&!elsewhere&&!anchored.length&&directLead&&wordLead;
+  // Which of the leading candidates to read. Both readings of the question have to be there, and a
+  // doubt about the place keeps every candidate in view.
+  const strength=new Map(fused.map(hit=>[hit.lawId,hit.order??hit.score]));
+  const settled=method!=='legacy'&&found.semantic&&clearScope;
+  return {hits,dominant,method,ranked,preview:{settled,strength,keep:new Set(anchored.map(hit=>hit.lawId))}};
 }
 const RULE_NAME_SUFFIX=/(?:규정|규칙|세칙|내규|지침|요강|정관|회칙|학칙)$/;
 // Semantic scores for a question, and for the question with its keywords. Null when semantic
@@ -980,36 +1054,70 @@ async function questionSemantics(question,keywordPhrases,{asOf=null}={}){
   if(asOf||requestCookie()||!validStr(question)) return null;
   const directory=publicCacheDir(), corpus=loadCorpus(directory);
   if(!corpus) return null;
+  question=withoutExcludedPlaces(question).text;
   const asked=await semanticScores({corpus,directory,text:question});
   if(!asked) return null;
   const keyed=keywordPhrases?.length?await semanticScores({corpus,directory,text:`${question} ${keywordPhrases.map(phrase=>phrase.join(' ')).join(', ')}`}):null;
   return {question:asked,keyed:keyed||asked};
+}
+// The leading article may only say that another rule governs the matter ("「교원인사규정」 제28조에
+// 따른다", "따로 정한다"). The answer is then in that rule, whose own words the question need not
+// share, so it joins the candidates (rule-links.js). One rule at most, from the first articles.
+const LINK_ARTICLES=3, LINK_SHARE=0.8;
+function linkedCandidate(corpus,lead,{ranked=[],semantic=null}={}){
+  const from=(lead?.priorityArticles||[]).slice(0,LINK_ARTICLES).filter((article,i)=>!i||(lead.articleShares?.[article]??0)>=LINK_SHARE);
+  // The question itself chooses between several linked rules.
+  const place=new Map(ranked.map((hit,i)=>[hit.lawId,i]));
+  for(const article of from){
+    const links=linkedRules(corpus,lead.lawId,article).sort((a,b)=>(place.get(a.lawId)??Infinity)-(place.get(b.lawId)??Infinity));
+    for(const link of links){
+      const rule=corpus.rules.find(item=>item.lawId===link.lawId);
+      if(!rule||lead.scopeMatch===true&&ranked.find(hit=>hit.lawId===link.lawId)?.scopeMatch===false) continue;
+      const known=ranked.find(hit=>hit.lawId===link.lawId);
+      const own=known||{lawId:rule.lawId,historyId:rule.historyId,title:rule.title,code:rule.code,revisedAt:rule.revisedAt,matchedTerms:[],matchedConcepts:[],matchCount:0,score:0,...ruleFamily(rule.title),editions:[],
+        ...(()=>{const items=articlesByMeaning(rule,semantic,ARTICLES_PER_RULE),choice=articleChoice({articles:items});return {topArticle:choice.ranked[0]||null,topArticleInBody:!!items.length,priorityArticles:choice.priority,rankedArticles:choice.ranked,...(choice.shares?{articleShares:choice.shares}:{})};})()};
+      // Of several cited articles, the two the question fits best; without that, the first ones.
+      const shares=own.articleShares||{}, meant=[...link.articles].sort((a,b)=>(shares[b]??0)-(shares[a]??0)).slice(0,2);
+      return {...own,meant,priorityArticles:unique([...meant,...own.priorityArticles]),...(own.articleShares?{articleShares:{...shares,...Object.fromEntries(meant.map(item=>[item,1]))}}:{}),
+        linkedFrom:{lawId:lead.lawId,title:lead.title,article,relation:link.relation}};
+    }
+  }
+  return null;
 }
 function candidatesFromIndex(keyword,{top=5,campus='all',scopeQuery=keyword,keywords=null,previewLimit=INDEX_PREVIEW_RULES,semantic=null}={}){
   if(requestCookie()) return null;
   const corpus=loadCorpus(publicCacheDir());
   if(!corpus) return null;
   // Scope selection must see editions beyond the unscoped score cutoff.
-  const found=searchCorpus(corpus,keyword,{top:corpus.rules.length,perDoc:3,keywords,semantic:keywords?.length?semantic?.keyed:semantic?.question});
+  const found=searchCorpus(corpus,keyword,{top:corpus.rules.length,perDoc:ARTICLES_PER_RULE,keywords,semantic:keywords?.length?semantic?.keyed:semantic?.question});
   if(!found.hits.length) return null;
   // Campus and institution are read from the question, never from the keywords.
-  let {hits,dominant,method}=rankIndexHits(found,{top,campus,scopeQuery});
+  let {hits,dominant,method,ranked,preview}=rankIndexHits(found,{top,campus,scopeQuery});
   // Keywords can be off the mark. The rule the question alone would have chosen stays among
   // the previews, and its article stays in the excerpt of a rule both searches found.
-  let keywordInfo=null;
+  let keywordInfo=null, questionAgrees=true;
+  const readable=view=>view.hits.map(hit=>({...hit,order:view.preview.strength.get(hit.lawId)||0}));
   if(keywords?.length){
     keywordInfo={...found.keywords,applied:found.keywordMode,questionRuleKept:null};
-    const alone=found.keywordMode?searchCorpus(corpus,keyword,{top:corpus.rules.length,perDoc:3,semantic:semantic?.question}):null;
+    const alone=found.keywordMode?searchCorpus(corpus,keyword,{top:corpus.rules.length,perDoc:ARTICLES_PER_RULE,semantic:semantic?.question}):null;
     if(alone?.hits.length){
       // The base excerpt keeps the pre-extension, one-article question plan.
       // Expanded question evidence is eligible only for the separate spare budget.
       const expanded=rankIndexHits(alone,{top:corpus.rules.length,campus,scopeQuery});
       const question=rankIndexHits({...alone,hits:alone.hits.map(hit=>({...hit,articles:hit.articles.slice(0,1)}))},{top:corpus.rules.length,campus,scopeQuery});
       const byId=new Map(expanded.hits.map(hit=>[hit.lawId,hit]));
-      // Excerpt order: the two articles the keywords rank first, then the one the question alone ranked first.
+      if(method!=='legacy'&&found.semantic&&alone.semantic) ({hits,ranked,preview}=joinSearches({hits,ranked,preview},expanded,{top,campus,scopeQuery,corpus}));
       // Excerpt order inside a rule: the article the keywords rank first, the article the question
-      // alone ranked first, then the keywords' next articles.
+      // alone ranked first, then the keywords' next articles. What the question alone still holds
+      // for likely is added after them.
       hits=hits.map(hit=>{
+        const own=byId.get(hit.lawId);
+        if(hit.articleShares&&own?.articleShares){
+          const first=own.priorityArticles.slice(0,1);
+          return {...hit,priorityArticles:unique([hit.priorityArticles[0],...first,...hit.priorityArticles.slice(1)]),
+            articleShares:{...hit.articleShares,...Object.fromEntries(first.map(article=>[article,1]))},
+            recoveryArticles:planArticles(own,1)};
+        }
         const ranked=hit.topArticleInBody?hit.rankedArticles:[], asked=byId.get(hit.lawId)?.priorityArticles||[];
         return {...hit,priorityArticles:[...new Set([...ranked.slice(0,1),...asked.slice(0,1),...ranked.slice(1),...hit.priorityArticles])],
           recoveryArticles:[...new Set([...asked,...hit.priorityArticles,...ranked])]};
@@ -1028,13 +1136,33 @@ function candidatesFromIndex(keyword,{top=5,campus='all',scopeQuery=keyword,keyw
         dominant=false;
       }
       // Include candidates inserted by either question preservation path as well.
-      hits=hits.map(hit=>({...hit,recoveryArticles:[...new Set([...(byId.get(hit.lawId)?.priorityArticles||[]),...(hit.recoveryArticles||[])])]}));
+      hits=hits.map(hit=>hit.recoveryArticles&&hit.articleShares?hit:({...hit,recoveryArticles:unique([...(byId.get(hit.lawId)?.priorityArticles||[]),...(hit.recoveryArticles||[])])}));
       keywordInfo.questionRuleKept=hits.slice(0,previewLimit).find(hit=>hit.selectedBy==='question')?.lawId||null;
       // One rule is shown alone only when the question by itself also singles out that rule.
-      if(hits[0].lawId!==chosen.lawId||!question.dominant) dominant=false;
+      const single=question.preview.settled?planCandidates(readable(question),{most:previewLimit,keep:hit=>question.preview.keep.has(hit.lawId)})===1:question.dominant;
+      questionAgrees=hits[0].lawId===chosen.lawId&&single;
+      if(!questionAgrees) dominant=false;
     }
   }
-  return {total:hits.length,hits,semantic:found.semantic,ranking:method,tokens:found.tokens,missingTerms:found.missingTerms,rewrittenTerms:found.rewrittenTerms||{},searchTerms:found.searchTerms,dominant,
+  const keep=hit=>preview.keep.has(hit.lawId)||hit.selectedBy==='question';
+  let read=preview.settled?planCandidates(readable({hits,preview}),{most:previewLimit,keep}):previewLimit;
+  if(read===1&&!questionAgrees) read=Math.min(2,hits.length);
+  // One rule alone only when every other one stays below that share: the same test for both readings.
+  if(preview.settled) dominant=read===1;
+  const linked=preview.settled?linkedCandidate(corpus,hits[0],{ranked,semantic:keywords?.length?semantic?.keyed:semantic?.question}):null;
+  if(linked){
+    const at=hits.slice(0,read).findIndex(hit=>hit.lawId===linked.lawId);
+    // Already a candidate: only its article is added. Otherwise it follows the rule that names it,
+    // in place of the weakest candidate when the preview is full.
+    if(at>0) hits=hits.map((hit,i)=>i===at?{...hit,linkedFrom:linked.linkedFrom,priorityArticles:unique([hit.priorityArticles[0],...linked.meant,...hit.priorityArticles.slice(1)]),
+      ...(hit.articleShares?{articleShares:{...hit.articleShares,...Object.fromEntries(linked.meant.map(article=>[article,1]))}}:{})}:hit);
+    else {
+      const {meant,...entry}=linked, rest=hits.filter(hit=>hit.lawId!==linked.lawId), others=rest.slice(1,read), byQuestion=hit=>hit.selectedBy==='question';
+      // The rule kept for the question itself stays in view; of the others the better ones do.
+      hits=[rest[0],entry,...others.filter(byQuestion),...others.filter(hit=>!byQuestion(hit)),...rest.slice(Math.max(1,read))].slice(0,top);read=Math.min(previewLimit,read+1);dominant=false;
+    }
+  }
+  return {total:hits.length,hits,read,semantic:found.semantic,ranking:method,tokens:found.tokens,missingTerms:found.missingTerms,rewrittenTerms:found.rewrittenTerms||{},searchTerms:found.searchTerms,dominant,
     ...(keywordInfo?{keywordInfo}:{}),
     indexedAt:corpus.builtAt,stale:Date.now()-Date.parse(corpus.builtAt)>INDEX_MAX_AGE_MS};
 }
@@ -1046,23 +1174,37 @@ function focusWithinRule(lawId,question,keywords=null,semantic=null){
   const corpus=loadCorpus(publicCacheDir());
   if(!corpus) return null;
   const within=options=>{
-    const found=searchCorpus(corpus,question,{top:corpus.rules.length,perDoc:1,...options,semantic:options.keywords?semantic?.keyed:semantic?.question});
+    const found=searchCorpus(corpus,question,{top:corpus.rules.length,perDoc:ARTICLES_PER_RULE,...options,semantic:options.keywords?semantic?.keyed:semantic?.question});
     const hit=found.hits.find(x=>x.lawId===lawId);
     if(!hit) return null;
     const top=hit.articles[0];
-    return {indexedHistoryId:hit.historyId,rewrittenTerms:found.rewrittenTerms,searchTerms:found.searchTerms,topArticle:top&&!top.supplementary?top.article:null,wordArticle:hit.wordArticle,semanticArticle:hit.semanticArticle,semantic:found.semantic,keywordInfo:found.keywords?{...found.keywords,applied:found.keywordMode}:null};
+    return {found,indexedHistoryId:hit.historyId,rewrittenTerms:found.rewrittenTerms,searchTerms:found.searchTerms,topArticle:top&&!top.supplementary?top.article:null,wordArticle:hit.wordArticle,choice:articleChoice(hit),semantic:found.semantic,keywordInfo:found.keywords?{...found.keywords,applied:found.keywordMode}:null};
   };
-  // The article the words chose stays first; the article closest in meaning follows it.
+  // A rule asked for by name may pass the matter on as well ("학칙" → "따로 정한다").
+  const linkFrom=(focus,scores)=>{
+    const rule=corpus.rules.find(item=>item.lawId===lawId), choice=focus.choice;
+    const ranked=focus.found.hits.map(hit=>{const own=articleChoice(hit);return {lawId:hit.lawId,historyId:hit.historyId,title:hit.title,code:hit.code,revisedAt:hit.revisedAt,matchedTerms:hit.matchedTerms,matchedConcepts:hit.matchedConcepts,matchCount:hit.matchCount,
+      topArticle:hit.articles[0]?.article||null,topArticleInBody:!!own.ranked.length,score:hit.score,edition:hit.edition,family:hit.family,editions:[],priorityArticles:own.priority,rankedArticles:own.ranked,...(own.shares?{articleShares:own.shares}:{})};});
+    const linked=choice.shares?linkedCandidate(corpus,{lawId,title:rule.title,priorityArticles:choice.priority,articleShares:choice.shares},{ranked,semantic:scores}):null;
+    if(!linked) return null;
+    const {meant,...entry}=linked;
+    return entry;
+  };
+  // With semantic search the first three articles of the shared order; words alone name one, and
+  // the excerpt fills the rest by the words themselves.
+  const leading=choice=>choice.shares?choice.priority.slice(0,3):[];
   const alone=validStr(question)?within({}):null;
-  if(!keywords?.length) return alone&&{...alone,priorityArticles:excerptPriority([alone.topArticle],alone.semanticArticle,[])};
+  if(!keywords?.length) return alone&&{...alone,linked:linkFrom(alone,semantic?.question),priorityArticles:unique([alone.topArticle,...leading(alone.choice)])};
   // Keywords that this rule does not contain fall back to the question's own words.
   const keyed=within({keywords});
-  if(!keyed) return alone&&{...alone,priorityArticles:excerptPriority([alone.topArticle],alone.semanticArticle,[]),keywordInfo:{used:[],missing:[],rewritten:{},applied:false}};
-  return {...keyed,priorityArticles:excerptPriority([keyed.topArticle],keyed.semanticArticle,[alone?.topArticle,keyed.wordArticle]),
-    recoveryArticles:excerptPriority([alone?.topArticle],alone?.semanticArticle,[])};
+  if(!keyed) return alone&&{...alone,priorityArticles:unique([alone.topArticle,...leading(alone.choice)]),keywordInfo:{used:[],missing:[],rewritten:{},applied:false}};
+  return {...keyed,linked:linkFrom(keyed,semantic?.keyed),priorityArticles:unique([keyed.topArticle,...leading(keyed.choice).slice(1,2),alone?.topArticle,keyed.wordArticle]),
+    recoveryArticles:unique([alone?.topArticle,...(alone?leading(alone.choice).slice(1,2):[])])};
 }
 const {preserveQuestionRunner,canAddQuestionEvidence}=require('./keyword-preservation.js');
 const {rewriteDetails,rewriteWarning}=require('./rewrite-notice.js');
+const {planArticles,planCandidates,annexPlan,wholeBodyChars}=require('./excerpt-plan.js');
+const {linkedRules}=require('./rule-links.js');
 const describeRewrites=map=>Object.keys(map||{}).length?Object.entries(map).map(([from,to])=>`${from}→${to}`).join(', '):'';
 
 // Keyword fallback for questions whose literal wording is absent. The upstream
@@ -1166,7 +1308,7 @@ async function hLookup(rawKeyword, {
   autoTerms=!validStr(terms),
   scopeQuery=rawKeyword,
   campus='all',
-  maxRules=1,
+  maxRules,
   maxSections,
   maxChars=12000,
   includeHistory=false,
@@ -1183,6 +1325,7 @@ async function hLookup(rawKeyword, {
   let keyword = validStr(rawKeyword) || (explicitLawId ? `LAW_ID ${explicitLawId}` : null);
   const keywordPhrases=parseKeywords(keywords);
   if(!keyword) return failure('INVALID_ARGUMENT', '규정명 또는 질문(rule_keyword 또는 query)을 입력해주세요. 예: "여비규정", "대전 출장 여비규정의 일비와 숙박비"');
+  const rulesSpecified=maxRules!==undefined;
   maxRules=clampNumber(maxRules,1,1,3);
   const sectionsSpecified=maxSections!==undefined;
   maxSections=clampNumber(maxSections,4,1,12);
@@ -1285,11 +1428,31 @@ async function hLookup(rawKeyword, {
   // unconfirmed candidate (evidenceStatus partial) instead of a second round
   // trip; close or scope-ambiguous hits remain separate previews.
   const indexMode=searchMode==='핵심어 색인';
-  const indexPreview=indexMode&&result.dominant===true;
+  // A call that sets no limit or selector of its own lets the evidence decide how much to read.
+  const flexible=indexMode&&maxRules===1&&!explicitLawId&&autoTerms&&!sectionsSpecified&&!rulesSpecified&&!asOf&&
+    !articleSelectors(scopeQuery).length&&!appendixSelectors(scopeQuery).length;
+  const indexPreview=indexMode&&(result.dominant===true||(flexible&&result.read===1));
   // Several rules answer the question about equally: show the matching
   // articles of the closest few as unconfirmed previews instead of a bare list.
   const expandPreview=indexMode&&!indexPreview&&maxRules===1&&!explicitLawId;
-  if(!explicitLawId && maxRules===1 && selection.status!=='unique' && !indexMode) {
+  // A rule_keyword written as part of a title that only one current rule contains: the rule is shown
+  // as an unconfirmed candidate (identityStatus candidate_preview) instead of a bare selection request.
+  // Input longer than the title ("여비규정 시행세칙" for 여비규정) names another rule and stays ambiguous.
+  let soleContaining=namedExplicitly&&!topicAsRuleKeyword&&!titleFallback&&selection.matchType==='partial'&&selection.candidates.length===1
+    &&normalizeText(keyword).length>=2&&normalizeText(selection.candidates[0].title).includes(normalizeText(keyword))
+    &&normalizeText(selection.candidates[0].title)!==normalizeText(keyword);
+  // The search results miss titles spelled with other spaces ("추천위원회" finds 개방이사추천위원회규정 but not
+  // 총장후보자 추천 위원회 규정): "only one" must hold for the whole current list.
+  // A word in the middle of a longer title is a topic, not the start of the rule's name ("급여" is in
+  // 「성과기반 급여제 내규」): below four letters it must open the title, after any campus label.
+  if(soleContaining){
+    try{
+      const needle=normalizeText(keyword);
+      const rows=(await loadCatalog()).filter(rule=>normalizeText(rule.title).includes(needle));
+      soleContaining=rows.length===1&&(needle.length>=4||normalizeText(rows[0].title).replace(/^(?:wise캠퍼스|와이즈캠퍼스|경주캠퍼스|동국대학교|동국대|본교|서울캠퍼스)/,'').startsWith(needle));
+    }catch{soleContaining=false;}
+  }
+  if(!explicitLawId && maxRules===1 && selection.status!=='unique' && !indexMode && !soleContaining) {
     const titleUnmatched=selection.matchType==='none';
     const message=titleUnmatched
       ?`제목이 '${keyword}'에 해당하는 규정은 없습니다. 아래는 ${searchMode==='제목'?'제목에':'본문에'} '${queryUsed}' 검색어가 나오는 규정 후보입니다. 질문에 맞는 규정을 확인한 뒤 law_id로 선택하세요.`
@@ -1304,10 +1467,13 @@ async function hLookup(rawKeyword, {
       campus:campusScope(campus),
     }});
   }
-  const hits=(selection.status==='unique'?[selection.hit]:indexMode?result.hits:rankRuleHits(result.hits,keyword)).slice(0,expandPreview?INDEX_PREVIEW_RULES:maxRules);
+  const previewCount=flexible?result.read:INDEX_PREVIEW_RULES;
+  const hits=(selection.status==='unique'?[selection.hit]:soleContaining?[selection.candidates[0]]:indexMode?result.hits:rankRuleHits(result.hits,keyword)).slice(0,expandPreview?previewCount:maxRules);
   if(indexMode&&result.keywordInfo?.questionRuleKept&&!hits.some(hit=>hit.lawId===result.keywordInfo.questionRuleKept)) result.keywordInfo.questionRuleKept=null;
   const indexMulti=indexMode&&hits.length>1;
-  if(indexMulti){maxSections=Math.min(maxSections,3);maxChars=Math.min(maxChars,6000);}
+  // A number of sections the caller asked for is the first candidate's, in full; the others keep the
+  // preview size. Cutting it for all of them made a larger request show less than none at all.
+  if(indexMulti){if(!sectionsSpecified) maxSections=3;maxChars=Math.min(maxChars,6000);}
   const identityStatus=catalogRule?'catalog_title':explicitLawId?'explicit_id':selection.status==='unique'?'exact_title':'candidate_preview';
   const metrics=searchResultMetrics(result);
   const rawTerms=Array.isArray(terms)?terms.join(', '):String(terms || '');
@@ -1333,6 +1499,7 @@ async function hLookup(rawKeyword, {
   const keyedRule=!indexMode&&autoTerms&&keywordPhrases.length>0&&hits.length===1;
   const focusQuestion=namedRule?rawTerms:scopeQuery;
   const focus=namedRule||keyedRule?focusWithinRule(hits[0].lawId,focusQuestion,keywordPhrases,await questionSemantics(focusQuestion,keywordPhrases,{asOf})):null;
+  if(namedRule&&focus?.linked&&!namedExplicitly&&!explicitLawId&&!rulesSpecified&&!sectionsSpecified&&!asOf&&!articleSelectors(scopeQuery).length&&!appendixSelectors(scopeQuery).length) hits.push(focus.linked);
   const keywordInfo=keywordPhrases.length?(indexMode?result.keywordInfo:focus?.keywordInfo)||{used:[],missing:[],rewritten:{},applied:false}:null;
   const keywordSelectors=keywordPhrases.length?[...articleSelectors(String(keywords)),...appendixSelectors(String(keywords))]:[];
   const primarySections=maxSections;
@@ -1364,6 +1531,8 @@ async function hLookup(rawKeyword, {
     ?`\n> 질문에 맞는 규정이 하나로 정해지지 않아, 질문의 핵심어가 많이 나오는 규정 ${hits.length}개의 해당 조문을 함께 보여 줍니다. 적용할 규정이 확정된 결과가 아닙니다. 제목과 적용범위를 확인하고 law_id로 다시 조회하세요.${result.hits.slice(hits.length,hits.length+3).length?` 그 밖의 후보: ${result.hits.slice(hits.length,hits.length+3).map(x=>`${x.title}(LAW_ID ${x.lawId})`).join(', ')}.`:''}\n`
     :indexPreview
     ?`\n> 질문의 핵심어(${result.hits[0].matchedTerms.join(', ')})가 가장 많이 나오는 규정의 미리보기입니다. 적용할 규정이 확정된 결과가 아닙니다. 다른 후보: ${result.hits.slice(1,4).map(x=>`${x.title}(LAW_ID ${x.lawId})`).join(', ')||'없음'}.${editionNote(result.hits[0])} 제목과 적용범위를 확인하고 law_id로 다시 조회하세요.\n`
+    :soleContaining
+    ?`\n> '${keyword}'과(와) 똑같은 제목의 규정은 없습니다. 제목에 이 말이 들어간 규정이 「${hits[0].title}」(LAW_ID ${hits[0].lawId}) 하나뿐이라 미리 보여 줍니다. 적용할 규정이 확정된 결과가 아닙니다. 제목과 적용범위를 확인하고 law_id로 다시 조회하세요.\n`
     :'\n> 규정 후보의 미리보기입니다. 적용할 규정이 확정된 결과가 아닙니다. 제목과 적용범위를 확인하고 law_id로 다시 조회하세요.\n';
 
   const rules=[];
@@ -1435,15 +1604,26 @@ async function hLookup(rawKeyword, {
       if(named.length&&!named.some(id=>askedCampuses.includes(id))) hit.scopeFirstArticle=named;
       else delete hit.scopeFirstArticle;
     }
+    // The rule added by a link was not asked for by name: its articles are chosen as a candidate's are.
+    const byLink=!!hit.linkedFrom&&!indexMode;
     const noSelectors=!articleSelectors(rawTerms||keyword).length&&!appendixSelectors(rawTerms||keyword).length&&!keywordSelectors.length;
-    const preferredArticles=!noSelectors?[]:focus?focus.priorityArticles:indexMode&&(autoTerms||topicTerms)?hit.priorityArticles:[];
+    const preferredArticles=!noSelectors?[]:focus&&!byLink?focus.priorityArticles:byLink||(indexMode&&(autoTerms||topicTerms))?hit.priorityArticles:[];
+    // Articles and sections of this candidate (excerpt-plan.js). Article numbers of the index are
+    // only trusted for the revision they were read from.
+    const indexed=byLink||(indexMode&&autoTerms&&!focus&&noSelectors), sameRevision=(focus&&!byLink?focus.indexedHistoryId:hit.historyId)===historyId;
+    const limit=sectionsSpecified?(i?Math.min(maxSections,3):maxSections):null;
+    const planned=indexed?planArticles(sameRevision?hit:{priorityArticles:hit.priorityArticles},i,{limit}):null;
+    const weighed=!!planned&&sameRevision&&!!hit.articleShares, shortened=weighed&&!limit;
+    const optionalArticles=indexed&&!shortened&&!limit&&preferredArticles.length&&!keywordInfo?.applied&&hit.topArticleInBody&&sameRevision?hit.rankedArticles.slice(2):[];
     const excerpt=extractRelevantBlocks(markdown,effectiveTerms,{
-      maxBlocks:primarySections,maxChars,...(indexMode||focus?{order:'relevance'}:{}),
-      ...(recoverQuestion&&canAddQuestionEvidence(hit,focusQuestion)&&(focus?focus.indexedHistoryId:hit.historyId)===historyId?{additionalArticles:focus?.recoveryArticles||hit.recoveryArticles,additionalSlots:maxSections-primarySections,additionalTerms:queryContentTokens(focusQuestion,20).filter(term=>!SCOPE_WORD.test(term)&&!placeOf(term).campus.length)}:{}),
+      maxBlocks:limit||(shortened?planned.length:indexed&&!i?primarySections+Number(indexMulti):primarySections),maxChars,...(indexMode||focus?{order:'relevance'}:{}),
+      ...(recoverQuestion&&!byLink&&canAddQuestionEvidence(hit,focusQuestion)&&sameRevision?{additionalArticles:focus?.recoveryArticles||hit.recoveryArticles,additionalSlots:maxSections-primarySections,additionalTerms:queryContentTokens(focusQuestion,20).filter(term=>!SCOPE_WORD.test(term)&&!placeOf(term).campus.length)}:{}),
       // A question answered from the index, with no terms of the caller's own: a short rule is
       // shown whole instead of a few chosen articles.
-      ...(indexMode&&noSelectors&&autoTerms&&!focus&&!sectionsSpecified?{wholeBodyChars:WHOLE_BODY_CHARS}:{}),
-      ...(preferredArticles.length?{priorityArticles:preferredArticles}:{}),
+      ...(indexed&&!sectionsSpecified?{wholeBodyChars:wholeBodyChars(i,shortened)}:{}),
+      ...(preferredArticles.length?{priorityArticles:planned||preferredArticles}:{}),
+      ...(optionalArticles.length?{optionalArticles}:{}),
+      ...(weighed?{annex:annexPlan(i,scopeQuery,hit.title)}:{}),
     });
     if ((queryOnlyAssistMode==='toc'||queryOnlyAssistMode==='both') && assistSources.length<ASSIST_LIMITS.rules) {
       assistSources.push(collectToc(markdown,excerpt.text,lawId,historyId));
@@ -1465,7 +1645,7 @@ async function hLookup(rawKeyword, {
       ...(excerpt.truncated ? ['EXCERPT_TRUNCATED'] : []),
       ...(excerpt.blocksTruncated ? ['EXCERPT_BLOCK_LIMIT'] : []),
       ...(excerpt.additionalArticles?.omitted.length ? ['ADDITIONAL_ARTICLE_LIMIT'] : []),
-      ...(identityStatus === 'candidate_preview' ? ['RULE_IDENTITY_UNCONFIRMED'] : []),
+      ...(identityStatus === 'candidate_preview' || byLink ? ['RULE_IDENTITY_UNCONFIRMED'] : []),
     ];
     const evidenceStatus=incompleteReasons.length?'partial':'retrieved';
     const sourceUrl=`${FULLVIEW_URL}?SEQ=${lawId}&SEQ_HISTORY=${historyId}`;
@@ -1481,6 +1661,7 @@ async function hLookup(rawKeyword, {
       (hit.editions?.length?`\n- 같은 규정의 다른 판: ${hit.editions.map(x=>`${x.title}(LAW_ID ${x.lawId})`).join(', ')}`:'') +
       (hit.scopeFirstArticle?`\n- 적용 범위 확인: 이 규정 제1조는 ${hit.scopeFirstArticle.map(id=>CAMPUS_NAME[id]||id).join('·')}를 적고 있습니다. 질문의 캠퍼스에도 적용되는지 원문에서 확인하세요.`:'') +
       (hit.scopeNameOnly?'\n- 일치 근거: 기관·캠퍼스 이름만 일치합니다. 질문의 주제어가 나오는 조문은 색인에서 찾지 못했습니다(별표·서식은 색인 범위 밖).':'') +
+      (hit.linkedFrom?`\n- 선택 근거: 「${hit.linkedFrom.title}」 ${hit.linkedFrom.article}가 이 사항을 ${hit.linkedFrom.relation==='cited'?'이 규정에 따르도록 하고 있습니다':'따로 정하도록 하고, 이 규정이 그 조문을 근거로 만들어졌습니다'}. 적용 여부는 두 조문을 함께 확인하세요.`:'')+
       (hit.selectedBy==='question'?'\n- 선택 근거: 핵심어가 아니라 질문 문장으로 고른 규정입니다.':'') +
       (historyText?`\n- 최근 연혁: ${historyText}`:'') +
       warning;
@@ -1499,19 +1680,21 @@ async function hLookup(rawKeyword, {
 
     if(unheaded.length) out+=`\n\n> '${unheaded.join("', '")}'를 조문 제목으로 가진 부분은 이 규정 본문에서 확인하지 못했습니다. 발췌에 그 번호가 있어도 다른 조문이나 다른 규정을 언급한 것일 수 있습니다.`;
     if(excerpt.additionalArticles?.omitted.length) out+=`\n\n> 질문과 핵심어를 따로 조회해 고른 ${excerpt.additionalArticles.omitted.join(', ')}는 발췌 한도 때문에 추가하지 못했습니다. 조문 번호로 다시 조회하세요.`;
+    if(excerpt.omittedAppendix) out+=`\n\n> 이 규정의 ${excerpt.omittedAppendix}에도 질문의 낱말이 있습니다. 뒤 후보에는 별표를 싣지 않으니, 필요하면 law_id ${lawId}로 다시 조회하세요.`;
     if(excerpt.missingAppendices.length) out+=`\n\n> 요청한 ${excerpt.missingAppendices.join(', ')}의 본체를 조회 본문에서 찾지 못했습니다. 본문의 참조 문구만으로 별표 내용이 확인된 것은 아닙니다. 사이트의 별도 첨부는 직접 확인해야 합니다.`;
     if(incompleteReasons.length) out+='\n\n> 근거 조회 상태: 일부 확인 필요. 원문 유형·발췌 누락·잘림과 규정 선택 상태를 확인하세요.';
     const futureNotice=asOf?null:await describeFutureEdition(markdown,lawId,selected,{textComplete});
     if(futureNotice) futureNotices.push(futureNotice);
+    const {articleShares,...shown}=hit;
     rules.push({
-      ...hit,lawId,historyId,revisedAt,sourceType,sourceUrl,history,
+      ...shown,lawId,historyId,revisedAt,sourceType,sourceUrl,history,
       latestHistoryId:latest.historyId,selectionBasis:asOf?'revision_date':'latest_revision',targetDate:asOf,
       ...(asOf?{edition:{basis:asOfBasis,...archive.editionWindow(editions||[],historyId),latestRevisedAt:latest.revisedAt,archived:!!kept}}:{}),
       applicability:'requires_enforcement_review',
       enforcementDates:extractEnforcementDates(markdown).map(x=>x.iso),
       warning:warningData,
       evidenceStatus,incompleteReasons,originalCoverage,
-      excerpt:{...(excerpt.additionalArticles?{additionalArticles:excerpt.additionalArticles}:{}),...(excerpt.wholeBody?{wholeBody:true}:{}),text:excerpt.text,matchedTerms:excerpt.matchedTerms,blockCount:excerpt.blockCount,truncated:excerpt.truncated,omittedBlockCount:excerpt.omittedBlockCount,blocksTruncated:excerpt.blocksTruncated,charactersTruncated:excerpt.charactersTruncated,missingAppendices:excerpt.missingAppendices},
+      excerpt:{...(excerpt.omittedAppendix?{omittedAppendix:excerpt.omittedAppendix}:{}),...(excerpt.additionalArticles?{additionalArticles:excerpt.additionalArticles}:{}),...(excerpt.wholeBody?{wholeBody:true}:{}),...(excerpt.focusedAppendices?{focusedAppendices:excerpt.focusedAppendices}:{}),text:excerpt.text,matchedTerms:excerpt.matchedTerms,blockCount:excerpt.blockCount,truncated:excerpt.truncated,omittedBlockCount:excerpt.omittedBlockCount,blocksTruncated:excerpt.blocksTruncated,charactersTruncated:excerpt.charactersTruncated,missingAppendices:excerpt.missingAppendices},
     });
   }
   if(!asOf&&asOfBasis?.unmarked) out+=`\n\n> 질문에 날짜가 있지만(${asOfBasis.basis}) 그때 규정을 묻는 말이 없어 현행판으로 답했습니다. 그 시점에 적용되던 판이 필요하면 as_of(YYYY-MM-DD)를 넣거나 '○○년 기준'처럼 물어 주세요.`;
@@ -1577,11 +1760,68 @@ async function hCompareVersions(rawLawId, rawFromHistoryId, rawToHistoryId, {art
   });
 }
 
+// 위임전결규정 별표에서 업무·금액에 맞는 줄을 찾는다.
+const APPROVAL_RULES={main:'위임전결규정',wise:'WISE캠퍼스 위임전결규정',iacf:'산학협력단 위임전결규정'};
+async function hApprovalAuthority({task,amount,department,organization,history_id:historyId,limit}={}) {
+  const work=validStr(task);
+  if(!work) return failure('INVALID_ARGUMENT','task에 결재받을 업무를 입력하세요. 예: "물품 구매 계약", "해외출장"');
+  let won=null;
+  if(amount!==undefined&&amount!==null&&amount!==''){
+    won=parseWon(amount);
+    if(!won) return failure('INVALID_ARGUMENT','amount는 원 단위 숫자나 "3천만원", "1억 5천만원" 형식이어야 합니다.');
+  }
+  if(department!==undefined&&department!==null&&typeof department!=='string') return failure('INVALID_ARGUMENT','department는 부서 이름(문자열)이어야 합니다.');
+  if(organization!==undefined&&organization!==null&&organization!==''&&!Object.hasOwn(APPROVAL_RULES,organization)) return failure('INVALID_ARGUMENT','organization은 main, wise, iacf 중 하나여야 합니다.');
+  // 질문에 기관 이름이 있으면 그 기관의 규정을 읽는다.
+  const chosen=organization||(/산학협력단/.test(work)?'iacf':/WISE|와이즈|경주\s*캠퍼스/i.test(work)?'wise':'main');
+  const catalog=await loadCatalog(), wanted=APPROVAL_RULES[chosen];
+  const rule=catalog.find(item=>normalizeName(item.title)===normalizeName(wanted));
+  if(!rule) return failure('NOT_FOUND',`현행 규정 목록에서 「${wanted}」을 찾지 못했습니다. search_rule로 '위임전결'을 검색해 보세요.`);
+  const resolved=await resolve(rule.lawId,historyId), rid=resolved.historyId;
+  let original;
+  try{original=await cached('original-structure-v2',`${rule.lawId}_${rid}`,TTL.content,()=>getOriginalContent(rid));}
+  catch{return failure('CONTENT_UNAVAILABLE',`「${rule.title}」의 별표가 든 원문 HWP를 읽지 못했습니다. 잠시 뒤 다시 시도하거나 원문을 직접 확인하세요.`,{details:{lawId:rule.lawId,historyId:rid}});}
+  const result=findApprovalAuthority(original?.markdown,{task:work,amount:won,department:validStr(department),limit:clampNumber(limit,10,1,50)});
+  if(!result.totalRows) return failure('CONTENT_UNAVAILABLE',`「${rule.title}」 별표에서 전결권자 표를 읽지 못했습니다. get_rule_full_text로 원문 별표를 확인하세요.`,{details:{lawId:rule.lawId,historyId:rid}});
+  const otherRules=catalog.filter(item=>/위임전결/.test(item.title)&&item.lawId!==rule.lawId).map(item=>({lawId:item.lawId,title:item.title}));
+  let futureNotice=null;
+  if(!historyId) futureNotice=await describeFutureEdition(original.markdown,rule.lawId,resolved);
+  const text=formatFutureEditionNotices(futureNotice?[futureNotice]:[])+formatApprovalAuthority(result,{ruleTitle:rule.title,revisedAt:resolved.revisedAt,task:work,department:validStr(department)})+
+    (otherRules.length?`\n\n다른 기관의 위임전결규정: ${otherRules.map(item=>`${item.title}(LAW_ID ${item.lawId})`).join(', ')}`:'');
+  return success(text,{
+    ...(futureNotice?{futureEditionNotice:futureNotice}:{}),
+    query:{task:work,amount:won,department:validStr(department)||null,organization:chosen,words:result.words},
+    rule:{lawId:rule.lawId,historyId:rid,title:rule.title,revisedAt:resolved.revisedAt||''},
+    matches:result.matches,common:result.common,uncovered:result.uncovered,omittedCount:result.omitted,departmentMatched:result.departmentMatched,sections:result.sections,
+    coverage:{rows:result.totalRows,decisionTables:result.decisionTables,unreadTables:result.unreadTables},otherRules,
+    applicability:'requires_review',
+    evidenceStatus:result.matches.length&&!result.omitted&&!result.unreadTables&&!result.matches.some(row=>row.needsReview)?'retrieved':'partial',
+    source:{url:`${FULLVIEW_URL}?SEQ=${rule.lawId}&SEQ_HISTORY=${rid}`,returnedAt:new Date().toISOString()},
+  });
+}
+
+// 교내 규정끼리 조문 번호로 인용한 곳이 지금도 맞는지 전문 색인에서 대조한다.
+async function hCitationDrift({law_id:rawLawId,direction='both',limit,offset}={}) {
+  if(!['outgoing','incoming','both'].includes(direction)) return failure('INVALID_ARGUMENT','direction은 outgoing, incoming, both 중 하나여야 합니다.');
+  const corpus=loadCorpus(publicCacheDir());
+  if(!corpus) return failure('INDEX_UNAVAILABLE','이 점검에는 전문 색인이 필요합니다. 운영자가 `dongguk-rule-mcp --build-index`를 실행해야 합니다.');
+  const lawId=toId(rawLawId)||null, rule=lawId?corpus.rules.find(item=>item.lawId===lawId):null;
+  if(lawId&&!rule) return failure('NOT_FOUND',`LAW_ID ${lawId}가 전문 색인에 없습니다. search_rule 결과의 LAW_ID를 사용하세요.`);
+  const result=selectDrift(await scanCitationDrift(corpus),{lawId,direction,limit:clampNumber(limit,20,1,50),offset:clampNumber(offset,0,0,500)});
+  const coverage={...corpusCoverage(corpus),stale:Date.now()-Date.parse(corpus.builtAt)>INDEX_MAX_AGE_MS};
+  return success(formatDrift(result,{title:rule?.title,coverage}),{
+    ...(rule?{rule:{lawId,historyId:rule.historyId,title:rule.title,revisedAt:rule.revisedAt}}:{}),direction,...result,coverage,
+    applicability:'requires_review',evidenceStatus:'partial',
+    source:{url:rule?`${FULLVIEW_URL}?SEQ=${lawId}&SEQ_HISTORY=${rule.historyId}`:BASE_URL,returnedAt:new Date().toISOString()},
+  });
+}
+
 async function hVerifyCitations(rawText,{campus='all'}={}) {
   const text=validStr(rawText);
   if(!text) return failure('INVALID_ARGUMENT', '검증할 텍스트(text)를 입력해주세요. 예: 기안문·품의서 본문 전체');
   if(text.length>20000) return failure('INVALID_ARGUMENT', 'text는 20,000자 이하여야 합니다. 문단 단위로 나눠 호출하세요.');
   const lg=cmap(campus);
+  const callBudget=createLegalCallBudget(LAW_NAME_LIMITS.requestMaxCalls);
   const deps={
     searchRule: async q=>{
       const ck=hk(q,false,1,10,lg);
@@ -1594,6 +1834,12 @@ async function hVerifyCitations(rawText,{campus='all'}={}) {
     resolveLatest: async lawId=>await resolve(lawId),
     describeFutureEdition,
     listRuleTitles: async()=>(await loadCatalog()).map(rule=>rule.title),
+    listAppendices: async(lawId,historyId)=>{
+      const original=await loadOriginal(lawId,historyId);
+      return original?.markdown?require('./appendices.js').extractAppendices(original.markdown):null;
+    },
+    ...(lawLinkConfigured(currentProfile())?{inspectLaw:async({name,articles})=>
+      (await inspectLaws([{name,articles}],{timeoutMs:8000,totalTimeoutMs:12000,maxLaws:1,maxArticles:8,maxTextChars:20000,callBudget})).laws[0]}:{}),
   };
   const r=await verifyRuleCitations(text,deps,{maxCitations:40,maxRules:8});
   if(!r.citations.length && !r.floating.length){
@@ -1606,6 +1852,47 @@ async function hVerifyCitations(rawText,{campus='all'}={}) {
     basis:'각 규정의 최신 개정본 기준',
     source:{name:'동국대학교 통합규정관리시스템',url:BASE_URL,returnedAt:new Date().toISOString()},
   });
+}
+
+function summarizeAppendixChanges(before,after,maxChanges){
+  const unavailable={text:'두 개정본의 HWP 원문을 모두 읽지 못해 별표가 바뀌었는지 확인하지 못했습니다. 바뀌지 않았다는 뜻이 아닙니다.',data:{status:'unavailable',changes:[]}};
+  if(!before?.structure||!after?.structure) return unavailable;
+  const {compareOriginalEvidence}=require('./hwp-evidence.js'),{combineAppendices}=require('./comparison-evidence.js');
+  let structure,compared;
+  try{structure=compareOriginalEvidence(before,after,{maxChanges:50});compared=combineAppendices(before,after,structure,50);}catch{return unavailable;}
+  const short=value=>String(value||'').replace(/\s+/g,' ').trim();
+  const kind={added:'추가',removed:'삭제',changed:'변경',notation:'제목·띄어쓰기 표기만 다름'};
+  const {extractAppendices}=require('./appendices.js');
+  const left=extractAppendices(before.markdown),right=extractAppendices(after.markdown);
+  const bare=value=>value.replace(/[<>〈〉[\]\s]/g,'');
+  // Text outside the tables: whole lines found in only one edition.
+  const proseChange=change=>{
+    if(change.type!=='changed') return {};
+    const [a,b]=[left,right].map(list=>list.find(item=>item.key===change.appendix)?.text||'');
+    if(!change.reason&&bare(a)===bare(b)) return {type:'notation'};
+    const prose=text=>text.split('\n').filter(line=>line.trim()&&!line.startsWith('|'));
+    const known=[a,b].map(text=>new Set(prose(text).map(bare)));
+    const removed=prose(a).filter(line=>!known[1].has(bare(line))).map(short),added=prose(b).filter(line=>!known[0].has(bare(line))).map(short);
+    return removed.length||added.length?{removedLines:removed.slice(0,5),addedLines:added.slice(0,5),linesTruncated:removed.length>5||added.length>5}:{};
+  };
+  const cells=(structure.tables?.changes||[]).filter(change=>change.appendix&&change.cellChanges);
+  const clip=value=>value.length>80?`${value.slice(0,80)}…`:value||'(빈칸)';
+  const changes=compared.changes.slice(0,maxChanges).map(change=>({appendix:change.appendix,type:change.type,...proseChange(change),
+    cells:cells.filter(table=>table.appendix===change.appendix).flatMap(table=>table.cellChanges)
+      .filter(cell=>cell.textChanged||cell.type!=='changed').map(cell=>({row:cell.after?.row??cell.before.row,column:cell.after?.col??cell.before.col,before:short(cell.before?.text),after:short(cell.after?.text)}))
+      .filter(cell=>cell.before!==cell.after)}));
+  // A table whose rows were added or removed shifts every later cell; listing those is noise.
+  const lines=changes.map(change=>{
+    const listed=change.cells.length<=12?change.cells:[];
+    return `- ${change.appendix}: ${kind[change.type]||change.type}`+listed.map(cell=>`\n  - ${cell.row}행 ${cell.column}열: ${clip(cell.before)} → ${clip(cell.after)}`).join('')+
+      (change.cells.length>12?` (셀 ${change.cells.length}곳 이상. 자세한 내용은 compare_rule_versions)`:'')+
+      (change.removedLines||[]).map(line=>`\n  - 이전 글: ${clip(line)}`).join('')+(change.addedLines||[]).map(line=>`\n  - 이후 글: ${clip(line)}`).join('')+(change.linesTruncated?'\n  - 그 밖의 글 변경은 compare_rule_versions에서 확인하세요.':'');
+  });
+  const partial=compared.status==='partial';
+  const text=(lines.length?lines.join('\n'):compared.status==='not_identified'?'두 원문에서 별표·서식 제목을 확인하지 못했습니다. 별도 첨부일 수 있습니다.':'확인한 별표·서식의 글자와 표에는 바뀐 곳이 없습니다.')+
+    (compared.changes.length>maxChanges?`\n- 그 밖에 ${compared.changes.length-maxChanges}건 생략`:'')+
+    (partial?'\n\n> 원문 일부를 확인하지 못해 빠진 변경이 있을 수 있습니다. 표시되지 않은 별표가 같다는 뜻은 아닙니다.':'');
+  return {text,data:{status:compared.status,counts:compared.counts,changes:changes.map(change=>({...change,cells:change.cells.slice(0,12),cellsTruncated:change.cells.length>12}))}};
 }
 
 async function hApplicableRule({law_id,rule_keyword,date,article,compare_with_current=true,max_changes=10}={}) {
@@ -1631,7 +1918,13 @@ async function hApplicableRule({law_id,rule_keyword,date,article,compare_with_cu
     const selection=selectRuleCandidate([...candidates.values()],keyword);
     if(selection.status==='unique')matched=selection.hit;
     if(!matched&&candidates.size)return failure('AMBIGUOUS_RULE','정확한 규정명이 확인되지 않았습니다. 제목과 적용범위를 확인하고 law_id로 선택하세요.',{details:{candidates:[...candidates.values()]}});
-    if(!matched) return failure('NOT_FOUND', `규정 '${rule_keyword}'을 찾지 못했습니다. 더 짧은 규정명으로 시도하세요.`, {details:{rule_keyword}});
+    if(!matched){
+      // "출장비" is in no title; the local index knows which rules deal with it.
+      const similar=(candidatesFromIndex(keyword,{top:3})?.hits||[]).slice(0,3).map(hit=>({lawId:hit.lawId,title:hit.title}));
+      return failure('NOT_FOUND', `제목에 '${rule_keyword}'이(가) 든 규정을 찾지 못했습니다. ${similar.length
+        ?`내용이 가까운 규정: ${similar.map(hit=>`${hit.title}(law_id ${hit.lawId})`).join(', ')}. 맞는 규정의 law_id로 다시 조회하세요.`
+        :'규정명으로 다시 시도하세요.'}`, {details:{rule_keyword,similar}});
+    }
     lawId=matched.lawId;
   }
 
@@ -1696,6 +1989,14 @@ async function hApplicableRule({law_id,rule_keyword,date,article,compare_with_cu
       }
     }
   }
+  // Amounts live in 별표, which the HTML body does not carry. Say what changed there, or that it was not checked.
+  let appendixChanges=null;
+  if(compare_with_current && !res.isLatest && !hasArticle){
+    const [before,after]=await Promise.all([picked,res.latest].map(entry=>loadOriginal(lawId,entry.historyId).catch(()=>null)));
+    appendixChanges=summarizeAppendixChanges(before,after,max_changes);
+    out+=`\n\n## 별표·서식 변경 (${picked.historyId} → ${res.latest.historyId})\n\n${appendixChanges.text}`;
+  }
+  if(!hasArticle) out+=`\n\n> 위 본문에는 별표가 없습니다. ${res.targetIso}에 적용되던 별표 금액은 lookup_dongguk_rule에 as_of="${res.targetIso}"를 넣거나 get_rule_content에 history_id=${picked.historyId}, article="별표 1"처럼 넣어 확인하세요.`;
 
   return success(out,{
     lawId,title,targetDate:res.targetIso,
@@ -1709,6 +2010,7 @@ async function hApplicableRule({law_id,rule_keyword,date,article,compare_with_cu
     filters:{article:hasArticle?normalizeArticleSelector(article).canonical:null},
     articles:selectedArticles,
     comparison:comparison&&!comparison.error?{counts:comparison.counts,changes:comparison.changes.slice(0,max_changes)}:null,
+    ...(appendixChanges?{appendixComparison:appendixChanges.data}:{}),
     source:{url:`${FULLVIEW_URL}?SEQ=${lawId}&SEQ_HISTORY=${picked.historyId}`,returnedAt:new Date().toISOString()},
   });
 }
@@ -1796,6 +2098,25 @@ function normalizeLookupArguments(args={},catalog=null) {
 }
 
 // === MCP 서버 팩토리 (stdio: 1회 / HTTP: 요청당 1회 — stateless) ===
+function invalidParamsOnShapeError(server,methods){
+  const handlers=server._requestHandlers;
+  if(!(handlers instanceof Map)) return;
+  for(const method of methods){
+    const inner=handlers.get(method);
+    if(typeof inner!=='function') continue;
+    handlers.set(method,async(request,extra)=>{
+      try{return await inner(request,extra);}
+      catch(e){
+        if(!Array.isArray(e?.issues)||!/ZodError$/.test(String(e.name))) throw e;
+        const where=[...new Set(e.issues.slice(0,3).map(issue=>(issue.path||[]).join('.')||'params'))].join(', ');
+        const invalid=new McpError(ErrorCode.InvalidParams,`${method} 요청 형식이 올바르지 않습니다(${where}). ${method==='tools/call'?'도구 이름(name)은 문자열, arguments는 객체여야 합니다.':'cursor는 문자열이어야 합니다.'}`);
+        invalid.message=invalid.message.replace(/^MCP error -?\d+: /,'');
+        throw invalid;
+      }
+    });
+  }
+}
+
 function createServer({profile=PROFILE,iconBaseUrl}={}) {
 profile=normalizeProfile(profile);
 const server = new Server({ name:'dongguk-rule-mcp', version:VERSION, ...(iconBaseUrl?{icons:require('./connector-icons').serverIcons(iconBaseUrl)}:{}) }, { capabilities:{tools:{}}, instructions:DISCLAIMER });
@@ -1803,10 +2124,10 @@ const server = new Server({ name:'dongguk-rule-mcp', version:VERSION, ...(iconBa
 const availableTool=name=>(profile==='finance'||!FINANCE_TOOLS.has(name))&&(!FINANCE_CONTEXT_TOOLS.has(name)||financeContextEnabled());
 const listedTools=()=>[
   {name:'get_service_info', title:'동국 규정 MCP 서비스 정보',description:'동국 규정 MCP 버전·공통/내부 기능 범위·캠퍼스 검색 한계·입력 안내를 확인합니다. '+QUERY_RECORDING_NOTICE,inputSchema:{type:'object',properties:{}},outputSchema:TOOL_OUTPUT_SCHEMA,annotations:{readOnlyHint:true}},
-  {name:'get_finance_context', title:'재무 업무 검토 안내',description:'재무팀 출장·강사료·소득정정 질문을 판단카드·필수 사실·법령/규정 조회 경로·처리절차·완료증빙으로 연결합니다. 실제 신고·지급은 수행하지 않습니다.',inputSchema:{type:'object',properties:{query:{type:'string'},facts:{type:'object'},workflow_id:{type:'string'}},required:['query']},annotations:{readOnlyHint:true},outputSchema:TOOL_OUTPUT_SCHEMA},
-  {name:'get_finance_evidence', title:'재무 업무 근거 조회',description:'재무지식 팩이 지정한 교내 규정과 국가 법령 식별자를 실조회해 사전검토용 근거 묶음을 반환합니다. 각 출처의 조회 성공과 적용 판단은 구분합니다.',inputSchema:{type:'object',properties:{query:{type:'string'},facts:{type:'object'},workflow_id:{type:'string'}},required:['query']},annotations:{readOnlyHint:true},outputSchema:TOOL_OUTPUT_SCHEMA},
-  {name:'search_finance_handbook', title:'재무 해설서 검색',description:'특례규칙 해설서의 계정과목·회계 개념·사례를 짧은 질문으로 검색합니다. 판본·원문 위치·추출 품질을 반환합니다. 법적 적용과 분개표 원문 검증은 별도입니다.',inputSchema:{type:'object',properties:{query:{type:'string',maxLength:200},limit:{type:'integer',minimum:1,maximum:5}},required:['query']},annotations:{readOnlyHint:true},outputSchema:TOOL_OUTPUT_SCHEMA},
-  {name:'review_finance_case', title:'재무 사례 공동 검토',description:'출장비·외부 강사료의 교내 규정과 한국법령을 자동 연계하는 기본 도구. 확인한 기준일·캠퍼스·회계·대상 조건을 facts로 전달하세요. 필요한 사실이 없으면 먼저 질문하며 지원 범위 밖 급여·연금·국외 강연·비거주자 업무는 별도 조회가 필요합니다. 일반 교비 비용·계정·증빙·기안문 검토도 지원합니다. 부분 조회·적용 미확인을 지급 가능이나 소득구분 확정으로 해석하지 마세요.',inputSchema:{type:'object',properties:{query:{type:'string',maxLength:2000},text:{type:'string',maxLength:20000,description:'검토할 기안문 본문. 개인번호·계좌·인증정보 제외.'},facts:{type:'object',additionalProperties:false,properties:Object.fromEntries(Object.entries(require('./finance-desk.js').FACT_LABELS).map(([key,label])=>[key,{type:'string',maxLength:120,description:label}]))}},required:['query']},annotations:{readOnlyHint:true},outputSchema:TOOL_OUTPUT_SCHEMA},
+  {name:'get_finance_context', title:'재무 업무 검토 안내',description:'재무팀 출장·강사료·소득정정 질문을 판단카드·필수 사실·법령/규정 조회 경로·처리절차·완료증빙으로 연결합니다. 실제 신고·지급은 수행하지 않습니다.',inputSchema:{type:'object',properties:{query:{type:'string',maxLength:2000,description:'재무 업무 질문. 출장·외부 강사료·소득정정 중 한 가지를 쓰세요. 개인번호·계좌·인증정보는 넣지 마세요.'},facts:{type:'object',description:'확인한 사실의 객체. 값은 120자 이내 문자열, 최대 20개이며 선택한 업무에 필요한 항목만 넣습니다. 예: {"base_date":"2026-03-01","campus":"서울"}'},workflow_id:{type:'string',description:'업무를 직접 지정할 때만 넣습니다. 질문에 업무가 여럿 섞여 AMBIGUOUS_WORKFLOW가 나오면 후보에 적힌 id 하나를 넣으세요.'}},required:['query']},annotations:{readOnlyHint:true},outputSchema:TOOL_OUTPUT_SCHEMA},
+  {name:'get_finance_evidence', title:'재무 업무 근거 조회',description:'재무지식 팩이 지정한 교내 규정과 국가 법령 식별자를 실조회해 사전검토용 근거 묶음을 반환합니다. 각 출처의 조회 성공과 적용 판단은 구분합니다.',inputSchema:{type:'object',properties:{query:{type:'string',maxLength:2000,description:'재무 업무 질문. 출장·외부 강사료·소득정정 중 한 가지를 쓰세요. 개인번호·계좌·인증정보는 넣지 마세요.'},facts:{type:'object',description:'확인한 사실의 객체. 값은 120자 이내 문자열, 최대 20개이며 선택한 업무에 필요한 항목만 넣습니다. 예: {"base_date":"2026-03-01","campus":"서울"}'},workflow_id:{type:'string',description:'업무를 직접 지정할 때만 넣습니다. 질문에 업무가 여럿 섞여 AMBIGUOUS_WORKFLOW가 나오면 후보에 적힌 id 하나를 넣으세요.'}},required:['query']},annotations:{readOnlyHint:true},outputSchema:TOOL_OUTPUT_SCHEMA},
+  {name:'search_finance_handbook', title:'재무 해설서 검색',description:'특례규칙 해설서의 계정과목·회계 개념·사례를 짧은 질문으로 검색합니다. 판본·원문 위치·추출 품질을 반환합니다. 법적 적용과 분개표 원문 검증은 별도입니다.',inputSchema:{type:'object',properties:{query:{type:'string',maxLength:200,description:'계정과목·회계 개념·사례를 찾는 짧은 질문. 200자 이내.'},limit:{type:'integer',minimum:1,maximum:5,description:'돌려줄 해설 수(1~5). 생략하면 3건입니다.'}},required:['query']},annotations:{readOnlyHint:true},outputSchema:TOOL_OUTPUT_SCHEMA},
+  {name:'review_finance_case', title:'재무 사례 공동 검토',description:'출장비·외부 강사료의 교내 규정과 한국법령을 자동 연계하는 기본 도구. 확인한 기준일·캠퍼스·회계·대상 조건을 facts로 전달하세요. 필요한 사실이 없으면 먼저 질문하며 지원 범위 밖 급여·연금·국외 강연·비거주자 업무는 별도 조회가 필요합니다. 일반 교비 비용·계정·증빙·기안문 검토도 지원합니다. 부분 조회·적용 미확인을 지급 가능이나 소득구분 확정으로 해석하지 마세요.',inputSchema:{type:'object',properties:{query:{type:'string',maxLength:2000,description:'검토할 재무 사례의 질문. 출장비·외부 강사료·교비 비용·기안문 검토 중 하나. 개인번호·계좌·인증정보는 넣지 마세요.'},text:{type:'string',maxLength:20000,description:'검토할 기안문 본문. 개인번호·계좌·인증정보 제외.'},facts:{type:'object',description:'확인한 사실. 항목 이름과 뜻은 각 속성 설명에 있고, 값은 120자 이내 문자열입니다. 모르는 항목은 넣지 마세요.',additionalProperties:false,properties:Object.fromEntries(Object.entries(require('./finance-desk.js').FACT_LABELS).map(([key,label])=>[key,{type:'string',maxLength:120,description:label}]))}},required:['query']},annotations:{readOnlyHint:true},outputSchema:TOOL_OUTPUT_SCHEMA},
   { name:'lookup_dongguk_rule', title:'동국 규정 통합 조회', description:'동국대학교 규정 질문의 기본·우선 도구. 규정 검색→최신 원문 HWP→관련 조문·원문 내 별표(금액표·주석 포함)를 한 번에 반환합니다. 보통은 query와 keywords 두 가지만 넣으세요. query에는 사용자의 질문을 그대로, keywords에는 그 질문을 규정 문장에 쓰이는 명사로 바꾼 핵심어를 넣습니다(예: 질문 "빌린 장비 잃어버리면 물어내야 해?" → keywords "물품, 분실, 변상"). keywords를 함께 넣으면 규정 용어로 더 정확히 찾습니다. 확신이 없으면 비워 두세요(query만으로도 찾습니다). 질문과 핵심어로 따로 고른 조문을 한도 안에서 함께 보존하고, 추가하지 못한 조문은 번호로 알립니다. rule_keyword는 규정의 정확한 이름을 알 때만, terms는 조문·별표 번호를 알 때만 쓰고, 주제어는 모두 keywords에 넣으세요. 별도 첨부 자동 조회·OCR은 미지원입니다. 근거가 충분하면 중복 조회를 생략하세요. partial이면 사유를 확인하고, 발췌 한도인 경우 max_sections·max_chars를 늘려 조회하세요. 모호한 후보·적용범위는 추가 확인이 필요합니다.',
     inputSchema:{ type:'object', properties:{
       law_id:{type:'integer',minimum:1,description:'선택 LAW_ID. 모호한 후보를 선택한 후 직접 원문·별표 조회'},
@@ -1816,7 +2137,7 @@ const listedTools=()=>[
       terms:{type:'string',description:'조문·별표 번호를 알 때만 넣는 발췌 조건. 예: 제10조, 제10조의2, 별표1. 명시하면 이 조건으로만 발췌하므로, 번호를 모르면 비워 두고 주제어는 keywords에 넣으세요. 생략하면 query와 keywords에서 발췌 조건을 만듭니다.'},
       campus:{type:'string',description:'업무 캠퍼스 맥락 all/seoul/wise. 공식 목록에는 캠퍼스 필터가 없어 전체 검색 후 적용범위를 확인합니다.',default:'all'},
       max_rules:{type:'number',description:'조회할 규정 수. 기본 1, 최대 3. 자연어 색인의 모호한 후보는 기본 1 요청에도 최대 3개 미확정 미리보기로 반환하며 selection은 실제 반환 개수를 따릅니다.',default:1},
-      max_sections:{type:'number',description:'규정별 관련 블록 수. 기본 4, 최대 12. 자연어 색인 다중 미리보기의 기본 발췌는 3개입니다. 생략한 핵심어 동반 조회는 질문·핵심어로 따로 고른 누락 조문을 합계 최대 6개 자리 안에서 추가할 수 있습니다. 명시하면 이 추가를 하지 않습니다. 생략하면 2,000자 이하 본문은 문자 한도 안에서 전체 제공할 수 있습니다.',default:4},
+      max_sections:{type:'number',description:'규정별 관련 조문 수. 기본 4, 최대 12. 생략하면 근거가 한 조문에 모일수록 적게, 갈릴수록 많이 담습니다(의미검색을 함께 쓸 때 첫 후보 4~6개, 뒤 후보 1~4개). 명시하면 첫 후보에 그 수를 그대로 쓰고 뒤 후보는 최대 3개입니다. 맞는 별표는 첫 후보에 따로 붙습니다. 생략한 핵심어 동반 조회는 질문만으로 고른 누락 조문을 최대 3개 추가할 수 있고, 명시하면 추가하지 않습니다. 생략하면 2,000자 이하 본문은 문자 한도 안에서 전체 제공할 수 있습니다.',default:4},
       as_of:{type:'string',description:'이 날짜(YYYY-MM-DD)에 적용되던 판으로 조회합니다. 비우면 질문 속 \'2025년 3월 기준\'·\'2019년 당시\'·\'작년 이맘때\'·\'개정 전에는\'을 읽고, 그런 말이 없으면 현행판입니다. 개정일 기준이며, 그 판 본문을 구하지 못하면 현행판으로 대신하지 않고 AS_OF_EDITION_UNAVAILABLE을 돌려줍니다.'},
       max_chars:{type:'number',description:'규정별 최대 반환 글자 수. 기본 12000, 최대 30000. 자연어 색인의 다중 미리보기는 최대 6000.',default:12000},
       include_history:{type:'boolean',description:'최근 개정 연혁 5건 포함 여부',default:false},
@@ -1836,9 +2157,9 @@ const listedTools=()=>[
     inputSchema:{ type:'object', properties:{
       law_id:{type:'integer',minimum:1,description:'LAW_ID'},
       history_id:{type:'integer',minimum:1,description:'HISTORY_ID (생략=최신)'},
-      article:{oneOf:[{type:'number'},{type:'string'}],description:'특정 조문. 예: 48, 제48조, 제10조의2, 부칙 제2조, 부칙(2024.8.27.) 제1조(여러 부칙의 같은 번호는 개정일로 선택)'},
+      article:{oneOf:[{type:'number'},{type:'string'}],description:'특정 조문 또는 별표. 예: 48, 제48조, 제10조의2, 부칙 제2조, 부칙(2024.8.27.) 제1조(여러 부칙의 같은 번호는 개정일로 선택), 별표 1(HWP 원문에서 읽음)'},
       chapter:{type:'number',description:'특정 장만'},
-      grep:{type:'string',description:'키워드 포함 조문'},
+      grep:{type:'string',description:'이 낱말이 든 조문만. article이 별표이면 그 낱말이 든 행만'},
       head:{type:'integer',minimum:1,maximum:10000,description:'상위 N줄'},
     }, required:['law_id']},
     outputSchema:TOOL_OUTPUT_SCHEMA,
@@ -1875,14 +2196,14 @@ const listedTools=()=>[
     }, required:['law_id','from_history_id']},
     outputSchema:TOOL_OUTPUT_SCHEMA,
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
-  { name:'verify_rule_citations', title:'규정 인용 검증', description:'기안문·품의서의 결재 전 인용 점검에 사용합니다. 문장의 규정명·조문·제목·항을 대조하고 날짜 부칙은 개정일로 구분합니다. 날짜가 불명확하거나 별표·서식·호·목·지원 범위 밖 번호는 확인필요로 표시합니다. 연결어·별칭 괄호가 있는 외부 법령 인용도 앞 규정에 붙이지 않습니다. 국가 법령 후보와 교내 명칭·법 조응의 불명확성을 구분해 확인필요로 표시합니다. 나열된 항은 앞 조문을 이어 확인합니다. 조문 범위 사이의 생략된 조문은 확인하지 않습니다. 확인필요가 있으면 통과가 아닙니다. 규정 내용 질문에는 lookup_dongguk_rule을 사용하세요.',
+  { name:'verify_rule_citations', title:'규정 인용 검증', description:'기안문·품의서의 결재 전 인용 점검에 사용합니다. 문장의 규정명·조문·제목·항을 대조하고 날짜 부칙은 개정일로 구분합니다. 별표는 HWP 원문에 있는지, 국가 법령 조문은 법령 서버가 연결돼 있으면 현행 법령에 있는지 확인합니다. 날짜가 불명확하거나 서식·호·목·지원 범위 밖 번호는 확인필요로 표시합니다. 연결어·별칭 괄호가 있는 외부 법령 인용도 앞 규정에 붙이지 않습니다. 국가 법령 후보와 교내 명칭·법 조응의 불명확성을 구분해 확인필요로 표시합니다. 나열된 항은 앞 조문을 이어 확인합니다. 조문 범위 사이의 생략된 조문은 확인하지 않습니다. 확인필요가 있으면 통과가 아닙니다. 규정 내용 질문에는 lookup_dongguk_rule을 사용하세요.',
     inputSchema:{ type:'object', properties:{
       text:{type:'string',description:'검증할 전체 텍스트 (20,000자 이하). 예: 품의서 본문'},
       campus:{type:'string',description:'업무 캠퍼스 맥락 all/seoul/wise. 공식 목록에는 캠퍼스 필터가 없어 전체 검색 후 적용범위를 확인합니다.',default:'all'},
     }, required:['text']},
     outputSchema:TOOL_OUTPUT_SCHEMA,
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
-  { name:'applicable_rule', title:'기준일 규정 조회', description:'기준일(date) 이전에 개정된 동국대학교 규정 후보를 찾아, 해당 시점 본문과 현행 대비 변경 요약을 반환합니다. 소급 업무·감사 대응·과거 지급기준 확인용. HISTORY_ID를 몰라도 날짜만으로 조회됩니다. 개정일과 실제 시행일이 다를 수 있음을 항상 안내합니다. 최신 규정 질문에는 lookup_dongguk_rule을 사용하세요.',
+  { name:'applicable_rule', title:'기준일 규정 조회', description:'기준일(date) 이전에 개정된 동국대학교 규정 후보를 찾아, 해당 시점 본문과 현행 대비 조문·별표 변경 요약을 반환합니다. 소급 업무·감사 대응·과거 지급기준 확인용. HISTORY_ID를 몰라도 날짜만으로 조회됩니다. 개정일과 실제 시행일이 다를 수 있음을 항상 안내합니다. 최신 규정 질문에는 lookup_dongguk_rule을 사용하세요.',
     inputSchema:{ type:'object', properties:{
       date:{type:'string',description:'기준일. YYYY-MM-DD / YYYY.MM.DD / YYYYMMDD. 예: 2024-03-15'},
       rule_keyword:{type:'string',description:'규정명. law_id가 있으면 생략 가능. 예: 여비규정'},
@@ -1904,7 +2225,7 @@ const listedTools=()=>[
     description:'동국대와 타대학의 같은 사안 조문을 나란히 발췌합니다. 법적 동등성을 판정하지 않습니다. 기본으로 켜져 있으며 서버 운영자가 DONGGUK_UNIVERSITY_COMPARISON_ENABLED=0으로 끌 수 있습니다. 등록된 사안(겸직·여비·연구비·등록금 반환·퇴직급여·근로장학·장학금)은 사안 프레임으로 조문을 고릅니다: 주체·행위·규율 요소(허가권자·기간·보수 등)의 문자열 대조로 같은 단어가 다른 뜻인 조문(교내 겸무의 "겸직" 등)을 제외하고, 대학별 주규정·보조규정을 가르고, 규율 요소 × 대학 표(slotMatrix)와 조문이 인용한 근거 법령 대조를 돌려줍니다. 미등록 주제는 주제어 일치 발췌를 제공합니다. 법인카드·수의계약·구매·회의비·예산 전용·증빙은 질문의 행위·제약 검색어를 함께 평가하고 조문 제목/본문 핵심어 일치를 topicMatch로 표시합니다. 주제명만 든 제목을 무조건 우선하지 않으며 약한 후보는 뒤에 둡니다. 증빙 단독은 재무·학사 등 용도 확인을 안내합니다. 본문 일치는 단순 언급일 수 있으며 여러 재무 주제가 섞이면 보조 평가를 생략합니다. 서울시립·국민·숭실·경희·숙명여대는 규정 제목 검색(대표어·제목 단서)으로 전담 규정을 먼저 찾은 뒤 전문검색(대표어·동의어)을 더하고, 건국·광운·명지는 공개 규정 트리의 제목 대조, 고려는 로그인 없이 공개된 규정(약 55개)의 분류 목록에서 제목을 대조하며 비공개 규정은 조회할 수 없습니다. 주제어는 「교내근로장학금」→「근로장학」처럼 접두어를 떼고 동의어로 넓힙니다. 대학별 최대 5개 규정, 전체 60초 제한입니다. 시행일은 목록 시행일자 또는 마지막 부칙 명시 시행일만 표시합니다. 미지원 대학·접속 실패·미발견을 구분합니다. 중앙대는 PDF 텍스트 레이어의 조문만 비교하며 표·별표·부록·서식·그림은 원문에서 확인해야 합니다. HTML 별표 누락 및 조문별 시행일·경과조치 미확인에 유의하세요.',
     inputSchema:{type:'object',properties:{
       topic:{type:'string',minLength:1,maxLength:100,description:'예: 여비, 겸직, 연구비, 등록금 반환, 퇴직급여, 근로장학, 장학금(사안 프레임 등록 주제). 그 밖의 주제는 주제어 일치만.'},
-      universities:{type:'array',minItems:1,maxItems:5,items:{type:'string'},description:'타대학 키: korea(고려) uos(서울시립) konkuk(건국) kookmin(국민) ssu(숭실) khu(경희) sookmyung(숙명여대) kw(광운) mju(명지) sogang(서강) ewha(이화) snu(서울대·OC키 필요) yonsei(연세) cau(중앙·PDF 조문만) hongik(홍익) hanyang(한양) skku(성균관·PDF 조문만) sejong(세종·PDF 조문만) gachon(가천·문서 조문만). dongguk은 자동 포함. 다른 키는 unsupported로 표시.'},
+      universities:{type:'array',minItems:1,maxItems:5,items:{type:'string'},description:'타대학 이름(예: 연세대)이나 키: korea(고려) uos(서울시립) konkuk(건국) kookmin(국민) ssu(숭실) khu(경희) sookmyung(숙명여대) kw(광운) mju(명지) sogang(서강) ewha(이화) snu(서울대·OC키 필요) yonsei(연세) cau(중앙·PDF 조문만) hongik(홍익) hanyang(한양) skku(성균관·PDF 조문만) sejong(세종·PDF 조문만) gachon(가천·문서 조문만). dongguk은 자동 포함. 다른 키는 unsupported로 표시.'},
       max_articles:{type:'integer',minimum:1,maximum:5,default:3,description:'대학별로 보여 줄 최대 조문 수'}
     },required:['topic','universities']}, outputSchema:TOOL_OUTPUT_SCHEMA,
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
@@ -1912,7 +2233,7 @@ const listedTools=()=>[
     description:'한 주제를 등록된 타대학 전체(최대 19곳)와 동국대에서 한 번에 비교합니다. 위임전결·전결 금액, 결재권한, 계약 금액처럼 자주 비교하는 주제는 저장된 원문 인용으로 바로 답하고, 그 밖은 대학을 병렬로 조회합니다. 응답은 대학·규정명·조문·원문에 적힌 금액 문장·개정일·시행일·원문 링크만 담습니다. 금액은 저장하거나 이번에 읽은 원문 문장을 그대로 인용하며 환산하거나 추정하지 않습니다. 조회 범위에서 규정을 찾지 못한 대학은 자료 없음이고, 접속 실패는 자료 없음으로 바꾸지 않습니다. 법적 동등성을 판정하지 않습니다. 조문을 나란히 보려면 compare_university_rules를 사용하세요.',
     inputSchema:{type:'object',properties:{
       topic:{type:'string',minLength:1,maxLength:100,description:'예: 위임전결, 위임전결 금액, 결재권한, 계약 금액, 여비'},
-      universities:{type:'array',minItems:1,maxItems:19,items:{type:'string'},description:'생략하면 등록된 19개 대학 전체. 키는 compare_university_rules와 같습니다. dongguk은 자동 포함됩니다.'},
+      universities:{type:'array',minItems:1,maxItems:19,items:{type:'string'},description:'생략하면 등록된 19개 대학 전체. 이름과 키는 compare_university_rules와 같습니다. dongguk은 자동 포함됩니다.'},
       refresh:{type:'boolean',description:'true이면 저장 색인과 짧은 캐시를 쓰지 않고 다시 읽습니다.',default:false}
     },required:['topic']}, outputSchema:TOOL_OUTPUT_SCHEMA,
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
@@ -1957,6 +2278,26 @@ const listedTools=()=>[
       limit:{type:'integer',minimum:1,maximum:50,default:20,description:'표시 건수'},
       offset:{type:'integer',minimum:0,maximum:500,default:0,description:'이어서 볼 위치. 응답의 nextOffset 값을 넣습니다.'},
     }, required:['law_name']},
+    outputSchema:TOOL_OUTPUT_SCHEMA,
+    annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
+  { name:'find_approval_authority', title:'전결권자 찾기', description:'업무와 금액을 넣으면 위임전결규정 별표에서 맞는 줄을 찾아 누가 전결하는지 알려 줍니다. "3천만원 물품 구매는 누구 전결이야?", "팀원 해외출장은 누가 승인해?" 같은 질문에 먼저 사용하세요. 금액 구간이 나뉜 업무는 그 금액이 드는 줄만 고르고, 모든 부서 공통 금액 구간도 함께 보여 줍니다. 별표의 표시를 옮길 뿐 협조·합의 부서나 사안 적용은 판정하지 않습니다.',
+    inputSchema:{ type:'object', properties:{
+      task:{type:'string',description:'결재받을 업무. 규정에 쓰일 명사로 적습니다. 예: 물품 구매 계약, 해외출장, 예산 조정, 교내장학금 지급'},
+      amount:{oneOf:[{type:'number'},{type:'string'}],description:'금액(선택). 원 단위 숫자나 한글 금액. 예: 30000000, "3천만원", "1억 5천만원"'},
+      department:{type:'string',description:'별표의 부서 구분으로 좁힙니다(선택). 예: 재무팀, 총무, 대학'},
+      organization:{type:'string',enum:['main','wise','iacf'],description:'main: 서울·공통 위임전결규정, wise: WISE캠퍼스, iacf: 산학협력단. 생략하면 task에 적힌 기관 이름을 보고, 없으면 main'},
+      history_id:{type:'integer',minimum:1,description:'지난 개정판의 HISTORY_ID (생략=최신)'},
+      limit:{type:'integer',minimum:1,maximum:50,default:10,description:'보여 줄 줄 수'},
+    }, required:['task']},
+    outputSchema:TOOL_OUTPUT_SCHEMA,
+    annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
+  { name:'check_citation_drift', title:'규정 간 인용 점검', description:'교내 규정이 다른 교내 규정의 조문을 번호로 인용한 곳을 현행 조문과 대조해, 조문이 없어졌거나 번호가 옮겨졌거나 제목·항이 달라진 인용을 찾습니다. law_id를 넣으면 그 규정이 인용한 곳과 그 규정을 인용한 곳을, 생략하면 전체 규정을 봅니다. 규정을 개정하기 전후에 함께 고칠 규정을 찾을 때 사용하세요. 기안문 문장의 인용 확인은 verify_rule_citations를 사용하세요. 다시 볼 곳을 알려 줄 뿐 규정의 잘못을 판정하지 않습니다.',
+    inputSchema:{ type:'object', properties:{
+      law_id:{type:'integer',minimum:1,description:'점검할 규정의 LAW_ID (생략=전체 규정)'},
+      direction:{type:'string',enum:['both','outgoing','incoming'],default:'both',description:'law_id를 넣었을 때 outgoing: 이 규정이 인용한 곳, incoming: 이 규정을 인용한 다른 규정, both: 둘 다'},
+      limit:{type:'integer',minimum:1,maximum:50,default:20,description:'보여 줄 건수'},
+      offset:{type:'integer',minimum:0,maximum:500,default:0,description:'이어서 볼 시작 위치. 응답의 nextOffset을 넣습니다.'},
+    }},
     outputSchema:TOOL_OUTPUT_SCHEMA,
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
 ].filter(t=>availableTool(t.name));
@@ -2114,6 +2455,8 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
       case 'get_rule_references': r=await hReferences(a.law_id,{article:a.article,historyId:a.history_id,direction:a.direction,limit:a.limit,includeLawText:a.include_law_text}); break;
       case 'get_rule_upper_laws': r=await hUpperLaws(a.law_id,{article:a.article,historyId:a.history_id,includeText:a.include_text,includeCandidates:a.include_candidates,maxLaws:a.max_laws,lawOffset:a.law_offset}); break;
       case 'find_rules_by_law': r=await hRulesByLaw(a); break;
+      case 'find_approval_authority': r=await hApprovalAuthority(a); break;
+      case 'check_citation_drift': r=await hCitationDrift(a); break;
       default: r=failure('UNKNOWN_TOOL', `알 수 없는 도구: ${name}`, {isError:true});
     }
     const response=serializeOutcome(name,r);
@@ -2131,6 +2474,10 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
     return serializeException(name,e);
   }
 }));
+
+// The SDK checks the request shape before the handler runs and reports a failed check as -32603 (internal
+// error) with a dump of the schema. A malformed request is the caller's mistake: answer -32602 (invalid params).
+invalidParamsOnShapeError(server,['tools/list','tools/call']);
 
 return server;
 }
