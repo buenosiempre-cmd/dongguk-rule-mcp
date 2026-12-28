@@ -752,6 +752,8 @@ async function deepFromIndex(query,{top,perDoc,required}) {
   });
 }
 
+// The largest offset the tool schemas accept.
+const MAX_OFFSET=500;
 async function hSearch(kw, {fullText=false,limit=10,offset=0,campus='all'}={}) {
   const keyword = validStr(kw);
   if(!keyword) return failure('INVALID_ARGUMENT', '검색어(keyword)를 입력해주세요. 예: "보수규정", "퇴직금", "회계"');
@@ -759,18 +761,24 @@ async function hSearch(kw, {fullText=false,limit=10,offset=0,campus='all'}={}) {
   if(!Number.isInteger(Number(offset))) return failure('INVALID_ARGUMENT','offset은 정수여야 합니다.');
   const lg=cmap(campus), ttl=fullText?TTL.searchFull:TTL.search;
   const read=ps=>cached('search',hk(keyword,fullText,1,ps,lg),ttl,()=>searchRules(keyword,{fullText,page:1,pageShow:ps,lawgroup:lg}));
-  let ps=offset+limit, r=await read(ps), metrics=searchResultMetrics(r);
   // The site returns rows, and one rule can take several. offset counts rules, so a later
-  // page asks for more rows until it is full or the rows run out.
-  while(offset>0&&r.hits.length<offset+limit&&metrics.rawRows<r.total&&ps<CATALOG_PAGE_SIZE){
+  // page asks for more rows until one rule past the page is seen or the rows run out: only
+  // then is it known whether another page exists.
+  let ps=offset?offset+limit+1:limit, r=await read(ps), metrics=searchResultMetrics(r);
+  while(offset>0&&r.hits.length<=offset+limit&&metrics.rawRows<r.total&&ps<CATALOG_PAGE_SIZE){
     const rows=metrics.rawRows;
     ps=Math.min(Math.max(ps*4,200),CATALOG_PAGE_SIZE);
     r=await read(ps);metrics=searchResultMetrics(r);
     if(metrics.rawRows<=rows) break;
   }
   const hits=r.hits.slice(offset,offset+limit), shownTo=offset+hits.length;
-  const nextOffset=hits.length&&(shownTo<r.hits.length||metrics.rawRows<r.total)?shownTo:null;
-  if(!hits.length){
+  const unreadRows=Math.max(0,r.total-metrics.rawRows), more=shownTo<r.hits.length||(!offset&&unreadRows>0);
+  // A page past MAX_OFFSET cannot be asked for, so it is not offered.
+  const nextOffset=hits.length&&more&&shownTo<=MAX_OFFSET?shownTo:null, limitReached=hits.length>0&&more&&shownTo>MAX_OFFSET;
+  // The first page is answered from one request. When every row after it repeats a rule already
+  // shown, the page it pointed to is the empty end of the list, not a failed search.
+  const end=!hits.length&&offset>0&&offset===r.hits.length&&!unreadRows;
+  if(!hits.length&&!end){
     const message=`## 규정 검색: '${keyword}' — 결과 없음 (원문 집계 ${r.total}건)\n\n` +
       `다음을 시도해보세요:\n- 짧은 키워드로 (예: "보수규정" → "보수")\n` +
       `- full_text=true로 전문 검색\n- 공식 목록 전체를 검색했으며 캠퍼스는 필터로 사용하지 않습니다.`;
@@ -785,18 +793,22 @@ async function hSearch(kw, {fullText=false,limit=10,offset=0,campus='all'}={}) {
     `- ${r.spacingIgnored?'현행 목록 대조':'원문 집계'}: ${r.total}건\n` +
     `- 현재 조회: ${metrics.rawRows}행 → 고유 ${metrics.uniqueRows}건` +
     (metrics.duplicatesRemoved?` (중복 ${metrics.duplicatesRemoved}건 제거)`:``) + `\n` +
-    `- 표시: ${offset+1}~${offset+hits.length}\n`+
+    (end?`- 표시: 없음. ${offset}건을 모두 보여 드렸고 더 없습니다.\n`:`- 표시: ${offset+1}~${shownTo}\n`)+
     (r.spacingIgnored?'- 띄어쓰기가 다른 제목은 공식 검색에 없어, 현행 목록에서 띄어쓰기를 빼고 맞춘 결과입니다.\n':'')+
     (r.partialTitle?'- 입력한 이름과 같은 제목은 없고, 그 이름이 들어간 더 긴 제목입니다.\n':'')+'\n';
-  o+='| 분류 | 제목 | 개정일 | LAW_ID | HISTORY_ID |\n|------|------|--------|--------|------------|\n';
+  if(!end) o+='| 분류 | 제목 | 개정일 | LAW_ID | HISTORY_ID |\n|------|------|--------|--------|------------|\n';
   hits.forEach(h=>{ o+=`| ${h.code} | ${h.title} | ${h.revisedAt} | ${h.lawId} | ${h.historyId} |\n`; });
   if(nextOffset!==null) o+=`\n다음: offset=${nextOffset}`;
+  if(limitReached) o+=`\n이 뒤에도 결과가 있지만 offset은 ${MAX_OFFSET}까지입니다. 검색어를 좁혀 주세요.`;
+  else if(offset&&unreadRows) o+=`\n규정 사이트가 ${r.total}행 중 ${metrics.rawRows}행만 보내 이 뒤는 확인하지 못했습니다. 검색어를 좁혀 주세요.`;
   o+='\n\n💡 조문·별표는 lookup_dongguk_rule로 조회하세요. get_rule_content는 HTML 본문 전용이며 별표가 빠질 수 있습니다.';
   return success(o,{
     query:{keyword,fullText,campus,limit,offset,...(r.spacingIgnored?{matchedBy:'title_ignoring_spaces',partialTitle:!!r.partialTitle}:{})},
     counts:{sourceTotal:r.total,...metrics,returned:hits.length},
     rules:hits,
     nextOffset,
+    ...(limitReached?{offsetLimitReached:true}:{}),
+    ...(offset&&unreadRows?{unreadRows}:{}),
     source:{name:'동국대학교 통합규정관리시스템',url:BASE_URL,returnedAt:new Date().toISOString()},
   });
 }

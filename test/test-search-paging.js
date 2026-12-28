@@ -44,9 +44,9 @@ async function main() {
   // Each rule on two rows, and rule 1 on 120 rows: no page may skip or repeat a rule.
   rows = [...Array(120).fill([1, '규정1']), ...all(130).slice(1).flatMap(id => [[id, `규정${id}`], [id, `규정${id}`]])];
   for (const limit of [50, 20, 7]) assert.deepEqual(await walk(limit), all(130));
-  const past = await search({ limit: 50, offset: 130 });
+  const past = await search({ limit: 50, offset: 131 });
   assert.equal(past.error.code, 'NOT_FOUND');
-  assert.match(past.error.message, /130건이며 offset 130부터는 없습니다/);
+  assert.match(past.error.message, /130건이며 offset 131부터는 없습니다/);
   console.log('  ✅ 같은 규정이 여러 행이어도 쪽을 넘기며 빠지거나 겹치는 규정 없음');
 
   requests = 0;
@@ -61,10 +61,41 @@ async function main() {
   assert.equal(last.data.rules.length, 10); assert.equal(last.data.nextOffset, null);
   console.log('  ✅ 겹치는 행이 없으면 기존과 같은 쪽 번호');
 
+  // The page that ends exactly at the last rule says so, with or without repeated rows.
+  assert.equal((await search({ limit: 20, offset: 40 })).data.nextOffset, null);
+  rows = all(40).flatMap(id => [[id, `규정${id}`], [id, `규정${id}`]]);
+  const exact = await search({ limit: 20, offset: 20 });
+  assert.equal(exact.data.rules.length, 20); assert.equal(exact.data.nextOffset, null);
+  console.log('  ✅ 마지막 쪽에서 다음 쪽을 안내하지 않음');
+
+  // Every row after the first page repeats a rule it already showed: the next page is an empty end.
+  rows = [...all(10).map(id => [id, `규정${id}`]), [1, '규정1'], [2, '규정2']];
+  const only = await search({ limit: 10 });
+  assert.equal(only.data.nextOffset, 10);
+  const end = await search({ limit: 10, offset: 10 });
+  assert.equal(end.ok, true); assert.deepEqual(end.data.rules, []); assert.equal(end.data.nextOffset, null);
+  assert.deepEqual(await walk(10), all(10));
+  console.log('  ✅ 남은 행이 모두 겹치면 실패가 아니라 끝으로 답함');
+
+  // offset stops at 500, so an answer never points past it.
+  rows = all(600).map(id => [id, `규정${id}`]);
+  const edge = await search({ limit: 50, offset: 450 });
+  assert.equal(edge.data.nextOffset, 500); assert.equal(edge.data.offsetLimitReached, undefined);
+  const reached = await search({ limit: 50, offset: 500 });
+  assert.equal(reached.data.rules.length, 50); assert.equal(reached.data.nextOffset, null); assert.equal(reached.data.offsetLimitReached, true);
+  assert.equal((await search({ limit: 50, offset: 550 })).error.code, 'INVALID_ARGUMENT');
+  rows = all(550).map(id => [id, `규정${id}`]);
+  const full = await search({ limit: 50, offset: 500 });
+  assert.equal(full.data.nextOffset, null); assert.equal(full.data.offsetLimitReached, undefined);
+  console.log('  ✅ 위치 한도(500) 뒤는 다음 쪽 대신 좁혀 달라고 알림');
+  rows = all(60).map(id => [id, `규정${id}`]);
+
   // A site that serves at most 40 rows per request must not loop.
   cap = 40; requests = 0;
   const capped = await search({ limit: 50, offset: 45 });
   assert.equal(capped.ok, false); assert.ok(requests <= 2); assert.match(capped.error.message, /60행 중 40행만/);
+  const partial = await search({ limit: 20, offset: 20 });
+  assert.equal(partial.data.rules.length, 20); assert.equal(partial.data.nextOffset, null); assert.equal(partial.data.unreadRows, 20);
   console.log('  ✅ 사이트가 행을 더 주지 않으면 멈춤');
   process.exit(0);
 }

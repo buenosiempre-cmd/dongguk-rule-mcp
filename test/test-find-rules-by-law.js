@@ -303,6 +303,11 @@ async function main() {
     const rest = await call({ law_name: '사립학교법', offset: 3 });
     assert.equal(rest.data.matches.length + 3, all.data.counts.matches);
     assert((await call({ law_name: '고등교육법' })).data.matches.some(match => match.ruleVersion === 'revised_since_index'));
+    // offset stops at 500: the last page that can be asked for says so instead of pointing past it.
+    const many = { ...index, links: Array.from({ length: 560 }, () => index.links.find(link => link.law.name === '사립학교법')) };
+    const pageAt = async offset => { const data = await findRulesByLaw({ lawName: '사립학교법', limit: 50, offset }, { index: many, today: TODAY }); return [data.matches.length, data.nextOffset, data.offsetLimitReached, /offset은 500까지/.test(formatRulesByLaw(data, { today: TODAY }))]; };
+    assert.deepEqual(await pageAt(450), [50, 500, undefined, false]);
+    assert.deepEqual(await pageAt(500), [50, null, true, true]);
     assert.equal((await call({ law_name: '고등교육법', amendment: 'latest' })).error.code, 'LAW_LINK_NOT_CONFIGURED');
     for (const args of [{ law_name: ' ' }, { law_name: '민법', article: '부칙 제1조' }, { law_name: '민법', amendment: '어제' }, { law_name: '민법', include_topics: 'maybe' }]) assert.equal((await call(args)).error.code, 'INVALID_ARGUMENT', JSON.stringify(args));
     assert.equal(networkCalls, 0);

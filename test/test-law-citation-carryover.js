@@ -261,6 +261,15 @@ async function main() {
     const again = spawnSync(process.execPath, [script, '--corpus', corpus, '--out', out], { encoding: 'utf8' });
     assert.equal(again.status, 1); assert.match(again.stderr, /덮어쓰지 않습니다/);
   });
+  await check('낫표 안의 "동 법 시행령"은 바로 앞 법령으로 읽고, 앞 법령이 없으면 못 읽은 인용으로 알림', () => {
+    const one = text => { const result = read([text]); return [laws(result), gaps(result).map(x => x.split('|').slice(1).join('|'))]; };
+    assert.deepEqual(one('「사립학교법」 제1조, 고등교육법 제3조 및 「같은 법 시행령」 제2조'), [['1|사립학교법|제1조|', '1|고등교육법|제3조|', '1|고등교육법 시행령|제2조|'], []]);
+    assert.deepEqual(one('「고등교육법」 및 「동법」 시행령 제5조'), [['1|고등교육법||', '1|고등교육법 시행령|제5조|'], []]);
+    assert.deepEqual(one('「사립학교법」 제1조 및 「동법」 제5조'), [['1|사립학교법|제1조|', '1|사립학교법|제5조|'], []]);
+    assert.deepEqual(one('「고등교육법」 제2조 및 “동법 시행령” 제3조'), [['1|고등교육법|제2조|', '1|고등교육법 시행령|제3조|'], []]);
+    assert.deepEqual(one('「고등교육법」과 「동 법 시행령」(이하 "영"이라 한다)에 따라 정한다. 영 제3조제2항을 따른다.'), [['1|고등교육법||', '1|고등교육법 시행령||', '1|고등교육법 시행령|제3조|제2항'], []]);
+    assert.deepEqual(one('「동 법 시행령」 제5조를 따른다.'), [[], ['「동 법 시행령」 제5조|AMBIGUOUS_REFERENCE']]);
+  });
   console.log(`📊 약칭 이어받기·못 읽은 인용·인용 비율 측정 검증: ${passed}개 통과`);
 }
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => fs.rmSync(root, { recursive: true, force: true }));

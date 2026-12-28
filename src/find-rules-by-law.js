@@ -10,6 +10,8 @@ const { matchAmendment, effectiveFrom, countArticles, countRules, CHANGE_LABEL, 
 const { confirmedTopics, topicLinks } = require('./law-topics.js');
 
 const MAX_AMENDMENTS = 6;
+// The largest offset the tool schema accepts. A page past it is not offered.
+const MAX_OFFSET = 500;
 const NOTICE = '규정에 적힌 인용과 담당자가 확인한 연결만 찾습니다. 별표·서식 안의 인용은 읽지 않습니다. 결과가 없어도 관련 규정이 없다는 뜻은 아니며, 규정이 잘못됐다거나 개정 법령이 자동으로 적용된다는 뜻도 아닙니다.';
 const FULLVIEW_URL = 'https://rule.dongguk.edu/lmxsrv/law/lawFullView.srv';
 const problem = (code, message, details) => Object.assign(new Error(message), { code, details, forUser: true });
@@ -140,12 +142,12 @@ async function findRulesByLaw({ lawName, article = null, amendment, includeTopic
     if (version !== 'current') changedRules++;
     return { ...match, ruleVersion: version, ruleUrl: match.rule.lawId ? `${FULLVIEW_URL}?SEQ=${match.rule.lawId}&SEQ_HISTORY=${match.rule.historyId}` : null, lawUrl: lawUrl(law.name, match.movedTo || match.lawArticle) };
   });
-  const page = matches.slice(offset, offset + limit);
+  const page = matches.slice(offset, offset + limit), shownTo = offset + page.length, more = page.length > 0 && shownTo < matches.length;
   const incomplete = Boolean(omittedAmendments || historyCut || amendments?.some(entry => ['unread', 'no_comparison'].includes(entry.status) || entry.unreadArticles || entry.effectiveUnconfirmed));
   return {
     law, article, amendments, ...(omittedAmendments ? { omittedAmendments } : {}), ...(historyCut ? { historyCut } : {}),
     counts: { matches: matches.length, rules: countRules(matches), ruleArticles: countArticles(matches), returned: page.length },
-    matches: page, nextOffset: offset + page.length < matches.length && page.length ? offset + page.length : null,
+    matches: page, nextOffset: more && shownTo <= MAX_OFFSET ? shownTo : null, ...(more && shownTo > MAX_OFFSET ? { offsetLimitReached: true } : {}),
     // With an article or an amendment asked, rules that cite the law as a whole are only named.
     wholeLawCitations: (article || asked) ? [...new Map(whole.map(link => [link.rule.lawId, { lawId: link.rule.lawId, title: link.rule.title }])).values()] : [],
     ...(matches.length || law.confirmed ? {} : { similarLaws: [...new Set([...(law.similar || []), ...nearNames(index, lawName)])].slice(0, 5) }),
@@ -203,6 +205,7 @@ function formatRulesByLaw(result, { today }) {
     }
   }
   if (result.nextOffset !== null) out += `\n다음: offset=${result.nextOffset}\n`;
+  if (result.offsetLimitReached) out += `\n이 뒤에도 결과가 있지만 offset은 ${MAX_OFFSET}까지입니다. article로 조문을 좁혀 주세요.\n`;
   if (result.wholeLawCitations.length) out += `\n조문 번호 없이 이 법령을 인용한 규정 ${result.wholeLawCitations.length}개: ${result.wholeLawCitations.slice(0, 15).map(rule => rule.title).join(', ')}${result.wholeLawCitations.length > 15 ? ' 외' : ''}\n`;
   if (matches.length && amendments) out += '\n참조형은 규정 문구를 고치지 않아도 적용 기준이 달라질 수 있는 인용, 고정형은 금액·비율·기간을 규정에 직접 적은 경우입니다. 실제 적용은 부칙과 소관 부서 해석을 확인하세요.\n';
   out += `\n- 색인 기준: ${coverage.indexedAt}, ${coverage.indexedRules}개 규정${coverage.stale ? ' (오래됨)' : ''}${coverage.rulesToRecheck ? ` · 색인 뒤 개정됐거나 현행 여부를 확인하지 못한 결과 ${coverage.rulesToRecheck}건` : ''}\n`;

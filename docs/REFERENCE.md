@@ -197,7 +197,7 @@ v0.10.1의 `lookup_dongguk_rule`은 응답과 규정별 `evidenceStatus`(`retrie
 | `article` | 법령 조문. `제11조의2`. 생략하면 법령 전체 |
 | `amendment` | `latest`(현행 개정), `pending`(공포됐지만 시행 전), `YYYY-MM-DD`(그날 이후), 법령 일련번호(MST). 넣으면 그 개정으로 바뀐 조문을 인용한 규정만 봅니다 |
 | `include_topics` | 담당자가 확인한 주제 연결 포함 여부. 기본 `true` |
-| `limit`, `offset` | 한 번에 1~50건(기본 20). 이어 볼 때는 `nextOffset`을 넣습니다 |
+| `limit`, `offset` | 한 번에 1~50건(기본 20). 이어 볼 때는 `nextOffset`을 넣습니다. 위치는 500까지이며, 그 뒤에 결과가 남으면 `offsetLimitReached`로 알립니다 |
 
 - **준비:** 규정 전문 색인이 있어야 합니다. `dongguk-rule-mcp --build-index`를 돌리면 법령 연결 색인 `corpus/law-links-v1.json`도 함께 만듭니다. 규정 색인만 바뀌고 이 파일이 옛것이면 서버가 규정 색인에서 다시 읽습니다. 개정 조회에는 법령 서버 연결이 필요하고, 인용 조회에는 필요하지 않습니다.
 - **바뀐 정도:** `changeLabel`은 조문 이동·삭제·신설·내용 변경·문구 변경·명칭 정리로 나뉩니다. 부처 이름만 바뀐 개정은 `명칭 정리`(참고)로 묶습니다. 이름 목록은 `config/name-changes.json`에 있습니다.
