@@ -64,7 +64,9 @@ const LAW_STOP = /^(?:동법|이법|본법|같은법|해당법|관련법|관계�
 // "평가방법 제5조", "처리기법 제2조": compound nouns that end in 법 but name no law.
 const NOT_A_LAW_TAIL = /(?:방법|기법|요법|수법|문법|용법|편법|위법|적법|불법|합법|해법|화법|작법|비법|어법)$/;
 // Unquoted names written with spaces: only the last word reaches the pattern above.
-const GENERIC_LAW_TAIL = /^(?:보장법|특별법|특례법|기본법|촉진법|지원법|진흥법|육성법|관리법|보호법|연금법|조치법)$/;
+const GENERIC_LAW_TAIL = /^(?:보장법|특별법|특례법|기본법|촉진법|지원법|진흥법|육성법|관리법|보호법|연금법|조치법|설치법|임대차보호법)$/;
+// Official names whose last word alone reads as another law: the part before it, in order.
+const JOINED_LAW_HEADS = { 노동관계조정법: ['노동조합', '및'] };
 const NAME_WORD = /^[가-힣A-Za-z0-9·ㆍ]+$/;
 const NAME_BOUNDARY = /^(?:이|그|본|및|또는|다만|또한|경우|때)$|(?:따라|따른|의하여|의한|의거|하여|하며|하고|한다|에는|에서는|으로서|로서|이나|거나)$/;
 const MAX_NAME_WORDS = 8;
@@ -72,7 +74,7 @@ const MAX_NAME_WORDS = 8;
 const ORDINARY_NOUN = /^(?:(?:한글)?맞춤법|(?:불교)?수행법|교수법|학습법|공부법|표기법|독서법|계산법|호흡법|명상법|조리법|사용법|운용법|분석법|측정법)$/;
 
 // Raise this when the citations read from the same text change: a stored link index is then rebuilt.
-const EXTRACTOR_VERSION = 2;
+const EXTRACTOR_VERSION = 3;
 
 function normalizeName(value) {
   return String(value || '').replace(/[\s·ㆍ‧•・.]/g, '');
@@ -180,6 +182,12 @@ function extendLawName(source, start, base, acrossAnd = false) {
   const words = source.slice(Math.max(0, start - 90), start).split('\n').pop().split(/[ \t]+/).filter(Boolean);
   // Nothing precedes on this line, or the base is glued to the previous character.
   if (!words.length || !/[ \t]$/.test(source.slice(0, start))) return { name: base, start };
+  // "노동조합 및 노동관계조정법": the name itself holds 및, which otherwise ends a name.
+  const heads = Object.hasOwn(JOINED_LAW_HEADS, base) ? JOINED_LAW_HEADS[base] : null;
+  if (heads && heads.every((head, i) => words[words.length - heads.length + i] === head)) {
+    const from = source.lastIndexOf(heads[0], start - 1);
+    return { name: `${heads.join(' ')} ${base}`, start: from, extended: true };
+  }
   const previous = words[words.length - 1];
   const bare = base === '법률' || base === '법' || base === '규정' || base === '규칙';
   const wide = bare || /(?:관한|위한|대한)$/.test(previous);

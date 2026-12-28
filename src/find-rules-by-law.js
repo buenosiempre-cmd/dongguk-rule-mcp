@@ -31,7 +31,7 @@ function parseAmendment(value) {
 async function identify(index, topics, name, tools) {
   const key = normalizeName(name);
   const known = index.links.find(link => normalizeName(link.law.name) === key) || index.links.find(link => normalizeName(link.law.citedAs) === key);
-  if (known) return { lawId: known.law.lawId, name: known.law.name, confirmed: true };
+  if (known) return { lawId: known.law.lawId, name: known.law.name, confirmed: true, ...(normalizeName(known.law.name) !== key ? { askedAs: name } : {}) };
   const cited = index.unresolved.some(link => normalizeName(link.law.name) === key);
   if (tools) {
     let text = null;

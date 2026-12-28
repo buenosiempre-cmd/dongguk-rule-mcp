@@ -462,6 +462,38 @@ async function main() {
     assert.match(run(['--post']).stderr, /알 수 없는 옵션: --post/);
   });
   assert(citedLaws(index).find(law => law.name === DECREE).rules === 3);
+  await check('옛 법령 서버가 조문을 잘못 붙인 신구 대조는 읽지 못함으로 답하고 저장하지 않음', async () => {
+    const row = (label, before, after) => `\n---\n${label}\n---\n\n[개정 전]\n${before}\n\n[개정 후]\n${after}\n\n`;
+    const answer = rows => `법령명: 고등교육법\n개정구분: 일부개정\n구법 공포일: 20260519\n신법 공포일: 20261216\n\n---\n신구법 대조\n---\n\n${rows}`;
+    // korean-law-mcp 4.15.6 labels 제34조제5항제1호 by the article that the item mentions.
+    const wrong = answer(row('제34조', '제34조(학생의 선발방법) ⑤ (생  략)', '제34조(학생의 선발방법) ⑤ 다음 각 호') + row('제2조', '<신  설>', '1. 제2조제1호의 부정행위를 한 사람: 10년'));
+    const numbered = answer(row('제34조', '제34조(학생의 선발방법) ⑤ (생  략)', '제34조(학생의 선발방법) ⑤ 다음 각 호') + row('조문 2', '<신  설>', '1. 부정행위를 한 사람: 10년'));
+    const right = answer(row('제34조', '제34조(학생의 선발방법) ⑤ (생  략)', '제34조(학생의 선발방법) ⑤ 다음 각 호\n1. 제2조제1호의 부정행위를 한 사람: 10년'));
+    for (const text of [wrong, numbered, answer(row('제2조', '제2조제1호에 따른 학교', '제2조제1호에 따른 대학'))]) assert.throws(() => watch.parseComparison(text), { code: 'LEGAL_COMPARISON_UNLABELED' });
+    assert.deepEqual(watch.parseComparison(right).articles.map(x => x.article), ['제34조']);
+    const chapter = answer(row('조문 1', '제3장 (생  략)', '제3장 학생') + row('제34조', '제34조(학생의 선발방법) (생  략)', '제34조(학생의 선발방법) 개정'));
+    assert.deepEqual(watch.parseComparison(chapter).articles.map(x => x.article), ['제34조']);
+    // The unread answer is asked again, and the corrected one is then kept.
+    const stored = new Map();
+    const cache = async (category, key, ttl, load) => { if (!stored.has(key)) stored.set(key, await load()); return stored.get(key); };
+    let text = wrong, calls = 0;
+    const tools = legalTools({ cache, client: { callTool: async ({ arguments: { tool_name: tool } }) => { calls++; return { content: [{ type: 'text', text: tool === 'compare_old_new' ? text : '[NOT_FOUND] 도구 없음' }] }; } } });
+    const load = () => watch.loadAmendment(tools, { mst: '292779', lawName: '고등교육법', needInfo: () => false });
+    await assert.rejects(load, { code: 'LEGAL_COMPARISON_UNLABELED' });
+    assert.equal(stored.size, 0);
+    text = right;
+    assert.equal((await load()).articles.length, 1);
+    await load();
+    assert.equal(calls, 2);
+  });
+  await check('옛 이름으로 물으면 현행 이름과 함께 입력한 이름을 보여 줌', async () => {
+    const index = { corpusBuiltAt: null, coverage: { rules: 1, failedRules: [], unresolved: 0, unread: 0 }, unresolved: [], links: [{
+      law: { lawId: '001619', name: '예비군법', citedAs: '향토예비군설치법' }, lawArticle: '제3조', lawParagraphs: [], basis: 'citation', effect: 'refers', excerpt: '향토예비군설치법 제3조',
+      rule: { lawId: 1, historyId: 1, title: '취업규칙' }, ruleArticle: '제41조', ruleParagraph: null }] };
+    const result = await findRulesByLaw({ lawName: '향토예비군 설치법' }, { index, today: TODAY });
+    assert.deepEqual([result.law.name, result.law.askedAs, result.counts.rules], ['예비군법', '향토예비군 설치법', 1]);
+    assert.match(formatRulesByLaw(result, { today: TODAY }), /입력한 이름: 향토예비군 설치법/);
+  });
   console.log(`📊 법령에서 규정 찾기·개정 점검 검증: ${passed}개 통과`);
 }
 main().then(() => process.exit(0)).catch(error => { console.error(error); process.exitCode = 1; }).finally(() => fs.rmSync(root, { recursive: true, force: true }));
