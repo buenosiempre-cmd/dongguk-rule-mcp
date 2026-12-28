@@ -173,7 +173,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;margin-top:18px}
   </div>
   <div class="badges">
     <div class="badge">기준 버전 <b>v0.15.28</b></div>
-    <div class="badge">읽기 전용 · 도구 <b>15개</b></div>
+    <div class="badge">읽기 전용 · 도구 <b>19개</b></div>
   </div>
 </header>
 
@@ -243,12 +243,12 @@ footer{text-align:center;color:var(--mut);font-size:12px;margin-top:18px}
       <div class="box bl">
         <h4>공개 규정 경로 <span class="tag b">인증 없음</span></h4>
         <div class="url">https://dgu.kr-univ-rules.com/mcp/rules</div>
-        <ul><li><code>rules</code> 프로필 · 공개 규정 도구 <b>15개</b></li><li>접속 IP마다 <b>1분 60회</b>, 넘으면 429 (하루 한도 없음)</li><li>로그인 쿠키·내부 자료팩 사용 안 함</li></ul>
+        <ul><li><code>rules</code> 프로필 · 공개 규정 도구 <b>19개</b></li><li>접속 IP마다 <b>1분 60회</b>, 넘으면 429 (하루 한도 없음)</li><li>로그인 쿠키·내부 자료팩 사용 안 함</li></ul>
       </div>
       <div class="box pu">
         <h4>재무 경로 <span class="tag p">토큰 필요</span></h4>
         <div class="url">https://dgu.kr-univ-rules.com/mcp</div>
-        <ul><li><code>finance</code> 프로필 · 규정 15개 + 재무 2개 = <b>기본 17개</b></li><li>구성원별 Bearer 토큰, 토큰 보유자는 IP 한도 대신 명부로 관리</li></ul>
+        <ul><li><code>finance</code> 프로필 · 규정 19개 + 재무 2개 = <b>기본 21개</b></li><li>구성원별 Bearer 토큰, 토큰 보유자는 IP 한도 대신 명부로 관리</li></ul>
       </div>
       <div class="note" style="margin:0">토큰을 설정한 프로세스는 MCP 경로와 <code>/status</code>에 인증을 요구하므로, 인증 없는 공개 경로는 토큰 없는 별도 <code>rules</code> 프로세스로 띄웁니다. 안내 페이지는 <code>/</code>·<code>/guide</code>, 상태 확인은 <code>/health</code>·<code>/ready</code>입니다.</div>
     </div>
@@ -360,7 +360,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;margin-top:18px}
 <!-- 5 -->
 <section class="panel" id="tools">
   <h2><span class="n">5</span>도구 목록과 역할</h2>
-  <p class="lead">공개 경로·내 PC 설치에서는 15개가 모두 켜져 있고, 모두 읽기 전용입니다. 앱이 알아서 고르므로 외울 필요는 없습니다.</p>
+  <p class="lead">공개 경로·내 PC 설치에서는 19개가 모두 켜져 있고, 모두 읽기 전용입니다. 앱이 알아서 고르므로 외울 필요는 없습니다.</p>
   <div class="tools">
     <div class="tg" style="background:var(--or2);border-color:var(--orb)">
       <h4><i style="background:var(--or)">찾</i>찾기</h4>
@@ -373,6 +373,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;margin-top:18px}
       <div class="tool"><code>get_rule_content</code><span>고른 규정의 특정 조·장</span></div>
       <div class="tool"><code>get_rule_full_text</code><span>부칙·별표·서식까지 전문, 길면 나눠서</span></div>
       <div class="tool"><code>get_rule_toc</code><span>목차</span></div>
+      <div class="tool"><code>find_approval_authority</code><span>업무·금액에 맞는 전결권자</span></div>
     </div>
     <div class="tg" style="background:var(--bl2);border-color:var(--blb)">
       <h4><i style="background:var(--bl)">시</i>시점·개정</h4>
@@ -384,6 +385,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;margin-top:18px}
     <div class="tg" style="background:var(--pu2);border-color:var(--pub)">
       <h4><i style="background:var(--pu)">검</i>인용 검증</h4>
       <div class="tool"><code>verify_rule_citations</code><span>문장 속 「규정」 제○조 제○항이 실제 있는지 대조</span></div>
+      <div class="tool"><code>check_citation_drift</code><span>규정끼리의 인용이 지금 조문과 맞는지 점검</span></div>
     </div>
     <div class="tg" style="background:var(--te2);border-color:var(--teb)">
       <h4><i style="background:var(--te)">연</i>연결·비교</h4>
@@ -391,6 +393,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;margin-top:18px}
       <div class="tool"><code>get_rule_upper_laws</code><span>근거 법령이 지금도 그대로인지 점검</span></div>
       <div class="tool"><code>find_rules_by_law</code><span>법령을 인용한 규정, 개정으로 다시 볼 규정</span></div>
       <div class="tool"><code>compare_university_rules</code><span>같은 주제를 타대학(최대 5곳)과 나란히</span></div>
+      <div class="tool"><code>compare_university_topic</code><span>한 주제를 등록된 타대학 전체와 한 번에</span></div>
     </div>
     <div class="tg">
       <h4><i style="background:#6b7280">상</i>상태</h4>
@@ -608,7 +611,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;margin-top:18px}
     </div>
     <div class="box pu">
       <h4>② 재무 주소 <span class="tag p">토큰</span></h4>
-      <p style="margin:0;font-size:12.5px">재무 도구 2개 포함 기본 17개. 컨텍스트 2개를 별도 활성화하면 19개. 운영자에게 받은 구성원 토큰을 앱의 인증 헤더에만 넣습니다.</p>
+      <p style="margin:0;font-size:12.5px">재무 도구 2개 포함 기본 21개. 컨텍스트 2개를 별도 활성화하면 23개. 운영자에게 받은 구성원 토큰을 앱의 인증 헤더에만 넣습니다.</p>
       <pre>https://dgu.kr-univ-rules.com/mcp
 Authorization: Bearer &lt;발급받은 토큰&gt;</pre>
     </div>

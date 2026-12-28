@@ -23,7 +23,7 @@ const UNQUOTED_DECREE = /([가-힣A-Za-z0-9·ㆍ]{1,30}령|규정|규칙)[ \t]*(
 const NOT_A_DECREE = /(?:^영|시행령|법령|명령|훈령|발령|사령|수령|연령|요령|강령|본령|점령|전령|구령|대령|소령|중령|통령|영령|유령|부령)$/;
 // "학생군사교육실시령(대통령령 제20740호)": the promulgation number marks a national law.
 const PROMULGATED = /([가-힣A-Za-z0-9·ㆍ]{1,30})[ \t]*\([ \t]*(?:법률|대통령령|총리령|[가-힣]{2,10}부령)[ \t]*제[ \t]*\d+[ \t]*호[^)\n]{0,40}\)/g;
-const ANAPHORA = /(?:동\s?법|같은\s?법)((?:\s?시행령|\s?시행규칙)?)\s*(?:["”'’]\s*)?(?=제\s*\d+\s*조)/g;
+const ANAPHORA = /(?:동\s?법|같은\s?법)((?:\s?시행령|\s?시행규칙)?)\s*(?=제\s*\d+\s*조)/g;
 // [1] "이 조에서" limits the short name to its own article. [2] the short name.
 const ABBREVIATION = /^\s*\(\s*이하\s*(이\s*조\s*에서(?:는)?\s*)?["“”'‘’]\s*([^"“”'‘’\n]{1,20}?)\s*["“”'‘’]\s*(?:이)?라(?:고)?\s*(?:한다|함|칭한다|칭함)\.?\s*\)/;
 // Any "이하 … "X"이라 한다". One that cannot be tied to a name still ends the earlier meaning of X.
@@ -34,9 +34,13 @@ const DEFINED_UNQUOTED = /(?:(?:동|같은)\s?법\s?(시행령|시행규칙)|([�
 // A law name between “ ” or " ".
 const NAME_IN_QUOTES = /^[가-힣A-Za-z0-9·ㆍ][가-힣A-Za-z0-9·ㆍ ]{1,59}$/;
 const DECREE_AFTER_QUOTE = /^\s*(시행령|시행규칙)(?=\s*(?:\(\s*이하|제\s*\d+\s*조))/;
-const UNNUMBERED_ANAPHORA = /(?:동|같은)\s?법\s?(시행령|시행규칙)(?!\s*(?:["”'’]\s*)?제\s*\d+\s*조)/g;
+const UNNUMBERED_ANAPHORA = /(?:동|같은)\s?법\s?(시행령|시행규칙)(?!\s*제\s*\d+\s*조)/g;
+// 「동 법 시행령」, "같은 법": the marks hold a back-reference, not a title. A doubled 시행령 is the rule's own typo.
+const QUOTED_BACK_REFERENCE = /(?<!이하\s*(?:이\s*조\s*에서(?:는)?\s*)?)[「『"“'‘]((?:동|같은)\s?법)(?:\s*(시행령|시행규칙))?(?:\s*(?:시행령|시행규칙))*[」』"”'’](?!\s*이?(?:라|란))/g;
 const SAME_ARTICLE = /(?:동|같은)\s?조\s*제\s*(\d+)\s*항/g;
 const LAW_WORD = /[가-힣A-Za-z0-9·ㆍ]{1,30}(?:법률|법)(?![가-힣])|[가-힣A-Za-z0-9·ㆍ]{1,30}(?:법률|법)(?=(?:에|에서|에는|의|을|를|은|이|과|와|상|상의)(?![가-힣]))/g;
+// A law name between the last law found and a back-reference: also "고등교육법시행령", "고등교육법이나".
+const LAW_BETWEEN = /([가-힣A-Za-z0-9·ㆍ]{0,30}(?:법률|법))(?=시행령|시행규칙|(?:에|에서|에는|의|을|를|은|이|이나|과|와|상|상의)?(?![가-힣]))/g;
 // An article right after a closing mark whose opening mark could not be paired.
 const QUOTED_LEFTOVER = /([가-힣A-Za-z0-9·ㆍ]{1,30}(?:법률|법)(?:\s?(?:시행령|시행규칙))?)\s*["”’']\s*(제\s*\d+\s*조(?:\s*의\s*\d+)?)/g;
 const LAW_LIST = /(?:법|법률|시행령|시행규칙)\s*(?:및|또는|과|와|,|ㆍ|·)\s/;
@@ -245,7 +249,14 @@ function paragraphAt(source, position) {
 // One block of text. `inherited` holds short names defined earlier in the same rule.
 // `gaps` are citations that name an article but could not be tied to a law.
 function readReferences(text, resolver, { includeUnnumberedLaws = false, inherited = [], positions = false } = {}) {
-  const source = String(text || '');
+  const original = String(text || ''), quotedBacks = new Map();
+  // The marks around a back-reference become spaces of the same length, so that it is read with
+  // the unquoted ones, after every name that can stand before it.
+  const source = original.replace(QUOTED_BACK_REFERENCE, (whole, law, decree, at) => {
+    const read = `${law}${decree ? ` ${decree}` : ''}`;
+    quotedBacks.set(at + whole.length - read.length, at);
+    return read.padStart(whole.length);
+  });
   const found = [];
   const taken = [];
   const definitions = [];
@@ -261,7 +272,7 @@ function readReferences(text, resolver, { includeUnnumberedLaws = false, inherit
     const list = articles.length ? articles : [{ article: null, paragraph: null }];
     for (const { article, paragraph, paragraphs, articleRange } of list) {
       found.push({
-        citationText: contextOf(source, start, end),
+        citationText: contextOf(original, start, end),
         name: name.trim(), article, ...(paragraph ? { paragraph } : {}), ...(paragraphs ? { paragraphs } : {}),
         ...(articleRange ? { articleRange } : {}), position: start, end,
         ...resolved,
@@ -273,8 +284,30 @@ function readReferences(text, resolver, { includeUnnumberedLaws = false, inherit
   };
   // The nearest law named before `at`, whichever pass found it.
   const nearestLaw = at => found.filter(item => item.position < at && (item.scope === 'external_law' || item.nameVerificationRequired)).sort((x, y) => x.position - y.position).pop();
+  // The law a back-reference stands for. A name may not be read yet, or may be left out because it
+  // has no article number: look for one after the nearest law already found.
+  const lawBefore = at => {
+    const known = nearestLaw(at), from = known ? known.end : 0, between = source.slice(from, at);
+    const named = [...between.matchAll(LAW_BETWEEN)].filter(x => {
+      const start = from + x.index;
+      return (isLawShaped(x[1]) || (x[1] === '법률' && /(?:관한|위한|대한)[ \t]+$/.test(source.slice(0, start).slice(-6)))) &&
+        !/\(\s*이하[^()\n]*$/.test(source.slice(Math.max(0, start - 40), start)) && !overlaps(start, start + x[1].length);
+    }).pop();
+    const nearer = named && extendLawName(source, from + named.index, named[1]);
+    // "법 제3조와 동법 시행령": the short name cited last, when it is not read yet.
+    let short = null;
+    for (const item of new Set(abbreviations.map(x => x.short))) {
+      const index = between.search(new RegExp(`(?<![가-힣A-Za-z0-9])${item.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*제\\s*\\d+\\s*조(?![\\s\\S]*(?<![가-힣A-Za-z0-9])${item.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*제)`));
+      if (index >= 0 && !overlaps(from + index, from + index + item.length) && (!short || index > short.index)) short = { item, index };
+    }
+    if (short && (!nearer?.name || short.index > named.index)) {
+      const defined = definitionAt(short.item, from + short.index);
+      return defined?.law ? { name: defined.name, nameExtended: defined.resolved.nameExtended } : null;
+    }
+    return nearer?.name ? { name: nearer.name, nameExtended: nearer.extended } : known;
+  };
   // The name a back-reference ("동법", "같은 법 시행령") stands for.
-  const backReference = (at, suffix, antecedent = nearestLaw(at)) => {
+  const backReference = (at, suffix, antecedent = lawBefore(at)) => {
     if (!antecedent) return null;
     const base = baseLawName(antecedent.name);
     const name = suffix ? `${base} ${suffix}` : base;
@@ -284,14 +317,6 @@ function readReferences(text, resolver, { includeUnnumberedLaws = false, inherit
       ...(antecedent.nameExtended ? { nameExtended: true } : {}),
       ...(candidateBase ? { nameCandidate: suffix ? `${candidateBase} ${suffix}` : candidateBase } : {}),
     } };
-  };
-  // While quoted names are being read, names without 낫표 are not found yet. Look for a nearer
-  // one here: "사립학교법 제5조 및 동법 시행령(이하 …".
-  const lawBefore = at => {
-    const quoted = nearestLaw(at), from = quoted ? quoted.end : 0;
-    const unquoted = [...source.slice(from, at).matchAll(LAW_WORD)].filter(x => isLawShaped(x[0]) && !/\(\s*이하[^()\n]*$/.test(source.slice(Math.max(0, from + x.index - 40), from + x.index)) && !overlaps(from + x.index, from + x.index + x[0].length)).pop();
-    const nearer = unquoted && extendLawName(source, from + unquoted.index, unquoted[0]);
-    return nearer?.name ? { name: nearer.name, nameExtended: nearer.extended } : quoted;
   };
   // Articles that follow position `at`, after an optional "(이하 …)" or "의".
   const articlesAfter = at => {
@@ -314,15 +339,10 @@ function readReferences(text, resolver, { includeUnnumberedLaws = false, inherit
     const decree = /(?:법|법률)$/.test(normalizeName(name)) && DECREE_AFTER_QUOTE.exec(source.slice(after, after + 40));
     if (decree) { name = `${name} ${decree[1]}`; after += decree[0].length; }
     const { articles, end } = articlesAfter(after);
-    // 「동 법 시행령」 quotes a back-reference, not a title. A doubled 시행령 is the rule's own typo.
-    const back = /^(?:동|같은)\s?법(?:\s*(시행령|시행규칙)(?:\s*(?:시행령|시행규칙))*)?$/.exec(name);
-    const antecedent = back && backReference(match.index, back[1], lawBefore(match.index));
-    // With no law named before it, "동 법 시행령" is not the name of one.
-    if (back && !antecedent) { if (articles.length) ambiguous.push({ start: match.index, end, article: articles[0].article }); continue; }
-    const resolved = antecedent ? push(match.index, end, antecedent.name, articles, false, antecedent.forced) : push(match.index, end, name, articles, true);
+    const resolved = push(match.index, end, name, articles, true);
     const abbreviation = ABBREVIATION.exec(source.slice(after, after + 60));
     // A school rule that takes over a short name ends the law's use of it.
-    if (abbreviation) define({ short: abbreviation[2].trim(), name: antecedent ? antecedent.name : name, resolved, definedAt: after, local: Boolean(abbreviation[1]), law: resolved.scope === 'external_law' || Boolean(resolved.externalCandidate) });
+    if (abbreviation) define({ short: abbreviation[2].trim(), name, resolved, definedAt: after, local: Boolean(abbreviation[1]), law: resolved.scope === 'external_law' || Boolean(resolved.externalCandidate) });
   }
 
   for (const [start, after, name] of doubleQuoted(source)) {
@@ -505,12 +525,14 @@ function readReferences(text, resolver, { includeUnnumberedLaws = false, inherit
   }
 
   // "「국가연구개발혁신법」 및 동법 시행령에 따른다": the decree is cited as a whole.
-  if (includeUnnumberedLaws) {
+  // A name in marks is always reported, as other quoted names are.
+  if (includeUnnumberedLaws || quotedBacks.size) {
     UNNUMBERED_ANAPHORA.lastIndex = 0;
     while ((match = UNNUMBERED_ANAPHORA.exec(source)) !== null) {
+      if (!includeUnnumberedLaws && !quotedBacks.has(match.index)) continue;
       const end = match.index + match[0].length;
       if (overlaps(match.index, end)) continue;
-      const antecedent = nearestLaw(match.index);
+      const antecedent = lawBefore(match.index);
       if (!antecedent) continue;
       const name = `${baseLawName(antecedent.name)} ${match[1]}`;
       push(match.index, end, name, [], false, antecedent.nameVerificationRequired
@@ -553,16 +575,17 @@ function readReferences(text, resolver, { includeUnnumberedLaws = false, inherit
   }
 
   const gaps = [];
-  const gap = (start, end, article, reason, citedAs = source.slice(start, end)) => gaps.push({ text: citedAs.replace(/\s+/g, ' ').trim(), article, reason, citationText: contextOf(source, start, end), position: start });
+  const gap = (start, end, article, reason, citedAs = original.slice(start, end)) => gaps.push({ text: citedAs.replace(/\s+/g, ' ').trim(), article, reason, citationText: contextOf(original, start, end), position: start });
   LEFTOVER.lastIndex = 0;
   while ((match = LEFTOVER.exec(source)) !== null) {
     const start = match.index, end = start + match[0].length;
-    if (overlaps(start, end) || schoolRules.some(([a, b]) => start < b && end > a) || ambiguous.some(x => x.start < start && x.end > start)) continue;
+    if (overlaps(start, end) || schoolRules.some(([a, b]) => start < b && end > a)) continue;
     const word = wordBefore(source, match.index);
     // "이 시행규칙 제5조" is the school rule itself.
     if (/^시행규칙$/.test(match[1]) && /^(?:이|본)$/.test(word)) continue;
     const unclear = POINTING_WORD.test(word) || /^(?:동|같은|이|본)/.test(match[1]) || /[」』”"’']$/.test(word) || ambiguous.some(x => x.start === match.index);
-    gap(match.index, end, match[2].replace(/\s+/g, ''), unclear ? 'AMBIGUOUS_REFERENCE' : 'UNDEFINED_ABBREVIATION');
+    const mark = [...quotedBacks].find(([at]) => at <= start && start - at <= 3);
+    gap(mark ? mark[1] : start, end, match[2].replace(/\s+/g, ''), unclear ? 'AMBIGUOUS_REFERENCE' : 'UNDEFINED_ABBREVIATION');
   }
   QUOTED_LEFTOVER.lastIndex = 0;
   while ((match = QUOTED_LEFTOVER.exec(source)) !== null) {

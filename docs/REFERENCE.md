@@ -304,7 +304,7 @@ dongguk-rule-mcp --http --profile rules --host 127.0.0.1 --port 3845 --token-fil
 
 공용 서버는 개인이 운영하는 장비 한 대에서 돌아가며 잠자기·전원·인터넷·터널·공식 원문 서버 상태에 따라 중단될 수 있습니다. 전교 동시 이용 규모·기관 SSO·모든 구성원의 앱 연결·현업 시간절감은 별도 검증 대상이며, 이 릴리스가 전원 계정 개통이나 가용성 SLA를 의미하지 않습니다.
 
-`--profile finance` 또는 `DONGGUK_MCP_PROFILE=finance`는 `search_finance_handbook`, `review_finance_case`가 추가된 **17개 도구**를 제공합니다. 미완성인 `get_finance_context`, `get_finance_evidence`는 목록·실행에서 기본 제외하며 `DONGGUK_FINANCE_CONTEXT_ENABLED=1`로 켜면 19개가 됩니다. `1/on/true/yes`만 켬으로 읽으며 다른 값은 꺼짐입니다. 자료팩 경로만 설정해도 두 도구가 켜지는 것은 아닙니다. 내장 출장비·외부 강사료 공동 조회는 유지합니다. 내부 자료팩·쿠키·인증정보는 공개 저장소에 포함하지 않습니다.
+`--profile finance` 또는 `DONGGUK_MCP_PROFILE=finance`는 `search_finance_handbook`, `review_finance_case`가 추가된 **21개 도구**를 제공합니다. 미완성인 `get_finance_context`, `get_finance_evidence`는 목록·실행에서 기본 제외하며 `DONGGUK_FINANCE_CONTEXT_ENABLED=1`로 켜면 23개가 됩니다. `1/on/true/yes`만 켬으로 읽으며 다른 값은 꺼짐입니다. 자료팩 경로만 설정해도 두 도구가 켜지는 것은 아닙니다. 내장 출장비·외부 강사료 공동 조회는 유지합니다. 내부 자료팩·쿠키·인증정보는 공개 저장소에 포함하지 않습니다.
 
 ### 켜고 끄는 설정
 

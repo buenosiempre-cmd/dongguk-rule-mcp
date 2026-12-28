@@ -268,6 +268,15 @@ async function main() {
     assert.deepEqual(one('「사립학교법」 제1조 및 「동법」 제5조'), [['1|사립학교법|제1조|', '1|사립학교법|제5조|'], []]);
     assert.deepEqual(one('「고등교육법」 제2조 및 “동법 시행령” 제3조'), [['1|고등교육법|제2조|', '1|고등교육법 시행령|제3조|'], []]);
     assert.deepEqual(one('「고등교육법」과 「동 법 시행령」(이하 "영"이라 한다)에 따라 정한다. 영 제3조제2항을 따른다.'), [['1|고등교육법||', '1|고등교육법 시행령||', '1|고등교육법 시행령|제3조|제2항'], []]);
+    // The nearest law wins, however it is written.
+    const last = text => { const [names, missed] = one(text); assert.deepEqual(missed, [], text); return names.pop().slice(2); };
+    const CONTRACT = '국가를 당사자로 하는 계약에 관한 법률';
+    assert.equal(last(`「사립학교법」 제5조, ${CONTRACT} 제7조 및 「같은 법 시행령」 제26조`), `${CONTRACT} 시행령|제26조|`);
+    assert.equal(last(`${CONTRACT} 및 「같은 법 시행령」 제26조에 따른다.`), `${CONTRACT} 시행령|제26조|`);
+    assert.equal(last('「고등교육법」(이하 "법"이라 한다) 제1조, 「사립학교법」 제5조, 법 제3조와 「동 법 시행령」 제4조'), '고등교육법 시행령|제4조|');
+    assert.equal(last('「사립학교법」 제5조, 고등교육법시행령 제2조 및 「동 법」 제3조'), '고등교육법|제3조|');
+    assert.equal(last('「사립학교법」 제5조, 고등교육법이나 「동 법 시행령」 제3조'), '고등교육법 시행령|제3조|');
+    assert.equal(last('「고등교육법」 제2조 및 "동법 시행령"(이하 "영"이라 한다) 제3조'), '고등교육법 시행령|제3조|');
     assert.deepEqual(one('「동 법 시행령」 제5조를 따른다.'), [[], ['「동 법 시행령」 제5조|AMBIGUOUS_REFERENCE']]);
   });
   console.log(`📊 약칭 이어받기·못 읽은 인용·인용 비율 측정 검증: ${passed}개 통과`);

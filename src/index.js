@@ -775,6 +775,8 @@ async function hSearch(kw, {fullText=false,limit=10,offset=0,campus='all'}={}) {
   const unreadRows=Math.max(0,r.total-metrics.rawRows), more=shownTo<r.hits.length||(!offset&&unreadRows>0);
   // A page past MAX_OFFSET cannot be asked for, so it is not offered.
   const nextOffset=hits.length&&more&&shownTo<=MAX_OFFSET?shownTo:null, limitReached=hits.length>0&&more&&shownTo>MAX_OFFSET;
+  // The site stopped sending rows: what lies past this page is unknown.
+  const cutOff=offset>0&&unreadRows>0&&!more;
   // The first page is answered from one request. When every row after it repeats a rule already
   // shown, the page it pointed to is the empty end of the list, not a failed search.
   const end=!hits.length&&offset>0&&offset===r.hits.length&&!unreadRows;
@@ -782,7 +784,7 @@ async function hSearch(kw, {fullText=false,limit=10,offset=0,campus='all'}={}) {
     const message=`## 규정 검색: '${keyword}' — 결과 없음 (원문 집계 ${r.total}건)\n\n` +
       `다음을 시도해보세요:\n- 짧은 키워드로 (예: "보수규정" → "보수")\n` +
       `- full_text=true로 전문 검색\n- 공식 목록 전체를 검색했으며 캠퍼스는 필터로 사용하지 않습니다.`;
-    const beyond=metrics.rawRows<r.total?`규정 사이트가 '${keyword}' 검색 결과 ${r.total}행 중 ${metrics.rawRows}행만 보내 offset ${offset}부터는 확인하지 못했습니다. 검색어를 좁혀 주세요.`
+    const beyond=metrics.rawRows<r.total?`'${keyword}' 검색 결과 ${r.total}행 중 ${metrics.rawRows}행까지만 받아 offset ${offset}부터는 확인하지 못했습니다. 검색어를 좁혀 주세요.`
       :`규정 '${keyword}' 검색 결과는 ${r.hits.length}건이며 offset ${offset}부터는 없습니다.`;
     return failure('NOT_FOUND', r.hits.length?beyond:`규정 '${keyword}' 검색 결과가 없습니다.`, {
       ...(r.hits.length?{}:{text:message}),
@@ -800,7 +802,7 @@ async function hSearch(kw, {fullText=false,limit=10,offset=0,campus='all'}={}) {
   hits.forEach(h=>{ o+=`| ${h.code} | ${h.title} | ${h.revisedAt} | ${h.lawId} | ${h.historyId} |\n`; });
   if(nextOffset!==null) o+=`\n다음: offset=${nextOffset}`;
   if(limitReached) o+=`\n이 뒤에도 결과가 있지만 offset은 ${MAX_OFFSET}까지입니다. 검색어를 좁혀 주세요.`;
-  else if(offset&&unreadRows) o+=`\n규정 사이트가 ${r.total}행 중 ${metrics.rawRows}행만 보내 이 뒤는 확인하지 못했습니다. 검색어를 좁혀 주세요.`;
+  else if(cutOff) o+=`\n${r.total}행 중 ${metrics.rawRows}행까지만 받아 이 뒤는 확인하지 못했습니다. 검색어를 좁혀 주세요.`;
   o+='\n\n💡 조문·별표는 lookup_dongguk_rule로 조회하세요. get_rule_content는 HTML 본문 전용이며 별표가 빠질 수 있습니다.';
   return success(o,{
     query:{keyword,fullText,campus,limit,offset,...(r.spacingIgnored?{matchedBy:'title_ignoring_spaces',partialTitle:!!r.partialTitle}:{})},
@@ -808,7 +810,7 @@ async function hSearch(kw, {fullText=false,limit=10,offset=0,campus='all'}={}) {
     rules:hits,
     nextOffset,
     ...(limitReached?{offsetLimitReached:true}:{}),
-    ...(offset&&unreadRows?{unreadRows}:{}),
+    ...(cutOff?{unreadRows}:{}),
     source:{name:'동국대학교 통합규정관리시스템',url:BASE_URL,returnedAt:new Date().toISOString()},
   });
 }

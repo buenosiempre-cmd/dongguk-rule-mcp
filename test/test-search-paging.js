@@ -63,7 +63,7 @@ async function main() {
 
   // The page that ends exactly at the last rule says so, with or without repeated rows.
   assert.equal((await search({ limit: 20, offset: 40 })).data.nextOffset, null);
-  rows = all(40).flatMap(id => [[id, `규정${id}`], [id, `규정${id}`]]);
+  rows = [...all(40), ...all(10)].map(id => [id, `규정${id}`]);
   const exact = await search({ limit: 20, offset: 20 });
   assert.equal(exact.data.rules.length, 20); assert.equal(exact.data.nextOffset, null);
   console.log('  ✅ 마지막 쪽에서 다음 쪽을 안내하지 않음');
@@ -81,8 +81,10 @@ async function main() {
   rows = all(600).map(id => [id, `규정${id}`]);
   const edge = await search({ limit: 50, offset: 450 });
   assert.equal(edge.data.nextOffset, 500); assert.equal(edge.data.offsetLimitReached, undefined);
+  // A middle page asks only for the rows it needs. That is not the site holding rows back.
+  for (const item of [edge, await search({ limit: 20, offset: 20 })]) { assert.equal(item.data.unreadRows, undefined); assert.doesNotMatch(JSON.stringify(item), /확인하지 못했습니다/); }
   const reached = await search({ limit: 50, offset: 500 });
-  assert.equal(reached.data.rules.length, 50); assert.equal(reached.data.nextOffset, null); assert.equal(reached.data.offsetLimitReached, true);
+  assert.equal(reached.data.rules.length, 50); assert.equal(reached.data.nextOffset, null); assert.equal(reached.data.offsetLimitReached, true); assert.equal(reached.data.unreadRows, undefined);
   assert.equal((await search({ limit: 50, offset: 550 })).error.code, 'INVALID_ARGUMENT');
   rows = all(550).map(id => [id, `규정${id}`]);
   const full = await search({ limit: 50, offset: 500 });
@@ -93,7 +95,7 @@ async function main() {
   // A site that serves at most 40 rows per request must not loop.
   cap = 40; requests = 0;
   const capped = await search({ limit: 50, offset: 45 });
-  assert.equal(capped.ok, false); assert.ok(requests <= 2); assert.match(capped.error.message, /60행 중 40행만/);
+  assert.equal(capped.ok, false); assert.ok(requests <= 2); assert.match(capped.error.message, /60행 중 40행까지만/);
   const partial = await search({ limit: 20, offset: 20 });
   assert.equal(partial.data.rules.length, 20); assert.equal(partial.data.nextOffset, null); assert.equal(partial.data.unreadRows, 20);
   console.log('  ✅ 사이트가 행을 더 주지 않으면 멈춤');
