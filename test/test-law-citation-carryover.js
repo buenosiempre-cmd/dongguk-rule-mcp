@@ -282,6 +282,16 @@ async function main() {
     assert.equal(last('이 규정(이하 "규정"이라 한다)은 「사립학교법」 제5조, 규정 제3조 및 「동 법」 제7조를 따른다.'), '사립학교법|제7조|');
     assert.deepEqual(one('「동 법 시행령」 제5조를 따른다.'), [[], ['「동 법 시행령」 제5조|AMBIGUOUS_REFERENCE']]);
   });
+  await check('앞 단어까지가 이름인 법령: 상가건물 임대차보호법, 향토예비군 설치법, 노동조합 및 노동관계조정법', () => {
+    const names = text => extractReferences(text, createResolver([]), OPTIONS).map(x => `${x.name}|${x.article || ''}`);
+    // 구매규정 제4조, 대학직장예비군연대 운영규정 제2조, 노동조합 규약 제55조.
+    assert.deepEqual(names('가. 복지매장 등 부동산 임대차 계약으로서 상가건물 임대차보호법에서 정한 계약갱신요구기간 내에서의 연장계약인 경우'), ['상가건물 임대차보호법|']);
+    assert.deepEqual(names('향토예비군 설치법 제3조 및 동법 시행령 제5조에 의하여 대학총장 직속으로 직장예비군연대를 편성·운영한다.'), ['향토예비군 설치법|제3조', '향토예비군 설치법 시행령|제5조']);
+    assert.deepEqual(names('① 조합은 노동조합 및 노동관계조정법 제28조에 의한 해산사유가 발생하였을 경우에는 해산한다.'), ['노동조합 및 노동관계조정법|제28조']);
+    // The words before are taken only when they are that law's own name.
+    assert.deepEqual(names('근로기준법 제2조 및 노동관계조정법 제28조'), ['근로기준법|제2조', '노동관계조정법|제28조']);
+    assert.deepEqual(names('임대차보호법 제3조 및 설치법 제2조'), ['임대차보호법|제3조', '설치법|제2조']);
+  });
   console.log(`📊 약칭 이어받기·못 읽은 인용·인용 비율 측정 검증: ${passed}개 통과`);
 }
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => fs.rmSync(root, { recursive: true, force: true }));
