@@ -47,7 +47,7 @@ function buildComparison(result, { blocks, source, includeText }) {
         : rule.contentMarkdown && article?.text ? 'partial' : 'unavailable';
       if (status === 'complete') completePairs++;
       comparison.pairs.push({ ruleArticleId: rule.id, lawIndex, lawArticleIndex: lawArticleIndex < 0 ? null : lawArticleIndex,
-        lawName: law.lawName, lawArticle: cite.lawArticle, paragraph: cite.paragraph || null,
+        lawName: law.lawName, lawArticle: cite.lawArticle, paragraph: cite.paragraph || null, ...(cite.paragraphs ? { paragraphs: cite.paragraphs } : {}),
         citationText: cite.citationText, resolutionStatus: cite.resolutionStatus, status, lawTextStatus });
     }
   }
@@ -78,7 +78,7 @@ function formatComparison(comparison, laws) {
       const law = laws[pair.lawIndex], id = law.identity;
       const article = pair.lawArticleIndex === null ? null : law.articles[pair.lawArticleIndex];
       // Every citation (including different paragraphs) remains visible; the body is printed once per target.
-      right.push(`규정 ${rule.article || '본문'}: ${pair.citationText}${pair.paragraph ? ` [인용 항: ${pair.paragraph}]` : ''}`);
+      right.push(`규정 ${rule.article || '본문'}: ${pair.citationText}${pair.paragraph ? ` [인용 항: ${(pair.paragraphs || [pair.paragraph]).join('·')}]` : ''}`);
       const key = `${pair.lawIndex}:${pair.lawArticleIndex}`;
       if (shown.has(key)) continue;
       shown.add(key);

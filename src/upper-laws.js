@@ -66,7 +66,7 @@ function planLaws(references, { title, includeCandidates = true, maxLaws = MAX_L
     if (item.article && !law.articles.includes(item.article)) law.articles.push(item.article);
     law.citedBy.push({
       ...(item.sourceLocation?.blockId ? { ruleBlockId: item.sourceLocation.blockId } : {}),
-      ruleArticle: item.sourceLocation?.article || null, lawArticle: item.article || null, ...(item.paragraph ? { paragraph: item.paragraph } : {}),
+      ruleArticle: item.sourceLocation?.article || null, lawArticle: item.article || null, ...(item.paragraph ? { paragraph: item.paragraph } : {}), ...(item.paragraphs ? { paragraphs: item.paragraphs } : {}),
       citationText: item.citationText, resolutionStatus: item.resolutionStatus, ruleArticleAnnotatedAt: item.ruleArticleAnnotatedAt || null,
     });
     laws.set(key, law);
@@ -102,7 +102,8 @@ function signalsFor(law, { ruleRevisedAt }) {
   }
   if (id.status === 'renamed') add('LAW_RENAMED', 'review', `규정이 옛 법령명 「${id.renamedFrom}」을 인용합니다. 현행 제명은 「${id.name}」입니다. 제명이 바뀌면서 조문 번호가 달라졌을 수 있습니다.`);
   if (id.notYetEffective) add('LAW_NOT_YET_EFFECTIVE', 'check', `목록의 현행본 시행일(${id.effectiveAt})이 오늘 이후입니다.`);
-  for (const pending of id.pendingAmendments || []) add('PENDING_AMENDMENT', 'check', `${pending.kind} 시행예정: ${pending.effectiveAt} 시행(${pending.promulgatedAt} 공포).`);
+  for (const pending of id.pendingAmendments || []) add('PENDING_AMENDMENT', 'check', `${pending.kind} 시행예정: ${(pending.effectiveDates || [pending.effectiveAt]).join(', ')} 시행(${pending.promulgatedAt} 공포).`);
+  if (id.pendingIncomplete) add('PENDING_AMENDMENT_INCOMPLETE', 'unknown', '시행예정 개정이 많아 목록 일부만 받았습니다. 위에 없는 시행예정 개정이 더 있을 수 있습니다.');
   if (law.relation === 'cited' && later(id.effectiveAt, ruleRevisedAt)) add('LAW_EFFECTIVE_AFTER_RULE', 'info', `법령 현행본 시행일(${id.effectiveAt})이 규정 개정일(${ruleRevisedAt})보다 늦습니다. 규정 개정 뒤 법령이 바뀌었습니다.`);
   for (const article of law.articles) {
     if (article.versionCheck === 'unverified') add('ARTICLE_VERSION_UNVERIFIED', 'unknown',
@@ -183,13 +184,13 @@ const ARTICLE = { found: '있음', deleted: '삭제됨', missing: '없음', unav
 const LEVEL = { review: '검토 필요', check: '확인', info: '참고', unknown: '미확인' };
 const CAVEAT = '점검 신호는 규정을 다시 볼 지점입니다. 법령과 규정의 충돌이나 적용 여부를 판정한 것이 아닙니다. 조문 개정 표시는 공포일 기준이고, 시행일·부칙·경과조치는 법령 원문에서 확인해야 합니다. 주제 후보는 규정 제목으로 고른 목록이며 근거 법령으로 확정된 것이 아닙니다.';
 
-function formatUpperLaws(result, { title, selectorLabel, unverifiedLawMentions = [] }) {
+function formatUpperLaws(result, { title, selectorLabel, unverifiedLawMentions = [], unresolvedCount = 0 }) {
   const cell = value => String(value ?? '').replace(/\|/g, '/').replace(/\s+/g, ' ');
   const lines = [`## ${title} ${selectorLabel ? `${selectorLabel} ` : ''}상위법령 관계`, `- 규정 개정일: ${result.ruleRevisedAt || '미상'}`,
     `- 법령 ${result.laws.length}건 (규정이 인용 ${result.counts.cited}, 주제 후보 ${result.counts.topicCandidates}) / 검토 필요 ${result.counts.review}건, 확인 ${result.counts.check}건`,
     `- 법령 조회 상태: ${result.lookup.status}${result.lookup.code ? ` (${result.lookup.code})` : ''}`];
   if (result.lookup.notice) lines.push('', result.lookup.notice);
-  if (!result.laws.length) lines.push('', unverifiedLawMentions.length ? '확인된 국가 법령은 없습니다. 아래 법령명 확인 필요 항목을 확인하세요.' : '이 규정이 이름을 적어 인용한 국가 법령과 제목으로 고른 주제 후보가 없습니다.');
+  if (!result.laws.length) lines.push('', unverifiedLawMentions.length ? '확인된 국가 법령은 없습니다. 아래 법령명 확인 필요 항목을 확인하세요.' : unresolvedCount ? '확인된 국가 법령은 없습니다. 아래 읽지 못했거나 확인이 덜 된 인용을 확인하세요.' : '이 규정이 이름을 적어 인용한 국가 법령과 제목으로 고른 주제 후보가 없습니다.');
   else {
     lines.push('', '| 법령 | 관계 | 현행 여부 | 종류 | 현행본 시행일 | 인용 조문(현행 상태) | 규정 내 위치 |', '|---|---|---|---|---|---|---|');
     for (const law of result.laws) {

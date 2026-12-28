@@ -120,8 +120,10 @@ const { compareUniversityTopic, formatTopicComparison, validateTopicArguments, P
 const FINANCE_CONTEXT_TOOLS=new Set(['get_finance_context','get_finance_evidence']);
 const {financeContextEnabled}=require('./tool-options.js');
 const FINANCE_TOOLS=new Set(['get_finance_context','get_finance_evidence','search_finance_handbook','review_finance_case']);
-const { queryLegalReferences, inspectLaws, legalServerState, setLegalCallCache, legalCallStats } = require('./legal-client.js');
+const { queryLegalReferences, inspectLaws, legalTools, legalServerState, setLegalCallCache, legalCallStats } = require('./legal-client.js');
 const { buildUpperLaws, formatUpperLaws, latestAnnotatedDate, CAVEAT: UPPER_LAW_CAVEAT } = require('./upper-laws.js');
+const { buildLawLinks, saveLawLinks, readLawLinks, lawLinksFor } = require('./law-links.js');
+const { findRulesByLaw, formatRulesByLaw } = require('./find-rules-by-law.js');
 const { lawLinkConfigured, lawLinkGuide, fetchCitedLaws, formatCitedLaws } = require('./law-link.js');
 const { summarizeRuleCoverage, lawTextCoverage } = require('./evidence-status.js');
 const { formatLegalEvidence } = require('./legal-format.js');
@@ -178,7 +180,7 @@ const { labelsEnabled, SCOPE_WORD } = require('./aliases.js');
 const { semanticScores, semanticStatus, warmSemantic, sharedEmbedder, buildSemanticIndex, loadSemanticIndex, createEmbedder } = require('./semantic.js');
 const { assistMode, collectToc, buildAssist, LIMITS: ASSIST_LIMITS } = require('./query-only-assist.js');
 const { blocksOf, buildCorpus, saveCorpus, loadCorpus, corpusCoverage, corpusLacks, matchBlocks, searchCorpus, articlesByMeaning } = require('./corpus.js');
-const { normalizeName, createResolver, extractReferences, summarizeExternalLaws } = require('./references.js');
+const { normalizeName, createResolver, extractReferences, extractRuleReferences, formatUnresolvedCitations, MAX_UNRESOLVED_CITATIONS, summarizeExternalLaws } = require('./references.js');
 const { createLegalCallBudget } = require('./legal-client.js');
 const { verifyLawNameMentions, formatUnverifiedLawMentions, LIMITS:LAW_NAME_LIMITS } = require('./law-name-mentions.js');
 
@@ -406,8 +408,20 @@ async function buildRuleIndex({onProgress}={}) {
     });
     const filename=saveCorpus(publicCacheDir(),corpus);
     const coverage=corpusCoverage(corpus);
-    return {ok:corpus.failed.length<=corpus.catalogTotal*0.05,file:filename,...coverage,reusedRules:corpus.reused,failed:corpus.failed.slice(0,20)};
+    const lawLinks=await buildLawLinkIndex(corpus);
+    return {ok:corpus.failed.length<=corpus.catalogTotal*0.05,file:filename,...coverage,reusedRules:corpus.reused,failed:corpus.failed.slice(0,20),lawLinks};
   });
+}
+// The law → rule index (find_rules_by_law) follows the corpus. Its failure never spoils the
+// corpus: the tool can read the citations again without it.
+async function buildLawLinkIndex(corpus) {
+  try{
+    const configured=lawLinkConfigured(currentProfile());
+    const index=await buildLawLinks({corpus,previous:readLawLinks(publicCacheDir()),
+      ...(configured?{tools:legalTools({totalTimeoutMs:10*60000}),inspectLaws}:{})});
+    saveLawLinks(publicCacheDir(),index);
+    return {ok:true,...index.coverage};
+  }catch(error){return {ok:false,code:/^LEGAL_/.test(error?.code||'')?error.code:'LAW_LINKS_BUILD_FAILED'};}
 }
 // Article vectors for semantic search, made from the full-text index. The model is downloaded
 // by the build command (never while answering a question) and unchanged articles keep their vectors.
@@ -466,6 +480,14 @@ async function hCheckUpdates({law_ids,previous,since,limit}={}) {
   return success(formatRuleUpdates(data),data);
 }
 
+// One article is read in the context of the whole rule: 재무회계규정 제48조 uses "시행령",
+// which 제45조 defines. Only the selected article's citations are returned.
+function citingBlocks(blocks,selected,resolver) {
+  const read=extractRuleReferences(blocks,resolver,{includeUnnumberedLaws:true});
+  if(!selected) return read;
+  return read.filter(({block})=>selected.some(section=>section.canonical===block.article&&section.supplementary===block.supplementary&&(section.supplementaryHeading||null)===block.supplementaryHeading&&section.content===block.content));
+}
+
 async function hReferences(rawLawId,{article,historyId,direction='outgoing',limit,includeLawText=false}={}) {
   const lawId=toId(rawLawId);
   if(!lawId) return failure('INVALID_ARGUMENT','law_id는 양의 정수여야 합니다. search_rule 결과의 LAW_ID를 사용하세요.');
@@ -483,20 +505,21 @@ async function hReferences(rawLawId,{article,historyId,direction='outgoing',limi
   const title=catalog.find(rule=>rule.lawId===lawId)?.title||String(c.title||'').replace(/\s+/g,'');
   let references=[];
   const totals={outgoing:0,incoming:0};
+  const unresolved=[];
   const location=(rule,block)=>({lawId:rule.lawId,historyId:rule.historyId,title:rule.title,article:block.article?(block.supplementary?`부칙 ${block.article}`:block.article):null,supplementaryHeading:block.supplementaryHeading||null});
 
   if(direction!=='incoming'){
-    let blocks=blocksOf(c.markdown);
+    let selected=null;
     if(selector){
       const extracted=extractArticleSections(c.markdown,article);
       if(extracted.error) return failure(extracted.error,ambiguousArticleMessage(extracted.sections));
       if(!extracted.sections.length) return failure('NOT_FOUND',`${selector.label}를 찾을 수 없습니다. get_rule_toc로 목차를 먼저 확인해보세요.`,{details:{lawId,historyId:rid,article:selector.canonical}});
-      blocks=extracted.sections.map(section=>({article:section.canonical,supplementary:section.supplementary,supplementaryHeading:section.supplementaryHeading,content:section.content}));
+      selected=extracted.sections;
     }
     const resolver=createResolver(catalog,{lawId,title});
-    for(const block of blocks){
-      // The heading repeats the article's own number; cite only the body.
-      for(const item of extractReferences(block.content.replace(/^###.*$/m,''),resolver,{includeUnnumberedLaws:true})){
+    for(const {block,references:cited,gaps} of citingBlocks(blocksOf(c.markdown),selected,resolver)){
+      for(const item of gaps) unresolved.push({...item,sourceLocation:location({lawId,historyId:rid,title},block)});
+      for(const item of cited){
         if(item.scope==='same_rule'&&!item.article) continue;
         totals.outgoing++;
         if(references.filter(x=>x.direction==='outgoing').length<limit) references.push({direction:'outgoing',...item,sourceLocation:location({lawId,historyId:rid,title},block)});
@@ -557,16 +580,17 @@ async function hReferences(rawLawId,{article,historyId,direction='outgoing',limi
     o+=formatCitedLaws(lawTexts);
   }
   o+=formatUnverifiedLawMentions(unverifiedLawMentions);
+  o+=formatUnresolvedCitations(unresolved);
   if(omittedCount) o+=`\n표시 한도(${limit}건)를 넘은 ${omittedCount}건은 생략했습니다. article을 지정하거나 limit를 늘리세요.\n`;
-  o+='\n이름을 적은 인용과, 같은 조문 안에서 그 이름을 받는 "동법"·"같은 법"·정의된 약칭을 찾습니다. "관계 법령"처럼 이름이 없는 인용은 빠지며, 인용이 있다는 것과 해당 근거가 적용된다는 것은 다릅니다.';
+  o+='\n이름을 적은 인용과, 같은 조문 안에서 그 이름을 받는 "동법"·"같은 법", 규정 안에서 정의한 뒤에 쓴 약칭을 찾습니다. "관계 법령"처럼 이름이 없는 인용은 빠지며, 인용이 있다는 것과 해당 근거가 적용된다는 것은 다릅니다.';
   return success(o,{
     source:{lawId,historyId:rid,revisedAt:resolved.revisedAt||'',title,article:selector?.canonical||null,sourceUrl:`${FULLVIEW_URL}?SEQ=${lawId}&SEQ_HISTORY=${rid}`},
     legalCallBudget:{maxCalls:callBudget.maxCalls,upstreamCalls:callBudget.used,nameVerificationMaxCalls:LAW_NAME_LIMITS.maxCalls},
-    direction,references,externalLaws,...(unverifiedLawMentions.length?{unverifiedLawMentions}:{}),...(lawTexts?{lawTexts}:{}),
+    direction,references,externalLaws,...(unverifiedLawMentions.length?{unverifiedLawMentions}:{}),...(unresolved.length?{unresolvedCitations:unresolved.slice(0,MAX_UNRESOLVED_CITATIONS),unresolvedCount:unresolved.length}:{}),...(lawTexts?{lawTexts}:{}),
     counts:{...totals,shown},
-    coverage:{outgoing:direction==='incoming'?null:{scope:selector?'selected_article':'whole_rule',complete:true},incoming:direction==='outgoing'?null:incoming,catalogAvailable},
+    coverage:{outgoing:direction==='incoming'?null:{scope:selector?'selected_article':'whole_rule',complete:!unresolved.length},incoming:direction==='outgoing'?null:incoming,catalogAvailable},
     truncated:omittedCount>0,omittedCount,
-    evidenceStatus:(direction==='outgoing'||(incoming.scanned&&incoming.complete&&!incoming.stale))&&catalogAvailable&&!omittedCount&&!unverifiedLawMentions.length&&(!lawTexts||['retrieved','not_required'].includes(lawTexts.status))?'retrieved':'partial',
+    evidenceStatus:(direction==='outgoing'||(incoming.scanned&&incoming.complete&&!incoming.stale))&&catalogAvailable&&!omittedCount&&!unverifiedLawMentions.length&&!unresolved.length&&(!lawTexts||['retrieved','not_required'].includes(lawTexts.status))?'retrieved':'partial',
     returnedAt:new Date().toISOString(),
   });
 }
@@ -589,22 +613,26 @@ async function hUpperLaws(rawLawId,{article,historyId,includeText=false,includeC
   let catalog=[],catalogAvailable=true;
   try{catalog=await loadCatalog();}catch{catalogAvailable=false;}
   const title=catalog.find(rule=>rule.lawId===lawId)?.title||String(c.title||'').replace(/\s+/g,'');
-  let blocks=blocksOf(c.markdown);
+  let selected=null;
   if(selector){
     const extracted=extractArticleSections(c.markdown,article);
     if(extracted.error) return failure(extracted.error,ambiguousArticleMessage(extracted.sections));
     if(!extracted.sections.length) return failure('NOT_FOUND',`${selector.label}를 찾을 수 없습니다. get_rule_toc로 목차를 먼저 확인해보세요.`,{details:{lawId,historyId:rid,article:selector.canonical}});
-    blocks=extracted.sections.map(section=>({article:section.canonical,supplementary:section.supplementary,supplementaryHeading:section.supplementaryHeading,content:section.content}));
+    selected=extracted.sections;
   }
-  blocks=blocks.map((block,index)=>({...block,id:`rule-block-${index}`}));
   const source={lawId,historyId:rid,revisedAt:resolved.revisedAt||'',title,article:selector?.canonical||null,sourceUrl:`${FULLVIEW_URL}?SEQ=${lawId}&SEQ_HISTORY=${rid}`};
   const resolver=createResolver(catalog,{lawId,title});
   let references=[];
-  for(const block of blocks){
+  const blocks=[],unresolved=[];
+  for(const {block:read,references:cited,gaps} of citingBlocks(blocksOf(c.markdown),selected,resolver)){
+    const block={...read,id:`rule-block-${blocks.length}`};
+    blocks.push(block);
     const ruleArticleAnnotatedAt=latestAnnotatedDate(block.content);
-    for(const item of extractReferences(block.content.replace(/^###.*$/m,''),resolver,{includeUnnumberedLaws:true})){
+    const sourceLocation={blockId:block.id,article:block.article?(block.supplementary?`부칙 ${block.article}`:block.article):null};
+    for(const item of gaps) unresolved.push({...item,sourceLocation});
+    for(const item of cited){
       if(item.scope!=='external_law'&&!item.externalCandidate&&!item.nameVerificationRequired) continue;
-      references.push({...item,ruleArticleAnnotatedAt,sourceLocation:{blockId:block.id,article:block.article?(block.supplementary?`부칙 ${block.article}`:block.article):null}});
+      references.push({...item,ruleArticleAnnotatedAt,sourceLocation});
     }
   }
   const configured=lawLinkConfigured(currentProfile());
@@ -616,7 +644,7 @@ async function hUpperLaws(rawLawId,{article,historyId,includeText=false,includeC
     references,title,ruleRevisedAt:resolved.revisedAt,includeText,maxLaws:maxLaws||8,lawOffset:lawOffset||0,
     // Topic candidates describe the whole rule, not one article.
     includeCandidates:includeCandidates&&!selector&&!unverifiedLawMentions.length,
-    configured,setupGuide:lawLinkGuide(currentProfile()),cached,inspectLaws:(requests,options)=>inspectLaws(requests,{...options,callBudget}),
+    configured,setupGuide:lawLinkGuide(currentProfile()),cached,inspectLaws:(requests,options)=>inspectLaws(requests,{...options,callBudget,completePending:true}),
   });
   if(unverifiedLawMentions.length) result.lookup={...result.lookup,status:!configured?'not_configured':['retrieved','not_required'].includes(result.lookup.status)?(result.laws.length?'partial':'unavailable'):result.lookup.status,code:'LAW_NAME_UNCONFIRMED'};
   // lookup.status covers the identity/existence check; a cut law body is tracked apart.
@@ -624,6 +652,7 @@ async function hUpperLaws(rawLawId,{article,historyId,includeText=false,includeC
   result.comparison=require('./upper-law-comparison').buildComparison(result,{blocks,source,includeText});
   const incompleteReasons=[...new Set([
     ...(unverifiedLawMentions.length?['LAW_NAME_UNCONFIRMED']:[]),
+    ...(unresolved.length?['CITATION_UNRESOLVED']:[]),
     ...(['retrieved','not_required'].includes(result.lookup.status)?[]:['LAW_LOOKUP_INCOMPLETE']),
     ...(result.omitted.length?['LAW_LIMIT']:[]),...(catalogAvailable?[]:['CATALOG_UNAVAILABLE']),
     ...(textCoverage.truncatedArticles.length?['LAW_TEXT_TRUNCATED']:[]),
@@ -631,8 +660,9 @@ async function hUpperLaws(rawLawId,{article,historyId,includeText=false,includeC
     ...result.comparison.incompleteReasons,
   ])];
   const complete=!incompleteReasons.length;
-  let text=formatUpperLaws(result,{title,selectorLabel:selector?.label,unverifiedLawMentions});
+  let text=formatUpperLaws(result,{title,selectorLabel:selector?.label,unverifiedLawMentions,unresolvedCount:unresolved.length});
   text+=formatUnverifiedLawMentions(unverifiedLawMentions);
+  text+=formatUnresolvedCitations(unresolved);
   text+=`\n\n근거 상태: ${complete?'retrieved':'partial'}${incompleteReasons.length?` (${incompleteReasons.join(', ')})`:''}`;
   if(textCoverage.missingArticles.length) text+=`\n\n본문을 가져오지 못한 법령 조문이 있습니다(${textCoverage.missingArticles.map(x=>`${x.lawName} ${x.article}: ${x.reason}`).join(', ')}). 본문을 확인한 것이 아니므로 한국법령 MCP나 국가법령정보센터에서 직접 확인하세요.`;
   if(textCoverage.truncatedArticles.length) text+=`\n\n법령 본문 일부가 ${textCoverage.maxTextChars}자에서 잘렸습니다(${textCoverage.truncatedArticles.map(x=>`${x.lawName} ${x.article}`).join(', ')}). 전문은 한국법령 MCP의 get_law_text나 국가법령정보센터에서 확인하세요.`;
@@ -640,10 +670,39 @@ async function hUpperLaws(rawLawId,{article,historyId,includeText=false,includeC
   return success(text,{
     source,
     legalCallBudget:{maxCalls:callBudget.maxCalls,upstreamCalls:callBudget.used,nameVerificationMaxCalls:LAW_NAME_LIMITS.maxCalls},
-    ...result,...(unverifiedLawMentions.length?{unverifiedLawMentions}:{}),caveat:UPPER_LAW_CAVEAT,applicability:'requires_review',
+    ...result,...(unverifiedLawMentions.length?{unverifiedLawMentions}:{}),...(unresolved.length?{unresolvedCitations:unresolved.slice(0,MAX_UNRESOLVED_CITATIONS),unresolvedCount:unresolved.length}:{}),caveat:UPPER_LAW_CAVEAT,applicability:'requires_review',
     coverage:{scope:selector?'selected_article':'whole_rule',catalogAvailable,citationBasis:'explicit_names_only'},
     textCoverage,evidenceStatus:complete?'retrieved':'partial',incompleteReasons,returnedAt:new Date().toISOString(),
   });
+}
+
+// The other way round: rule articles that cite a national law, optionally only the
+// articles that an amendment changed.
+async function hRulesByLaw({law_name:lawName,article,amendment,include_topics:includeTopics=true,limit,offset}={}) {
+  const name=validStr(lawName);
+  if(!name) return failure('INVALID_ARGUMENT','law_name에 법령 이름을 입력하세요. 예: "고등교육법", "개인정보 보호법 시행령"');
+  if(name.length>200||/[\r\n\0]/.test(name)) return failure('INVALID_ARGUMENT','law_name은 200자 이내의 법령 이름이어야 합니다.');
+  if(typeof includeTopics!=='boolean') return failure('INVALID_ARGUMENT','include_topics는 boolean이어야 합니다.');
+  const hasArticle=article!==undefined&&article!==null&&article!=='';
+  const selector=hasArticle?normalizeArticleSelector(article):null;
+  if(hasArticle&&(!selector||/^부칙/.test(selector.canonical))) return failure('INVALID_ARGUMENT','article은 26, "제26조", "제11조의2" 형식의 법령 조문이어야 합니다.');
+  const corpus=loadCorpus(publicCacheDir());
+  if(!corpus) return failure('INDEX_UNAVAILABLE','법령에서 규정을 거꾸로 찾으려면 전문 색인이 필요합니다. 운영자가 `dongguk-rule-mcp --build-index`를 실행해야 합니다.');
+  const index=await lawLinksFor(publicCacheDir(),corpus);
+  let catalog=null;
+  try{catalog=await loadCatalog();}catch{}
+  const configured=lawLinkConfigured(currentProfile()),today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'});
+  try{
+    const data=await findRulesByLaw({lawName:name,article:selector?.canonical||null,amendment,includeTopics,limit:clampNumber(limit,20,1,50),offset:clampNumber(offset,0,0,500)},{
+      index,catalog,today,indexStale:Date.now()-Date.parse(corpus.builtAt)>INDEX_MAX_AGE_MS,
+      tools:configured?legalTools({callBudget:createLegalCallBudget(LAW_NAME_LIMITS.requestMaxCalls)}):null,
+    });
+    return success(formatRulesByLaw(data,{today}),{...data,returnedAt:new Date().toISOString(),source:{name:'동국대학교 통합규정관리시스템',url:BASE_URL,returnedAt:new Date().toISOString()}});
+  }catch(error){
+    if(!error?.forUser) throw error;
+    const guide=error.code==='LAW_LINK_NOT_CONFIGURED'?lawLinkGuide(currentProfile()):null;
+    return failure(error.code,error.message,{...(guide?{hint:guide.message}:{}),...(error.details?{details:error.details}:{})});
+  }
 }
 
 // Candidate search over the local index. Each hit is checked against the
@@ -693,22 +752,42 @@ async function deepFromIndex(query,{top,perDoc,required}) {
   });
 }
 
+// The largest offset the tool schemas accept.
+const MAX_OFFSET=500;
 async function hSearch(kw, {fullText=false,limit=10,offset=0,campus='all'}={}) {
   const keyword = validStr(kw);
   if(!keyword) return failure('INVALID_ARGUMENT', '검색어(keyword)를 입력해주세요. 예: "보수규정", "퇴직금", "회계"');
   limit=clampNumber(limit,10,1,50); offset=clampNumber(offset,0,0,500);
   if(!Number.isInteger(Number(offset))) return failure('INVALID_ARGUMENT','offset은 정수여야 합니다.');
-  const lg=cmap(campus), ps=offset+limit;
-  const ck=hk(keyword,fullText,1,ps,lg), ttl=fullText?TTL.searchFull:TTL.search;
-  const r=await cached('search',ck,ttl,()=>searchRules(keyword,{fullText,page:1,pageShow:ps,lawgroup:lg}));
-  const metrics=searchResultMetrics(r);
-  const hits=r.hits.slice(offset,offset+limit);
-  if(!hits.length){
+  const lg=cmap(campus), ttl=fullText?TTL.searchFull:TTL.search;
+  const read=ps=>cached('search',hk(keyword,fullText,1,ps,lg),ttl,()=>searchRules(keyword,{fullText,page:1,pageShow:ps,lawgroup:lg}));
+  // The site returns rows, and one rule can take several. offset counts rules, so a later
+  // page asks for more rows until one rule past the page is seen or the rows run out: only
+  // then is it known whether another page exists.
+  let ps=offset?offset+limit+1:limit, r=await read(ps), metrics=searchResultMetrics(r);
+  while(offset>0&&r.hits.length<=offset+limit&&metrics.rawRows<r.total&&ps<CATALOG_PAGE_SIZE){
+    const rows=metrics.rawRows;
+    ps=Math.min(Math.max(ps*4,200),CATALOG_PAGE_SIZE);
+    r=await read(ps);metrics=searchResultMetrics(r);
+    if(metrics.rawRows<=rows) break;
+  }
+  const hits=r.hits.slice(offset,offset+limit), shownTo=offset+hits.length;
+  const unreadRows=Math.max(0,r.total-metrics.rawRows), more=shownTo<r.hits.length||(!offset&&unreadRows>0);
+  // A page past MAX_OFFSET cannot be asked for, so it is not offered.
+  const nextOffset=hits.length&&more&&shownTo<=MAX_OFFSET?shownTo:null, limitReached=hits.length>0&&more&&shownTo>MAX_OFFSET;
+  // The site stopped sending rows: what lies past this page is unknown.
+  const cutOff=offset>0&&unreadRows>0&&!more;
+  // The first page is answered from one request. When every row after it repeats a rule already
+  // shown, the page it pointed to is the empty end of the list, not a failed search.
+  const end=!hits.length&&offset>0&&offset===r.hits.length&&!unreadRows;
+  if(!hits.length&&!end){
     const message=`## 규정 검색: '${keyword}' — 결과 없음 (원문 집계 ${r.total}건)\n\n` +
       `다음을 시도해보세요:\n- 짧은 키워드로 (예: "보수규정" → "보수")\n` +
       `- full_text=true로 전문 검색\n- 공식 목록 전체를 검색했으며 캠퍼스는 필터로 사용하지 않습니다.`;
-    return failure('NOT_FOUND', `규정 '${keyword}' 검색 결과가 없습니다.`, {
-      text:message,
+    const beyond=metrics.rawRows<r.total?`'${keyword}' 검색 결과 ${r.total}행 중 ${metrics.rawRows}행까지만 받아 offset ${offset}부터는 확인하지 못했습니다. 검색어를 좁혀 주세요.`
+      :`규정 '${keyword}' 검색 결과는 ${r.hits.length}건이며 offset ${offset}부터는 없습니다.`;
+    return failure('NOT_FOUND', r.hits.length?beyond:`규정 '${keyword}' 검색 결과가 없습니다.`, {
+      ...(r.hits.length?{}:{text:message}),
       details:{keyword,fullText,campus,sourceTotal:r.total,offset,limit},
     });
   }
@@ -716,18 +795,22 @@ async function hSearch(kw, {fullText=false,limit=10,offset=0,campus='all'}={}) {
     `- ${r.spacingIgnored?'현행 목록 대조':'원문 집계'}: ${r.total}건\n` +
     `- 현재 조회: ${metrics.rawRows}행 → 고유 ${metrics.uniqueRows}건` +
     (metrics.duplicatesRemoved?` (중복 ${metrics.duplicatesRemoved}건 제거)`:``) + `\n` +
-    `- 표시: ${offset+1}~${offset+hits.length}\n`+
+    (end?`- 표시: 없음. ${offset}건을 모두 보여 드렸고 더 없습니다.\n`:`- 표시: ${offset+1}~${shownTo}\n`)+
     (r.spacingIgnored?'- 띄어쓰기가 다른 제목은 공식 검색에 없어, 현행 목록에서 띄어쓰기를 빼고 맞춘 결과입니다.\n':'')+
     (r.partialTitle?'- 입력한 이름과 같은 제목은 없고, 그 이름이 들어간 더 긴 제목입니다.\n':'')+'\n';
-  o+='| 분류 | 제목 | 개정일 | LAW_ID | HISTORY_ID |\n|------|------|--------|--------|------------|\n';
+  if(!end) o+='| 분류 | 제목 | 개정일 | LAW_ID | HISTORY_ID |\n|------|------|--------|--------|------------|\n';
   hits.forEach(h=>{ o+=`| ${h.code} | ${h.title} | ${h.revisedAt} | ${h.lawId} | ${h.historyId} |\n`; });
-  if(offset+limit<r.total) o+=`\n다음: offset=${offset+limit}`;
+  if(nextOffset!==null) o+=`\n다음: offset=${nextOffset}`;
+  if(limitReached) o+=`\n이 뒤에도 결과가 있지만 offset은 ${MAX_OFFSET}까지입니다. 검색어를 좁혀 주세요.`;
+  else if(cutOff) o+=`\n${r.total}행 중 ${metrics.rawRows}행까지만 받아 이 뒤는 확인하지 못했습니다. 검색어를 좁혀 주세요.`;
   o+='\n\n💡 조문·별표는 lookup_dongguk_rule로 조회하세요. get_rule_content는 HTML 본문 전용이며 별표가 빠질 수 있습니다.';
   return success(o,{
     query:{keyword,fullText,campus,limit,offset,...(r.spacingIgnored?{matchedBy:'title_ignoring_spaces',partialTitle:!!r.partialTitle}:{})},
     counts:{sourceTotal:r.total,...metrics,returned:hits.length},
     rules:hits,
-    nextOffset:offset+limit<r.total?offset+limit:null,
+    nextOffset,
+    ...(limitReached?{offsetLimitReached:true}:{}),
+    ...(cutOff?{unreadRows}:{}),
     source:{name:'동국대학교 통합규정관리시스템',url:BASE_URL,returnedAt:new Date().toISOString()},
   });
 }
@@ -2200,6 +2283,17 @@ const listedTools=()=>[
     }, required:['law_id']},
     outputSchema:TOOL_OUTPUT_SCHEMA,
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
+  { name:'find_rules_by_law', title:'법령에서 규정 거꾸로 찾기', description:'국가 법령(법률·시행령·시행규칙 등)이나 그 조문을 인용한 동국대 규정 조문을 찾습니다. 모든 부서의 규정이 대상입니다. 법령이 바뀌었을 때 다시 볼 규정을 찾는 용도로, amendment를 넣으면 그 개정으로 바뀐 조문을 인용한 규정만 골라 전후 문구, 조문별 시행일, 조문 이동·삭제 여부를 함께 보여 줍니다. 예: law_name="고등교육법", article="제11조의2" / law_name="사립학교법", amendment="latest". 규정에서 출발해 상위 법령을 볼 때는 get_rule_upper_laws를 쓰세요. 규정에 적힌 인용만 찾으며 별표 안의 인용은 읽지 않습니다. 결과는 다시 볼 후보이고 규정의 잘못이나 적용 여부를 판단하지 않습니다.',
+    inputSchema:{ type:'object', properties:{
+      law_name:{type:'string',minLength:1,maxLength:200,description:'법령 이름. 예: 고등교육법, 개인정보 보호법 시행령, 산업안전보건법. 널리 쓰는 약칭은 법령 서버가 연결돼 있을 때 알아듣습니다.'},
+      article:{oneOf:[{type:'number'},{type:'string'}],description:'법령 조문. 예: 제26조, 제11조의2. 생략하면 법령 전체'},
+      amendment:{type:'string',description:'latest(현행 개정) · pending(공포됐지만 시행 전인 개정) · YYYY-MM-DD(그날 이후 공포·시행된 개정) · 법령 일련번호(MST). 넣으면 바뀐 조문을 인용한 규정만 봅니다.'},
+      include_topics:{type:'boolean',default:true,description:'담당자가 확인한 주제 연결(규정에 인용이 적혀 있지 않은 관계) 포함 여부'},
+      limit:{type:'integer',minimum:1,maximum:50,default:20,description:'표시 건수'},
+      offset:{type:'integer',minimum:0,maximum:500,default:0,description:'이어서 볼 위치. 응답의 nextOffset 값을 넣습니다.'},
+    }, required:['law_name']},
+    outputSchema:TOOL_OUTPUT_SCHEMA,
+    annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
   { name:'find_approval_authority', title:'전결권자 찾기', description:'업무와 금액을 넣으면 위임전결규정 별표에서 맞는 줄을 찾아 누가 전결하는지 알려 줍니다. "3천만원 물품 구매는 누구 전결이야?", "팀원 해외출장은 누가 승인해?" 같은 질문에 먼저 사용하세요. 금액 구간이 나뉜 업무는 그 금액이 드는 줄만 고르고, 모든 부서 공통 금액 구간도 함께 보여 줍니다. 별표의 표시를 옮길 뿐 협조·합의 부서나 사안 적용은 판정하지 않습니다.',
     inputSchema:{ type:'object', properties:{
       task:{type:'string',description:'결재받을 업무. 규정에 쓰일 명사로 적습니다. 예: 물품 구매 계약, 해외출장, 예산 조정, 교내장학금 지급'},
@@ -2235,7 +2329,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
     if(typeof a.keywords==='string'&&a.keywords.length>KEYWORDS_MAX_CHARS) return serializeOutcome(name,failure('INVALID_ARGUMENT',`keywords는 ${KEYWORDS_MAX_CHARS}자 이내로 입력하세요. 핵심 명사 2~6개면 충분합니다.`));
     for(const [key,min,max] of [['limit',1,50],['offset',0,500],['top',1,10],['per_doc',1,100],['head',1,10000]]){if(a[key]!==undefined&&(!Number.isInteger(a[key])||a[key]<min||a[key]>max))return serializeOutcome(name,failure('INVALID_ARGUMENT',`${key}는 ${min}~${max} 범위 정수여야 합니다.`));}
     // "false" is a true value in JavaScript: read true/false and 1/0 as written, treat "" and null as omitted, refuse the rest.
-    for(const key of ['full_text','include_history','compare_with_current','include_law_text','include_text','include_candidates','include_appendices']){
+    for(const key of ['full_text','include_history','compare_with_current','include_law_text','include_text','include_candidates','include_appendices','include_topics']){
       if(a[key]===null){delete a[key];continue;}
       if(a[key]===undefined||typeof a[key]==='boolean') continue;
       const word=typeof a[key]==='string'||typeof a[key]==='number'?String(a[key]).trim().toLowerCase():null;
@@ -2374,6 +2468,7 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
       case 'check_rule_updates': r=await hCheckUpdates(a); break;
       case 'get_rule_references': r=await hReferences(a.law_id,{article:a.article,historyId:a.history_id,direction:a.direction,limit:a.limit,includeLawText:a.include_law_text}); break;
       case 'get_rule_upper_laws': r=await hUpperLaws(a.law_id,{article:a.article,historyId:a.history_id,includeText:a.include_text,includeCandidates:a.include_candidates,maxLaws:a.max_laws,lawOffset:a.law_offset}); break;
+      case 'find_rules_by_law': r=await hRulesByLaw(a); break;
       case 'find_approval_authority': r=await hApprovalAuthority(a); break;
       case 'check_citation_drift': r=await hCitationDrift(a); break;
       default: r=failure('UNKNOWN_TOOL', `알 수 없는 도구: ${name}`, {isError:true});
@@ -2476,7 +2571,10 @@ if (require.main === module) {
     }
     if(ARGV.includes('--build-index')){
       let last=0;
-      const result=await buildRuleIndex({onProgress:p=>{if(p.done-last>=50||p.done===p.total){last=p.done;console.error(`색인 ${p.done}/${p.total} (재사용 ${p.reused}, 실패 ${p.failed})`);}}});
+      let result;
+      // A local (stdio) law server would keep the process alive after the build.
+      try{result=await buildRuleIndex({onProgress:p=>{if(p.done-last>=50||p.done===p.total){last=p.done;console.error(`색인 ${p.done}/${p.total} (재사용 ${p.reused}, 실패 ${p.failed})`);}}});}
+      finally{await require('./legal-client.js').closeLegalClient();}
       console.log(JSON.stringify(result,null,2));
       if(!result.ok)process.exitCode=1;return;
     }
@@ -2491,4 +2589,4 @@ if (require.main === module) {
     console.error(`dongguk-rule-mcp v${VERSION} 시작됨 (${PROFILE}, stdio, Node ${process.version})`);
   })().catch(e=>{console.error('서버 시작 실패:',e.message);process.exitCode=1;});
 }
-module.exports={createServer,buildRuleIndex,buildSemanticRuleIndex,loadDonggukTopic};
+module.exports={createServer,publicCacheDir,buildRuleIndex,buildSemanticRuleIndex,loadDonggukTopic};

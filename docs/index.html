@@ -253,7 +253,7 @@
     <h2 class="sec" id="start">설치: 주소 하나만 넣으면 됩니다</h2>
     <p class="lead">내 PC에 아무것도 설치하지 않습니다. 쓰는 AI 앱에 아래 공용 서버 주소를 등록합니다. 로그인도 토큰도 없습니다.</p>
     <pre class="addr"><code>https://dgu.kr-univ-rules.com/mcp/rules</code></pre>
-    <p class="lead">공용 서버에서는 규정 도구 18개가 모두 켜져 있습니다. 접속한 IP마다 1분 60회, 하루 1,000회까지 받습니다.</p>
+    <p class="lead">공용 서버에서는 규정 도구 19개가 모두 켜져 있습니다. 접속한 IP마다 1분 60회, 하루 1,000회까지 받습니다.</p>
     <div class="grid2">
       <section class="panel">
         <h3>Claude Desktop</h3>
@@ -296,7 +296,7 @@ url = "https://dgu.kr-univ-rules.com/mcp/rules"</code></pre>
         <h3>연결 확인</h3>
         <p>앱을 다시 시작한 뒤 이렇게 물어봅니다.</p>
         <p class="ask">동국 규정 MCP가 연결됐는지 확인하고, 여비규정에서 국내 출장 숙박비 기준을 찾아줘.</p>
-        <p>버전과 도구 수(15), 그리고 규정명·조문·원문 링크가 붙은 답이 오면 연결된 것입니다.</p>
+        <p>버전과 도구 수(19), 그리고 규정명·조문·원문 링크가 붙은 답이 오면 연결된 것입니다.</p>
       </section>
     </div>
     <p class="lead"><strong>재무 도구가 필요한 구성원.</strong> 재무 업무용 도구 4개가 더해진 주소(<span class="mono">https://dgu.kr-univ-rules.com/mcp</span>)는 구성원 토큰이 있어야 열립니다. 토큰은 운영자(동국대 재무팀 담당자)에게 개별 요청하세요. 받은 토큰은 앱 설정의 인증 헤더(<span class="mono">Authorization: Bearer &lt;발급받은 토큰&gt;</span>)에만 넣고 문서·채팅·저장소에는 적지 않습니다.</p>
@@ -326,7 +326,7 @@ dongguk-rule-mcp --print-config claude</code></pre>
     <p class="lead">읽기만 합니다. 신고·지급·결재·발송은 하지 않습니다. 개인번호, 계좌, 인증정보는 질문에 넣지 마세요.</p>
 
     <h2 class="sec" id="tools">도구가 하는 일</h2>
-    <p class="lead">도구는 AI 앱이 알아서 고릅니다. 15개 모두 읽기 전용이고 공용 서버에서 모두 켜져 있습니다.</p>
+    <p class="lead">도구는 AI 앱이 알아서 고릅니다. 19개 모두 읽기 전용이고 공용 서버에서 모두 켜져 있습니다.</p>
     <table>
       <thead><tr><th>도구</th><th>하는 일</th><th>이렇게 물으면 씁니다</th></tr></thead>
       <tbody>
@@ -343,11 +343,15 @@ dongguk-rule-mcp --print-config claude</code></pre>
         <tr><td><code>check_rule_updates</code></td><td>여러 규정이 기준일 이후 개정됐는지 한 번에 점검합니다</td><td>여비규정과 위임전결규정이 지난달 이후 개정됐어?</td></tr>
         <tr><td><code>get_rule_references</code></td><td>규정이 인용한 다른 교내 규정·국가 법령과, 이 규정을 인용한 규정을 찾습니다. 인용한 법령 조문의 원문도 가져올 수 있습니다</td><td>여비규정이 인용하는 법령과 그 조문을 보여줘</td></tr>
         <tr><td><code>get_rule_upper_laws</code></td><td>규정이 근거로 든 법령이 지금도 그대로인지(현행·삭제·개정) 점검합니다</td><td>이 규정이 근거로 든 법령이 바뀌었는지 봐줘</td></tr>
+        <tr><td><code>find_rules_by_law</code></td><td>국가 법령을 인용한 규정 조문을 거꾸로 찾고, 법령 개정으로 다시 볼 규정을 추립니다</td><td>고등교육법이 개정됐는데 다시 봐야 할 학교 규정이 뭐야?</td></tr>
         <tr><td><code>compare_university_rules</code></td><td>같은 주제의 조문을 다른 대학(한 번에 최대 5곳) 규정과 나란히 보여 줍니다</td><td>겸직 허가 기준을 고려대·연세대와 나란히 보여줘</td></tr>
+        <tr><td><code>compare_university_topic</code></td><td>한 주제를 등록된 타대학 전체와 동국대에서 한 번에 비교합니다</td><td>타대학은 국내여비를 얼마씩 줘?</td></tr>
+        <tr><td><code>find_approval_authority</code></td><td>업무와 금액에 맞는 줄을 위임전결규정 별표에서 찾아 전결권자를 보여 줍니다</td><td>3천만원 물품 구매는 누구 전결이야?</td></tr>
+        <tr><td><code>check_citation_drift</code></td><td>다른 규정의 조문을 옛 번호로 인용하는 등 지금 조문과 어긋난 인용을 찾습니다</td><td>취업규칙 조문을 옛 번호로 인용한 규정이 있어?</td></tr>
         <tr><td><code>get_service_info</code></td><td>연결 상태, 버전, 켜진 기능을 알려 줍니다</td><td>동국 규정 MCP 연결됐는지 확인해줘</td></tr>
       </tbody>
     </table>
-    <p class="lead">비교·점검 도구는 다시 볼 곳을 알려 줄 뿐이고, 같은 내용인지·적용되는지는 판정하지 않습니다. 구성원 토큰으로 여는 재무용 주소에서는 <code>search_finance_handbook</code>, <code>review_finance_case</code>가 더해져 기본 17개입니다. 재무 컨텍스트 2개는 운영자가 별도로 켠 경우에만 제공됩니다. 개발자용 입력 인수와 응답 필드는 <a href="https://github.com/buenosiempre-cmd/dongguk-rule-mcp/blob/main/docs/REFERENCE.md">docs/REFERENCE.md</a>에 있습니다.</p>
+    <p class="lead">비교·점검 도구는 다시 볼 곳을 알려 줄 뿐이고, 같은 내용인지·적용되는지는 판정하지 않습니다. 구성원 토큰으로 여는 재무용 주소에서는 <code>search_finance_handbook</code>, <code>review_finance_case</code>가 더해져 기본 21개입니다. 재무 컨텍스트 2개는 운영자가 별도로 켠 경우에만 제공됩니다. 개발자용 입력 인수와 응답 필드는 <a href="https://github.com/buenosiempre-cmd/dongguk-rule-mcp/blob/main/docs/REFERENCE.md">docs/REFERENCE.md</a>에 있습니다.</p>
 
     <h2 class="sec" id="faq">자주 묻는 질문</h2>
     <details open>

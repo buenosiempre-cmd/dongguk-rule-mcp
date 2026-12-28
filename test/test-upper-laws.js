@@ -596,7 +596,7 @@ async function main() {
     assert.equal(info.data.integrations.lawLink.upperLawTool, 'get_rule_upper_laws');
     assert.equal(info.data.integrations.lawLink.upperLawComparison.response, 'comparison');
     assert.equal(info.data.integrations.lawLink.upperLawComparison.maxPairs, 24);
-    assert.equal(info.data.toolCount, 18);
+    assert.equal(info.data.toolCount, 19);
   });
 
   await client.close();
