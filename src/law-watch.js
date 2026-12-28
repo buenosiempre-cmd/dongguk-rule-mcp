@@ -40,16 +40,24 @@ function parseBulk(text, queries = []) {
   return { laws, notFound, byQuery, unanswered: queries.filter(query => !byQuery.has(query) && !notFound.some(name => normalizeName(name) === normalizeName(query))) };
 }
 
+// "제11조의2(평가)", "제12조 삭제": the text is that article's own, not a sentence that mentions it.
+const opensWith = (side, article) => new RegExp(`^${article.replace(/\d+|의/g, part => `\\s*${part}\\s*`)}(?![\\d의제])`).test(side);
 // Before/after text by article. The provider prints 40 articles and only names the rest.
 function parseComparison(text) {
   if (!/^신구법 대조/m.test(text)) throw unread('LEGAL_FORMAT_CHANGED');
   if (/^\[(?:UNCONFIRMED|UPSTREAM_NO_DATA)\]/m.test(text)) throw unread('LEGAL_COMPARISON_UNCONFIRMED');
+  // Older korean-law-mcp versions label a row by the first article its text mentions, or by a
+  // row number ("조문 2"). Such a row cannot be tied to an article. Current versions print only
+  // "조문 1", for rows before the first article, such as a chapter title.
+  if (/^---\r?\n조문 (?!1\r?\n)\d+\r?\n---/m.test(text)) throw unread('LEGAL_COMPARISON_UNLABELED');
   const head = label => new RegExp(`^${label}:\\s*(.+)$`, 'm').exec(text)?.[1].trim() || null;
   const articles = [];
   for (const m of text.matchAll(/^---\r?\n(제\d+조(?:의\d+)?)\r?\n---\r?\n([\s\S]*?)(?=^---\r?\n제\d+조(?:의\d+)?\r?\n---|^\.\.\. 외 |^전체 \d+개 조문 중|(?![\s\S]))/gm)) {
     const body = /\[개정 전\]\r?\n([\s\S]*?)\r?\n\s*\[개정 후\]\r?\n([\s\S]*)$/.exec(m[2]);
     if (!body) throw unread('LEGAL_FORMAT_CHANGED');
-    articles.push({ article: m[1], before: body[1].trim(), after: body[2].trim() });
+    const before = body[1].trim(), after = body[2].trim();
+    if (![before, after].some(side => opensWith(side, m[1]))) throw unread('LEGAL_COMPARISON_UNLABELED');
+    articles.push({ article: m[1], before, after });
   }
   const more = /^\.\.\. 외 (\d+)개 조문[^:\r\n]*:([^\r\n]*)/m.exec(text);
   const omitted = more ? [...more[2].matchAll(/제\d+조(?:의\d+)?/g)].map(x => x[0]) : [];
@@ -130,15 +138,17 @@ async function currentVersions(names, tools, { size = BULK_SIZE } = {}) {
 }
 const history = async (name, tools) => parseHistory(await tools('search_historical_law', { lawName: name }));
 
+// Only an answer that can be read is kept in the cache: a server that is upgraded is asked again.
+const readable = { validate: text => { try { parseComparison(text); return true; } catch { return false; } } };
 // One amendment with its comparison and effective dates. `articles` limits the extra
 // reads for articles past the 40 the provider prints.
 async function loadAmendment(tools, { mst, lawId, lawName, wanted = () => true, needInfo = () => true }) {
-  const comparison = parseComparison(await tools('compare_old_new', { mst }));
+  const comparison = parseComparison(await tools('compare_old_new', { mst }, readable));
   const otherName = comparison.available && lawName && normalizeName(comparison.lawName) !== normalizeName(lawName);
   const unreadArticles = [];
   for (const article of comparison.omitted.filter(wanted)) {
     try {
-      const one = parseComparison(await tools('compare_old_new', { mst, jo: article })).articles.find(x => x.article === article);
+      const one = parseComparison(await tools('compare_old_new', { mst, jo: article }, readable)).articles.find(x => x.article === article);
       if (one) comparison.articles.push(one); else unreadArticles.push(article);
     } catch { unreadArticles.push(article); }
   }
