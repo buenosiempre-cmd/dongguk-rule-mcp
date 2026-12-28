@@ -298,7 +298,9 @@ function readReferences(text, resolver, { includeUnnumberedLaws = false, inherit
     let short = null;
     for (const item of new Set(abbreviations.map(x => x.short))) {
       const index = between.search(new RegExp(`(?<![가-힣A-Za-z0-9])${item.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*제\\s*\\d+\\s*조(?![\\s\\S]*(?<![가-힣A-Za-z0-9])${item.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*제)`));
-      if (index >= 0 && !overlaps(from + index, from + index + item.length) && (!short || index > short.index)) short = { item, index };
+      if (index < 0 || overlaps(from + index, from + index + item.length) || (short && index < short.index)) continue;
+      // "규정 제3조" of a school rule does not stand between a law and "동법".
+      if (/(?:법|법률|영|시행령|시행규칙)$/.test(item) || definitionAt(item, from + index)?.law) short = { item, index };
     }
     if (short && (!nearer?.name || short.index > named.index)) {
       const defined = definitionAt(short.item, from + short.index);

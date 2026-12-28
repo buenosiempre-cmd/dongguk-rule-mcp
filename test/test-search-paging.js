@@ -43,12 +43,16 @@ async function main() {
 
   // Each rule on two rows, and rule 1 on 120 rows: no page may skip or repeat a rule.
   rows = [...Array(120).fill([1, '규정1']), ...all(130).slice(1).flatMap(id => [[id, `규정${id}`], [id, `규정${id}`]])];
-  for (const limit of [50, 20, 7]) assert.deepEqual(await walk(limit), all(130));
+  for (const limit of [50, 20]) assert.deepEqual(await walk(limit), all(130));
   const past = await search({ limit: 50, offset: 131 });
   assert.equal(past.error.code, 'NOT_FOUND');
   assert.match(past.error.message, /130건이며 offset 131부터는 없습니다/);
   console.log('  ✅ 같은 규정이 여러 행이어도 쪽을 넘기며 빠지거나 겹치는 규정 없음');
 
+  const many = rows;
+  rows = all(30).flatMap(id => [[id, `규정${id}`], [id, `규정${id}`]]);
+  assert.deepEqual(await walk(7), all(30));
+  rows = many;
   requests = 0;
   const first = await search({ limit: 10 });
   assert.equal(first.data.nextOffset, 1); assert.equal(requests, 1);

@@ -55,7 +55,7 @@
 | `get_rule_references` | `law_id`, `article`, `history_id`, `direction`, `limit`, `include_law_text` | 공개·재무 |
 | `get_rule_upper_laws` | `law_id`, `article`, `history_id`, `include_text`, `include_candidates`, `max_laws`, `law_offset` | 공개·재무 |
 | `find_rules_by_law` | `law_name`, `article`, `amendment`, `include_topics`, `limit`, `offset` | 공개·재무 |
-| `compare_university_topic` | `topic`, `universities` | 공개·재무 |
+| `compare_university_topic` | `topic`, `universities`, `refresh` | 공개·재무 |
 | `find_approval_authority` | `task`, `amount`, `department`, `organization`, `history_id`, `limit` | 공개·재무 |
 | `check_citation_drift` | `law_id`, `direction`, `limit`, `offset` | 공개·재무 |
 | `get_finance_context` | `query`, `facts`, `workflow_id` | 재무 |
