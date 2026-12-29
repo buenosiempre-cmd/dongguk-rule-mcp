@@ -138,6 +138,7 @@ const os = require('os');
 const { clampNumber, normalizeText, namesMissingTitle, isQuotedName, nearTitles, compactTitle, unheadedSubArticles, titlesIgnoringSpaces, namedLikeTitle, searchVariants, rankRuleHits, selectRuleCandidate, extractRelevantBlocks, ruleNameFromQuery, titleInQuery, withoutRuleName, queryContentTokens, parseKeywords, appendixSelectors, articleSelectors, requestedRuleScope, ruleFamily } = require('./lookup.js');
 const { sentenceTitleFallback } = require('./title-fallback.js');
 const { sourceLines } = require('./source-line.js');
+const { nextCalls, formatNextCalls, ROUTING_GUIDE } = require('./next-calls.js');
 const { delegationNotices, annotateDelegationExcerpt, delegationSummary, formatDelegationNotices } = require('./delegation-notices.js');
 const {
   parseSearch,
@@ -712,6 +713,7 @@ async function hSearch(kw, {fullText=false,limit=10,offset=0,campus='all'}={}) {
       details:{keyword,fullText,campus,sourceTotal:r.total,offset,limit},
     });
   }
+  if(!fullText) wordInTitleFirst(hits,keyword);
   let o=`## 규정 검색: '${keyword}' (${fullText?'제목+내용':'제목'})\n` +
     `- ${r.spacingIgnored?'현행 목록 대조':'원문 집계'}: ${r.total}건\n` +
     `- 현재 조회: ${metrics.rawRows}행 → 고유 ${metrics.uniqueRows}건` +
@@ -722,7 +724,7 @@ async function hSearch(kw, {fullText=false,limit=10,offset=0,campus='all'}={}) {
   o+='| 분류 | 제목 | 개정일 | LAW_ID | HISTORY_ID |\n|------|------|--------|--------|------------|\n';
   hits.forEach(h=>{ o+=`| ${h.code} | ${h.title} | ${h.revisedAt} | ${h.lawId} | ${h.historyId} |\n`; });
   if(offset+limit<r.total) o+=`\n다음: offset=${offset+limit}`;
-  o+='\n\n💡 조문·별표는 lookup_dongguk_rule로 조회하세요. get_rule_content는 HTML 본문 전용이며 별표가 빠질 수 있습니다.';
+  o+='\n\n💡 조문·별표는 lookup_dongguk_rule로 조회하세요. 번호를 알면 get_rule_content에 article="제9조"나 "별표 1"을 넣으세요.';
   return success(o,{
     query:{keyword,fullText,campus,limit,offset,...(r.spacingIgnored?{matchedBy:'title_ignoring_spaces',partialTitle:!!r.partialTitle}:{})},
     counts:{sourceTotal:r.total,...metrics,returned:hits.length},
@@ -730,6 +732,14 @@ async function hSearch(kw, {fullText=false,limit=10,offset=0,campus='all'}={}) {
     nextOffset:offset+limit<r.total?offset+limit:null,
     source:{name:'동국대학교 통합규정관리시스템',url:BASE_URL,returnedAt:new Date().toISOString()},
   });
+}
+
+// "회계"를 찾으면 「…내규(인문·사회계열)」도 나온다. 낱말로 든 제목을 같은 쪽 안에서 앞에 둔다.
+function wordInTitleFirst(hits,keyword) {
+  const word=keyword.replace(/\s+/g,'').replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const asWord=new RegExp(`(?:^|[^가-힣])${word}|${word}(?:[^가-힣]|$|에|의|및|관리|운영|업무|규정|규칙|세칙|내규|지침|요령|기준|위원회)`);
+  const rank=hit=>asWord.test(String(hit.title).replace(/\s+/g,''))||asWord.test(hit.title)?0:1;
+  hits.sort((a,b)=>rank(a)-rank(b));
 }
 
 function ambiguousArticleMessage(sections) {
@@ -863,10 +873,12 @@ async function hHistory(rawLawId){
   if(!lawId) return failure('INVALID_ARGUMENT', 'law_id는 양의 정수여야 합니다. search_rule 결과의 LAW_ID를 사용하세요.');
   const e=await getHistory(lawId);
   if(!e.length) return failure('NOT_FOUND', `LAW_ID ${lawId}의 연혁이 없습니다. law_id를 확인하세요.`, {details:{lawId}});
-  let o=`## LAW_ID ${lawId} 연혁 (${e.length}건)\n\n| HISTORY_ID | 개정일 |\n|------------|--------|\n`;
+  let title=null;
+  try{title=(await loadCatalog()).find(rule=>rule.lawId===lawId)?.title||null;}catch{}
+  let o=`## ${title?`${title} 연혁`:`LAW_ID ${lawId} 연혁`} (${e.length}건)${title?`\n- LAW_ID ${lawId}`:''}\n\n| HISTORY_ID | 개정일 |\n|------------|--------|\n`;
   e.forEach(x=>{o+=`| ${x.historyId} | ${x.revisedAt} |\n`;});
   return success(o,{
-    lawId,history:e,
+    lawId,...(title?{title}:{}),history:e,
     source:{url:`${FULLVIEW_URL}?SEQ=${lawId}`,returnedAt:new Date().toISOString()},
   });
 }
@@ -1653,9 +1665,10 @@ async function hLookup(rawKeyword, {
 
 async function hCompareVersions(rawLawId, rawFromHistoryId, rawToHistoryId, {article,maxChanges=20,includeAppendices=true}={}) {
   const lawId=toId(rawLawId);
-  const fromHistoryId=toId(rawFromHistoryId);
+  const fromGiven=rawFromHistoryId!==undefined&&rawFromHistoryId!==null&&rawFromHistoryId!=='';
+  let fromHistoryId=toId(rawFromHistoryId);
   if(!lawId) return failure('INVALID_ARGUMENT', 'law_id는 양의 정수여야 합니다.');
-  if(!fromHistoryId) return failure('INVALID_ARGUMENT', 'from_history_id는 비교 시작 개정본의 양의 정수 HISTORY_ID여야 합니다.');
+  if(fromGiven&&!fromHistoryId) return failure('INVALID_ARGUMENT', 'from_history_id는 비교 시작 개정본의 양의 정수 HISTORY_ID여야 합니다.');
   const hasArticle=article!==undefined && article!==null && article!=='';
   if(hasArticle && !normalizeArticleSelector(article)) {
     return failure('INVALID_ARGUMENT', 'article은 48, "제48조", "제10조의2", "부칙 제2조", "부칙(2024.8.27.) 제1조" 형식이어야 합니다.');
@@ -1663,6 +1676,11 @@ async function hCompareVersions(rawLawId, rawFromHistoryId, rawToHistoryId, {art
   const history=await cached('history',String(lawId),TTL.history,()=>getHistory(lawId));
   const toHistoryId=rawToHistoryId?toId(rawToHistoryId):history[0]?.historyId;
   if(!toHistoryId) return failure('INVALID_ARGUMENT', 'to_history_id는 양의 정수여야 하며, 생략 시 최신 연혁을 조회할 수 있어야 합니다.');
+  if(!fromGiven){
+    const at=history.findIndex(x=>x.historyId===toHistoryId);
+    if(at>=0&&!history[at+1]) return failure('NOT_FOUND','비교할 직전 개정본이 없습니다. 연혁에서 가장 이른 판입니다.',{details:{lawId,toHistoryId}});
+    fromHistoryId=at>=0?history[at+1].historyId:null;
+  }
   const fromEntry=history.find(x=>x.historyId===fromHistoryId);
   const toEntry=history.find(x=>x.historyId===toHistoryId);
   if(!fromEntry || !toEntry) return failure('HISTORY_NOT_FOUND', '비교할 HISTORY_ID가 해당 규정의 연혁에 없습니다.', {
@@ -1723,7 +1741,7 @@ async function hApprovalAuthority({task,amount,department,organization,history_i
     ...(futureNotice?{futureEditionNotice:futureNotice}:{}),
     query:{task:work,amount:won,department:validStr(department)||null,organization:chosen,words:result.words},
     rule:{lawId:rule.lawId,historyId:rid,title:rule.title,revisedAt:resolved.revisedAt||''},
-    matches:result.matches,common:result.common,uncovered:result.uncovered,omittedCount:result.omitted,departmentMatched:result.departmentMatched,sections:result.sections,
+    matches:result.matches,common:result.common,commonMatched:result.commonMatched,unmatchedWords:result.unmatchedWords,uncovered:result.uncovered,omittedCount:result.omitted,departmentMatched:result.departmentMatched,sections:result.sections,
     coverage:{rows:result.totalRows,decisionTables:result.decisionTables,unreadTables:result.unreadTables},otherRules,
     applicability:'requires_review',
     evidenceStatus:result.matches.length&&!result.omitted&&!result.unreadTables&&!result.matches.some(row=>row.needsReview)?'retrieved':'partial',
@@ -1785,12 +1803,27 @@ async function hVerifyCitations(rawText,{campus='all'}={}) {
   });
 }
 
-function summarizeAppendixChanges(before,after,maxChanges){
+function summarizeAppendixChanges(before,after,maxChanges,only=null){
   const unavailable={text:'두 개정본의 HWP 원문을 모두 읽지 못해 별표가 바뀌었는지 확인하지 못했습니다. 바뀌지 않았다는 뜻이 아닙니다.',data:{status:'unavailable',changes:[]}};
   if(!before?.structure||!after?.structure) return unavailable;
   const {compareOriginalEvidence}=require('./hwp-evidence.js'),{combineAppendices}=require('./comparison-evidence.js');
   let structure,compared;
   try{structure=compareOriginalEvidence(before,after,{maxChanges:50});compared=combineAppendices(before,after,structure,50);}catch{return unavailable;}
+  if(only){
+    // 별지 제1호 서식이 <서식1>로 표기만 바뀐 것을 삭제로 읽지 않는다.
+    const plain=value=>String(value).replace(/별지|서식|제|호|\s/g,'');
+    const same=change=>change.appendix===only||(/서식|별지/.test(only)&&/서식|별지/.test(change.appendix)&&plain(change.appendix)===plain(only));
+    let changes=compared.changes.filter(same);
+    const gone=changes.find(change=>change.type==='removed'),came=changes.find(change=>change.type==='added');
+    if(gone&&came){
+      const {extractAppendices}=require('./appendices.js');
+      const body=(doc,key)=>{const text=extractAppendices(doc.markdown).find(item=>item.key===key)?.text||'';return text.split('\n').slice(1).join('\n').replace(/\s/g,'');};
+      changes=[{...came,appendix:only,type:body(before,gone.appendix)===body(after,came.appendix)?'notation':'changed',reason:'heading_changed'}];
+    }
+    const counts={added:0,removed:0,changed:0};
+    for(const change of changes) if(change.type in counts) counts[change.type]++;
+    compared={...compared,changes,counts};
+  }
   const short=value=>String(value||'').replace(/\s+/g,' ').trim();
   const kind={added:'추가',removed:'삭제',changed:'변경',notation:'제목·띄어쓰기 표기만 다름'};
   const {extractAppendices}=require('./appendices.js');
@@ -1798,7 +1831,7 @@ function summarizeAppendixChanges(before,after,maxChanges){
   const bare=value=>value.replace(/[<>〈〉[\]\s]/g,'');
   // Text outside the tables: whole lines found in only one edition.
   const proseChange=change=>{
-    if(change.type!=='changed') return {};
+    if(change.type!=='changed'||change.reason==='heading_changed') return {};
     const [a,b]=[left,right].map(list=>list.find(item=>item.key===change.appendix)?.text||'');
     if(!change.reason&&bare(a)===bare(b)) return {type:'notation'};
     const prose=text=>text.split('\n').filter(line=>line.trim()&&!line.startsWith('|'));
@@ -1808,30 +1841,60 @@ function summarizeAppendixChanges(before,after,maxChanges){
   };
   const cells=(structure.tables?.changes||[]).filter(change=>change.appendix&&change.cellChanges);
   const clip=value=>value.length>80?`${value.slice(0,80)}…`:value||'(빈칸)';
-  const changes=compared.changes.slice(0,maxChanges).map(change=>({appendix:change.appendix,type:change.type,...proseChange(change),
+  const changes=compared.changes.slice(0,maxChanges).map(change=>({appendix:change.appendix,type:change.type,...(change.reason==='heading_changed'&&change.type==='changed'?{headingChanged:true}:{}),...proseChange(change),
     cells:cells.filter(table=>table.appendix===change.appendix).flatMap(table=>table.cellChanges)
       .filter(cell=>cell.textChanged||cell.type!=='changed').map(cell=>({row:cell.after?.row??cell.before.row,column:cell.after?.col??cell.before.col,before:short(cell.before?.text),after:short(cell.after?.text)}))
       .filter(cell=>cell.before!==cell.after)}));
   // A table whose rows were added or removed shifts every later cell; listing those is noise.
   const lines=changes.map(change=>{
     const listed=change.cells.length<=12?change.cells:[];
-    return `- ${change.appendix}: ${kind[change.type]||change.type}`+listed.map(cell=>`\n  - ${cell.row}행 ${cell.column}열: ${clip(cell.before)} → ${clip(cell.after)}`).join('')+
+    return `- ${change.appendix}: ${change.headingChanged?'제목 표기와 내용이 바뀜. 자세한 비교는 compare_rule_versions':kind[change.type]||change.type}`+listed.map(cell=>`\n  - ${cell.row}행 ${cell.column}열: ${clip(cell.before)} → ${clip(cell.after)}`).join('')+
       (change.cells.length>12?` (셀 ${change.cells.length}곳 이상. 자세한 내용은 compare_rule_versions)`:'')+
       (change.removedLines||[]).map(line=>`\n  - 이전 글: ${clip(line)}`).join('')+(change.addedLines||[]).map(line=>`\n  - 이후 글: ${clip(line)}`).join('')+(change.linesTruncated?'\n  - 그 밖의 글 변경은 compare_rule_versions에서 확인하세요.':'');
   });
   const partial=compared.status==='partial';
-  const text=(lines.length?lines.join('\n'):compared.status==='not_identified'?'두 원문에서 별표·서식 제목을 확인하지 못했습니다. 별도 첨부일 수 있습니다.':'확인한 별표·서식의 글자와 표에는 바뀐 곳이 없습니다.')+
+  const text=(lines.length?lines.join('\n'):compared.status==='not_identified'?'두 원문에서 별표·서식 제목을 확인하지 못했습니다. 별도 첨부일 수 있습니다.':only&&partial?`${only}에서 바뀐 곳을 찾지 못했지만, 원문 일부를 견주지 못했습니다. compare_rule_versions로 확인하세요.`:only?`${only}의 글자와 표에는 바뀐 곳이 없습니다.`:'확인한 별표·서식의 글자와 표에는 바뀐 곳이 없습니다.')+
     (compared.changes.length>maxChanges?`\n- 그 밖에 ${compared.changes.length-maxChanges}건 생략`:'')+
     (partial?'\n\n> 원문 일부를 확인하지 못해 빠진 변경이 있을 수 있습니다. 표시되지 않은 별표가 같다는 뜻은 아닙니다.':'');
   return {text,data:{status:compared.status,counts:compared.counts,changes:changes.map(change=>({...change,cells:change.cells.slice(0,12),cellsTruncated:change.cells.length>12}))}};
+}
+
+// 기준일에 쓰이던 별표와, 현행 별표와의 차이. 별표는 HTML 본문에 없어 HWP 원문에서 읽는다.
+async function applicableAppendix({lawId,res,selector,compare,ruleTitle}) {
+  const picked=res.entry,latest=res.latest;
+  const past=await hAppendixContent(lawId,{historyId:picked.historyId,revisedAt:picked.revisedAt,note:''},selector,{});
+  if(!past.ok) return past;
+  let title=ruleTitle||null;
+  if(!title){try{title=(await loadCatalog()).find(rule=>rule.lawId===lawId)?.title||null;}catch{}}
+  const key=past.data.filters.article;
+  let out=`# 기준일 별표: ${title||`LAW_ID ${lawId}`} ${key} — 기준일 ${res.targetIso}\n\n`+
+    `- 개정일 기준 후보: HISTORY_ID ${picked.historyId} (개정 ${picked.revisedAt})\n`+
+    `- 적용 구간(개정일 기준): ${picked.revisedAt} ~ ${res.next?`${res.next.revisedAt} 개정 전`:'현행'}\n`+
+    `- 현행 여부: ${res.isLatest?'기준일 적용본이 곧 현행':`이후 ${res.laterCount}회 개정됨 (현행 HISTORY_ID ${latest.historyId}, ${latest.revisedAt})`}\n`+
+    `\n${TIMELINE_CAVEAT}\n\n${past.text}`;
+  let changes=null;
+  if(compare&&!res.isLatest){
+    const [before,after]=await Promise.all([picked,latest].map(entry=>loadOriginal(lawId,entry.historyId).catch(()=>null)));
+    changes=summarizeAppendixChanges(before,after,30,key);
+    out+=`\n\n## 현행과 다른 점 (${picked.historyId} → ${latest.historyId})\n\n${changes.text}`;
+  }
+  return success(out,{
+    lawId,title,targetDate:res.targetIso,applied:{historyId:picked.historyId,revisedAt:picked.revisedAt},
+    latest:{historyId:latest.historyId,revisedAt:latest.revisedAt},isLatest:res.isLatest,laterCount:res.laterCount,
+    basis:'개정일',applicability:'requires_enforcement_review',caveat:TIMELINE_CAVEAT,filters:{article:key},
+    appendices:past.data.appendices,contentMarkdown:past.data.contentMarkdown,truncated:past.data.truncated,
+    ...(changes?{appendixComparison:changes.data}:{}),
+    source:past.data.source,
+  });
 }
 
 async function hApplicableRule({law_id,rule_keyword,date,article,compare_with_current=true,max_changes=10}={}) {
   const target=parseDateLoose(date);
   if(!target) return failure('INVALID_ARGUMENT', 'date는 기준일이며 YYYY-MM-DD, YYYY.MM.DD, YYYYMMDD 형식이어야 합니다. 예: 2024-03-15');
   const hasArticle=article!==undefined && article!==null && article!=='';
-  if(hasArticle && !normalizeArticleSelector(article)){
-    return failure('INVALID_ARGUMENT', 'article은 48, "제48조", "제10조의2", "부칙 제2조", "부칙(2024.8.27.) 제1조" 형식이어야 합니다.');
+  const appendix=hasArticle&&!normalizeArticleSelector(article)&&require('./appendices.js').appendixHeading(String(article))?String(article).trim():null;
+  if(hasArticle && !appendix && !normalizeArticleSelector(article)){
+    return failure('INVALID_ARGUMENT', 'article은 48, "제48조", "제10조의2", "부칙 제2조", "부칙(2024.8.27.) 제1조", "별표 1" 형식이어야 합니다.');
   }
   max_changes=clampNumber(max_changes,10,1,30);
 
@@ -1873,6 +1936,7 @@ async function hApplicableRule({law_id,rule_keyword,date,article,compare_with_cu
 
   if(res.error) return failure(res.error,'같은 날짜의 복수 개정본 등으로 기준일 후보를 확정할 수 없습니다.',{details:res});
   const picked=res.entry;
+  if(appendix) return applicableAppendix({lawId,res,selector:appendix,compare:compare_with_current,ruleTitle:matched?.title});
   const c=await cached(CONTENT_CACHE,`${lawId}_${picked.historyId}`,TTL.content,()=>getContent(lawId,picked.historyId));
   if(!c.markdown) return failure('CONTENT_UNAVAILABLE', `적용 개정본 본문을 가져올 수 없습니다 (LAW_ID ${lawId} / HISTORY_ID ${picked.historyId}).`);
   const title=c.title||matched?.title||`LAW_ID ${lawId}`;
@@ -2050,7 +2114,7 @@ function invalidParamsOnShapeError(server,methods){
 
 function createServer({profile=PROFILE,iconBaseUrl}={}) {
 profile=normalizeProfile(profile);
-const server = new Server({ name:'dongguk-rule-mcp', version:VERSION, ...(iconBaseUrl?{icons:require('./connector-icons').serverIcons(iconBaseUrl)}:{}) }, { capabilities:{tools:{}}, instructions:DISCLAIMER });
+const server = new Server({ name:'dongguk-rule-mcp', version:VERSION, ...(iconBaseUrl?{icons:require('./connector-icons').serverIcons(iconBaseUrl)}:{}) }, { capabilities:{tools:{}}, instructions:`${ROUTING_GUIDE}\n\n${DISCLAIMER}` });
 
 const availableTool=name=>(profile==='finance'||!FINANCE_TOOLS.has(name))&&(!FINANCE_CONTEXT_TOOLS.has(name)||financeContextEnabled());
 const listedTools=()=>[
@@ -2116,15 +2180,15 @@ const listedTools=()=>[
     }, required:['law_id']},
     outputSchema:TOOL_OUTPUT_SCHEMA,
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
-  { name:'compare_rule_versions', title:'규정 개정본 비교', description:'원본 HWP의 조문·별표와 표의 셀·병합 구조, 그림 파일 변경을 비교합니다. 원문 실패 시 HTML 대체 여부와 구체적인 추출 진단을 표시합니다. to_history_id 생략 시 최신 개정본입니다.',
+  { name:'compare_rule_versions', title:'규정 개정본 비교', description:'원본 HWP의 조문·별표와 표의 셀·병합 구조, 그림 파일 변경을 비교합니다. 원문 실패 시 HTML 대체 여부와 구체적인 추출 진단을 표시합니다. law_id만 넣으면 직전 개정본과 최신 개정본을 비교합니다.',
     inputSchema:{ type:'object', properties:{
       law_id:{type:'integer',minimum:1,description:'LAW_ID'},
-      from_history_id:{type:'integer',minimum:1,description:'비교 시작 HISTORY_ID'},
+      from_history_id:{type:'integer',minimum:1,description:'비교 시작 HISTORY_ID. 생략하면 직전 개정본'},
       include_appendices:{type:'boolean',description:'HWP 별표·서식의 텍스트·표 구조·그림도 비교(기본 true)',default:true},
       to_history_id:{type:'integer',minimum:1,description:'비교 종료 HISTORY_ID. 생략하면 최신'},
       article:{oneOf:[{type:'number'},{type:'string'}],description:'선택 조문. 예: 제10조의2, 부칙 제2조'},
       max_changes:{type:'number',description:'본문에 표시할 최대 변경 조문 수. 기본 20, 최대 50',default:20},
-    }, required:['law_id','from_history_id']},
+    }, required:['law_id']},
     outputSchema:TOOL_OUTPUT_SCHEMA,
     annotations:{readOnlyHint:true,idempotentHint:true,openWorldHint:true}},
   { name:'verify_rule_citations', title:'규정 인용 검증', description:'기안문·품의서의 결재 전 인용 점검에 사용합니다. 문장의 규정명·조문·제목·항을 대조하고 날짜 부칙은 개정일로 구분합니다. 별표는 HWP 원문에 있는지, 국가 법령 조문은 법령 서버가 연결돼 있으면 현행 법령에 있는지 확인합니다. 날짜가 불명확하거나 서식·호·목·지원 범위 밖 번호는 확인필요로 표시합니다. 연결어·별칭 괄호가 있는 외부 법령 인용도 앞 규정에 붙이지 않습니다. 국가 법령 후보와 교내 명칭·법 조응의 불명확성을 구분해 확인필요로 표시합니다. 나열된 항은 앞 조문을 이어 확인합니다. 조문 범위 사이의 생략된 조문은 확인하지 않습니다. 확인필요가 있으면 통과가 아닙니다. 규정 내용 질문에는 lookup_dongguk_rule을 사용하세요.',
@@ -2139,7 +2203,7 @@ const listedTools=()=>[
       date:{type:'string',description:'기준일. YYYY-MM-DD / YYYY.MM.DD / YYYYMMDD. 예: 2024-03-15'},
       rule_keyword:{type:'string',description:'규정명. law_id가 있으면 생략 가능. 예: 여비규정'},
       law_id:{type:'integer',minimum:1,description:'LAW_ID. rule_keyword 대신 사용 가능'},
-      article:{oneOf:[{type:'number'},{type:'string'}],description:'특정 조문만. 예: 15, 제10조의2, 부칙 제2조'},
+      article:{oneOf:[{type:'number'},{type:'string'}],description:'특정 조문이나 별표만. 예: 15, 제10조의2, 부칙 제2조, 별표 1'},
       compare_with_current:{type:'boolean',description:'현행 대비 변경 요약 포함 여부',default:true},
       max_changes:{type:'number',description:'변경 요약 최대 조문 수. 기본 10, 최대 30',default:10},
     }, required:['date']},
@@ -2383,6 +2447,11 @@ server.setRequestHandler(CallToolRequestSchema, async (req)=>withProfile(profile
       const lines=sourceLines(response.structuredContent.data,response.content[0].text);
       if(lines.length) response.content[0].text+=`\n\n${lines.join('\n')}`;
       if(narrower) response.content[0].text+=`\n\n> 입력의 '${narrower}' 부분은 따로 고르지 않고 ${a.article.trim()} 전체를 기준으로 답했습니다.${/^[(（]/.test(narrower)?' 괄호 안의 제목은 조문 제목과 대조하지 않았으니 확인하세요.':''}`;
+    }
+    const followUps=nextCalls(name,a,response.structuredContent);
+    if(followUps.length){
+      response.structuredContent.nextCalls=followUps;
+      response.content[0].text+=formatNextCalls(followUps);
     }
     if(a.campus && a.campus!=='all'){
       if(response.structuredContent.ok) response.structuredContent.data.campusScope=campusScope(a.campus);

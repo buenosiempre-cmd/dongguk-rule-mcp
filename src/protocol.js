@@ -83,6 +83,15 @@ const TOOL_OUTPUT_SCHEMA = {
     ok: { type: 'boolean', description: '도구 실행 성공 여부' },
     tool: { type: 'string', description: '실행한 도구 이름' },
     data: { type: 'object', description: '성공 시 구조화 결과' },
+    nextCalls: {
+      type: 'array',
+      description: '이 답에 없는 근거를 이어서 확인할 도구와 그대로 넣을 인수. 질문에 이미 답했으면 부르지 않아도 됩니다.',
+      items: {
+        type: 'object',
+        properties: { tool: { type: 'string' }, arguments: { type: 'object' }, reason: { type: 'string' } },
+        required: ['tool', 'arguments', 'reason'],
+      },
+    },
     error: {
       type: 'object',
       description: '실패 시 구조화 오류',

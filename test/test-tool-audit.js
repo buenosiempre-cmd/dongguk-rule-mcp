@@ -134,6 +134,19 @@ const longAppendix = ['[별표 1] 위임전결사항', ...['1. 총무팀', '2. �
   check('잘못된 조문 표기는 그대로 거절', (await call('get_rule_content', { law_id: 1, article: '별표 금액' })).sc.error?.code === 'INVALID_ARGUMENT');
   const dated = await call('applicable_rule', { law_id: 1, date: '2025-03-15' });
   check('기준일 조회가 별표 금액 변경을 보임', /30,000원 → 36,000원/.test(dated.text) && dated.sc.data.appendixComparison.changes[0].appendix === '별표 1');
+  const single = await call('applicable_rule', { law_id: 1, date: '2025-03-15', article: '별표 1' });
+  check('기준일 조회가 별표 하나만 읽음', single.sc.ok && single.sc.data.applied.historyId === 10 && single.sc.data.contentMarkdown.includes('30,000원') && /30,000원 → 36,000원/.test(single.text));
+  check('그날 판에 없는 별표', (await call('applicable_rule', { law_id: 1, date: '2025-03-15', article: '별표 7' })).sc.error?.code === 'NOT_FOUND');
+  const form = (title, body) => { const doc = original('30,000원'); doc.markdown += `\n\n${title}\n${body}`; return doc; };
+  seed('history', '4', [{ historyId: 41, revisedAt: '2026.01.01' }, { historyId: 40, revisedAt: '2024.01.01' }]);
+  for (const [id, title] of [[40, '<별지 제1호 서식>'], [41, '<서식1>']]) {
+    seed('content-v4', `4_${id}`, { title: '서식규정', markdown: '# 서식규정\n\n### 제1조(목적)\n정한다.' });
+    seed('original-structure-v2', `4_${id}`, form(title, '수신자'));
+  }
+  const renamedForm = (await call('applicable_rule', { law_id: 4, date: '2025-03-15', article: '서식 1' })).text;
+  check('표기만 바뀐 서식을 삭제로 읽지 않음', /제목·띄어쓰기 표기만 다름/.test(renamedForm) && !/: 삭제/.test(renamedForm));
+  const latestPair = await call('compare_rule_versions', { law_id: 1 });
+  check('비교할 판을 안 적으면 직전 판과 비교', latestPair.sc.ok && /10 → 11/.test(latestPair.text));
   const prose = (await call('applicable_rule', { law_id: 3, date: '2025-03-15' })).text;
   check('표 밖 글의 변경을 보임', /이전 글: ① 실비로 지급한다/.test(prose) && /이후 글: ① 정액으로 지급한다/.test(prose));
   check('제목 표기만 다른 별표를 내용 변경으로 읽지 않게 함', /별표 2: 제목·띄어쓰기 표기만 다름/.test(prose));

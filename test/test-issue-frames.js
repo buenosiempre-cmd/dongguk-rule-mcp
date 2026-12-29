@@ -121,6 +121,10 @@ async function main() {
     assert(!formatComparison(plain).includes('사안 프레임:')); assert.equal(plain.columns[0].articles[0].role, undefined);
     assert.equal(frameSummary(FRAMES[0]).slots[0].key, 'permission'); assert.equal(buildSlotMatrix(FRAMES[0], []).slots.length, FRAMES[0].slots.length);
   });
+  await check('일상어 주제를 같은 프레임으로 읽음', () => {
+    for (const [word, id] of [['숙박비', 'business_travel_expenses'], ['등록금 환불', 'tuition_refund'], ['퇴직금', 'retirement_benefit']]) assert.equal(resolveFrame([word])?.id, id, word);
+    assert.equal(resolveFrame(['기숙사']), null);
+  });
   console.log(`📊 사안 프레임 검증: ${passed}개 통과`);
 }
 main().catch(e => { console.error(e); process.exitCode = 1; });

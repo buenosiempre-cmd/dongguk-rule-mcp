@@ -254,6 +254,7 @@ function pickLiveRow(source, result, profile, topic, terms, spec) {
   const selected = selectArticles(result.rules, terms, 2, spec.titleHints, spec.frame, topic);
   const article = selected.articles[0];
   if (!article) return emptyRow(source.key, name, '자료 없음');
+  const inAppendix = amountWindow(article.text) ? [] : appendixAmounts(result.rules.find(rule => rule.title === article.universityRule), spec.frame ? spec.frame.terms.concat(topic) : terms);
   const window = amountWindow(article.text) || { quote: article.text.slice(0, 240), amountQuote: null };
   if (!article.text.includes(window.quote)) return emptyRow(source.key, name, '자료 없음');
   return {
@@ -264,7 +265,17 @@ function pickLiveRow(source, result, profile, topic, terms, spec) {
     teamLeader: false,
     revisedAt: article.revisedAt || null, effectiveAt: article.effectiveAt || null, url: article.url || null,
     original: window.quote,
+    ...(inAppendix.length ? { appendixAmounts: inAppendix, note: `이 주제의 금액은 ${inAppendix.join(', ')}에 적혀 있습니다.` } : {}),
   };
+}
+
+// 본문에 금액이 없어도 별표에 있으면 "금액 없음"이 아니다. 주제어와 금액이 함께 있는 별표의 이름만 적는다.
+function appendixAmounts(rule, terms) {
+  const text = [rule?.sourceText, rule?.appendixText].filter(value => typeof value === 'string').join('\n');
+  if (!text) return [];
+  return [...new Set(require('./appendices').extractAppendices(text)
+    .filter(item => /^별표/.test(item.key) && amountPattern().test(item.text) && terms.some(term => compact(item.text).includes(compact(term))))
+    .map(item => cellTextOnly(item.heading).slice(0, 60)))].slice(0, 5);
 }
 
 function amountWindow(text) {
@@ -469,7 +480,8 @@ function formatTopicComparison(data) {
       : row.status === 'unavailable' ? '조회 실패'
       : row.status === 'unsupported' ? '미지원'
       : amounts.length ? amounts.join('<br>')
-      : '저장 원문에 금액 문장 없음';
+      : row.appendixAmounts?.length ? `읽은 조문에는 없음. ${row.appendixAmounts.join(', ')}에 있음`
+      : data.source === 'live' ? '읽은 조문에 금액 없음(별표는 원문 확인)' : '저장 원문에 금액 문장 없음';
     const link = row.url ? `[원문](${row.url})` : '—';
     const status = row.status === 'quoted' ? (row.teamLeader ? '인용(팀장 문장)' : '인용') : row.status === 'unavailable' ? `조회 실패${row.code ? ` (${row.code})` : ''}` : row.status;
     lines.push(`| ${esc(row.name || row.university)} | ${esc(status)} | ${esc(row.ruleName)} | ${esc(row.article)} | ${esc(amountCell)} | ${esc(row.revisedAt)} | ${esc(row.effectiveAt)} | ${link} |`);

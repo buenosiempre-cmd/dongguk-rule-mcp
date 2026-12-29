@@ -33,6 +33,11 @@ check('부칙 제1조 선택', supplementary.changes[0].before.includes('2024년
 const renamed = compareRuleMarkdown('### 제1조(구 목적)\n내용', '### 제1조(새 목적)\n내용', { article:'제1조' });
 check('조문명 변경 감지', renamed.changes[0].headingChanged === true);
 
+const joined = compareRuleMarkdown('### 제1조(목적) 이 규정은 종전 내용이다.', '### 제1조(목적) 이 규정은 새 내용이다.');
+check('제목 줄에 붙은 첫 항이 바뀌어도 조문명 변경이 아님', joined.changes[0].headingChanged === false);
+const nested = compareRuleMarkdown('### 제2조의2(여비(국내)) 내용', '### 제2조의2(여비(국외)) 내용');
+check('괄호가 겹친 조문명 변경 감지', nested.changes[0].headingChanged === true);
+
 console.log('\n[3] MCP 구조화 응답');
 const ok = serializeOutcome('sample', success('완료', { count:2 }));
 check('성공 structuredContent', ok.structuredContent.ok === true && ok.structuredContent.data.count === 2);

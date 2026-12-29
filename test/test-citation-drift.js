@@ -72,6 +72,11 @@ corpus.catalogTotal = corpus.rules.length;
   });
   const scan = await scanCitationDrift(corpus), all = selectDrift(scan);
   const at = (lawId, article) => all.findings.find(item => item.source.lawId === lawId && item.source.article === article);
+  check('받을 수 없는 offset은 안내하지 않음', () => {
+    const many = { ...scan, findings: Array.from({ length: 600 }, () => scan.findings[0]) };
+    assert.equal(selectDrift(many, { limit: 50, offset: 450 }).nextOffset, 500);
+    const last = selectDrift(many, { limit: 50, offset: 500 }); assert.equal(last.nextOffset, null); assert.equal(last.offsetLimitReached, true);
+  });
   check('옮겨진 조문을 옛 번호로 인용', () => {
     const found = at(434, '제15조');
     assert.equal(found.status, 'ARTICLE_MOVED'); assert.equal(found.movedTo, '제93조'); assert.equal(found.movedToTitle, '징계사유'); assert.equal(found.currentTitle, '징계의 종류'); assert.equal(found.certainty, 'strong');

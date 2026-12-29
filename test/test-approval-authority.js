@@ -109,4 +109,27 @@ check('금액 구간이 맞은 줄이 먼저', () => {
   const text = formatApprovalAuthority(find('물품 구매', 3e7), { ruleTitle: '위임전결규정', task: '물품 구매' });
   assert.match(text, /### 금액 구간이 맞는 줄/); assert.ok(find('물품 구매', 3e7).matches[0].amount);
 });
+check('조사처럼 끝나는 낱말과 기관 이름', () => {
+  assert.deepEqual(taskWords('팀원 휴가 승인'), ['팀원', '휴가']); assert.deepEqual(taskWords('지출결의'), ['지출결의']);
+  assert.deepEqual(taskWords('WISE캠퍼스 공사 계약은 누가 승인해?'), ['공사', '계약']);
+});
+check('어느 업무에나 붙는 말만 맞은 줄은 답이 아님', () => {
+  assert.equal(find('법인카드 지급').matches.length, 0);
+  const result = find('장학금 반환'); assert.deepEqual(result.unmatchedWords, ['반환']);
+  assert.match(formatApprovalAuthority(result, { ruleTitle: '위임전결규정', task: '장학금 반환' }), /'반환'이\(가\) 든 줄은 찾지 못했습니다/);
+});
+check('부서로 좁혀도 공통사항을 함께 보임', () => {
+  const result = find('휴가', null, { department: '구매팀' });
+  assert.equal(result.matches.length, 0); assert.ok(result.commonMatched > 0); assert.ok(result.common.some(row => /팀원의 근태관리/.test(row.detail)));
+  assert.match(formatApprovalAuthority(result, { ruleTitle: '위임전결규정', task: '휴가', department: '구매팀' }), /모든 부서에 적용되는 아래 공통 기준/);
+});
+check('조사와 묻는 말만 떼어 냄', () => {
+  assert.deepEqual(taskWords('운영위원회의 운영'), ['운영위원회', '운영']); assert.deepEqual(taskWords('교무회의 개최'), ['교무회의', '개최']); assert.deepEqual(taskWords('홍보활동의 지원'), ['홍보활동', '지원']);
+  assert.deepEqual(taskWords('해외출장 가려면 누구 결재를 받아야 하나요'), ['해외출장']);
+});
+check('다른 낱말이 맞은 줄이 비슷한 말로 맞은 줄을 밀어내지 않음', () => {
+  const result = find('해외 비품 구매 입찰', 3e7); assert.equal(result.matches[0].approvers[0].role, '처장');
+  const lecture = markdown.replace('소액구매 검수', '강의료 지급').replace('휴학․복학 시행', '외부 감사 시행');
+  assert.ok(findApprovalAuthority(lecture, { task: '외부 강사료 지급' }).matches.some(row => /강의료 지급/.test(row.detail)));
+});
 console.log(`Approval authority: ${count} cases passed`);
